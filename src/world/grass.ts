@@ -37,17 +37,18 @@ export interface GrassStats {
 export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-32, -42] as const };
 
 export const GRASS = {
-  rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), colorVariation: 0.16,
+  rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), tipColor2: new Color3(0.44, 0.58, 0.15),
+  colorVariation: 0.18,
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
-  scaleMin: 0.8, scaleMax: 1.2, rootOffset: 0.015,
+  scaleMin: 0.75, scaleMax: 1.3, spread: 1.4, rootOffset: 0.015,   // spread: clumps are widened, not only scaled
   footRadius: 1.4, footPush: 0.38, footPressDown: 0.03, maxBend: 0.45, recoverySeconds: 3,
   fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
 };
 /** Distance settings per screen shape (portrait phones draw less). cullDistance: chunks whose nearest point is
  *  farther than this are not drawn. */
 const PROFILES = {
-  desktop: { count: 11500, lodNear: 14, lodFar: 35, farDensity: 0.38, fogNear: 24, fogFar: 43, cullDistance: 46 },
-  phone: { count: 9000, lodNear: 12, lodFar: 31, farDensity: 0.33, fogNear: 21, fogFar: 37, cullDistance: 40 },
+  desktop: { count: 24000, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
+  phone: { count: 15000, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
 };
 
 const vertex = (instanced: boolean) => `
@@ -107,6 +108,7 @@ const fragment = `
 precision highp float;
 uniform vec3 uRootColor;
 uniform vec3 uTipColor;
+uniform vec3 uTipColor2;
 uniform vec3 uFogColor;
 uniform float uColorVariation;
 varying float vH;
@@ -119,8 +121,39 @@ float hash21(vec2 p) {
 }
 void main() {
   float variation = (hash21(vRoot) - 0.5) * uColorVariation;
-  vec3 color = mix(uRootColor, uTipColor, clamp(vH, 0.0, 1.0)) * (1.0 + variation);
+  vec3 tip = mix(uTipColor, uTipColor2, hash21(vRoot.yx + 7.1) * hash21(vRoot + 3.7));   // a few sun-dried clumps
+  float h = clamp(vH, 0.0, 1.0);
+  vec3 color = mix(uRootColor * 0.75, tip, h * (2.0 - h)) * (1.0 + variation);           // darker at the soil
   gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
+}`;
+
+const soilVertex = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 world;
+uniform mat4 viewProjection;
+varying vec3 vPos;
+void main() { vec4 p = world * vec4(position, 1.0); vPos = p.xyz; gl_Position = viewProjection * p; }`;
+const soilFragment = `
+precision highp float;
+uniform vec3 uCam;
+uniform vec2 uFog;
+uniform vec3 uSoil;
+uniform vec3 uFogColor;
+uniform vec3 uSky;
+uniform vec2 uSkyFog;
+varying vec3 vPos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+  float n = 0.6 * noise(vPos.xz * 0.35) + 0.4 * noise(vPos.xz * 2.3);
+  vec3 c = uSoil * (0.8 + 0.45 * n);
+  float d = length(vPos.xz - uCam.xz);
+  c = mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d));
+  gl_FragColor = vec4(mix(c, uSky, clamp((d - uSkyFog.x) / max(uSkyFog.y - uSkyFog.x, 0.1), 0.0, 1.0)), 1.0);
 }`;
 
 interface Chunk {
@@ -151,14 +184,14 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     clumpHeight = Math.max(clumpHeight, CLUMP_POSITIONS[i + 1]);
   }
   // how far a blade can move: wind + bend + clump size at max scale
-  const pad = clumpRadius * GRASS.scaleMax + GRASS.windAmplitude + GRASS.maxBend;
+  const pad = clumpRadius * GRASS.scaleMax * GRASS.spread + GRASS.windAmplitude + GRASS.maxBend;
 
   const makeMaterial = (instanced: boolean) => {
     const m = new ShaderMaterial(instanced ? "grassChunked" : "grassNaive", scene,
       { vertexSource: vertex(instanced), fragmentSource: fragment }, {
         attributes: instanced ? ["position", "aH", "aInst"] : ["position", "aH"],
         uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uFog", "uStateSize", "uBend",
-          "uRootColor", "uTipColor", "uFogColor", "uColorVariation", "uClumpData"],
+          "uRootColor", "uTipColor", "uTipColor2", "uFogColor", "uColorVariation", "uClumpData"],
         samplers: ["uState"],
       });
     m.backFaceCulling = false;
@@ -169,11 +202,26 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     m.setVector3("uBend", new Vector3(GRASS.maxBend, GRASS.footPressDown, GRASS.recoverySeconds));
     m.setColor3("uRootColor", GRASS.rootColor);
     m.setColor3("uTipColor", GRASS.tipColor);
+    m.setColor3("uTipColor2", GRASS.tipColor2);
     m.setColor3("uFogColor", GRASS.fogColor);
     m.setFloat("uColorVariation", GRASS.colorVariation);
     return m;
   };
   const matChunked = makeMaterial(true), matNaive = makeMaterial(false);
+
+  // the soil between the clumps: the colour of the grass roots with patchy variation and the same distance fog as the
+  // grass, so gaps read as shade inside a thick field instead of black ground
+  const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
+    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uSoil", "uFogColor", "uSky", "uSkyFog"],
+  });
+  // farther out it follows the scene fog into the sky colour, like the river, trees and the ground extension
+  soil.setColor3("uSky", scene.fogColor);
+  soil.setVector2("uSkyFog", new Vector2(scene.fogStart, scene.fogEnd));
+  soil.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
+  soil.setColor3("uSoil", GRASS.rootColor.scale(0.62));
+  soil.setColor3("uFogColor", GRASS.fogColor);
+  const ground = scene.getMeshByName("field_ground");
+  if (ground) ground.material = soil;
   // per-clump data, set while the material binds for that mesh (so it always reaches the grass program)
   matNaive.onBindObservable.add((mesh) => {
     const d = mesh.metadata?.clump as [number, number] | undefined;
@@ -233,7 +281,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   }
 
   const matrix = (i: number, out: Matrix) =>
-    Matrix.ComposeToRef(new Vector3(scale[i], scale[i], scale[i]), Quaternion.RotationAxis(Vector3.UpReadOnly, -yaw[i]),
+    Matrix.ComposeToRef(new Vector3(scale[i] * GRASS.spread, scale[i], scale[i] * GRASS.spread), Quaternion.RotationAxis(Vector3.UpReadOnly, -yaw[i]),
       new Vector3(rootX[i], GRASS.rootOffset, rootZ[i]), out);
 
   function clear() {
@@ -348,6 +396,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     const m = mode === "chunked" ? matChunked : matNaive;
     m.setFloat("uTime", time);
     m.setVector3("uCam", camera.globalPosition);
+    soil.setVector3("uCam", camera.globalPosition);
     m.setFloat("uStateSize", stateSize);
     if (stateTex) m.setTexture("uState", stateTex);
   });

@@ -267,9 +267,7 @@ export class World {
       const sky = Color3.FromHexString("#20283A").toLinearSpace();
       scene.clearColor = new Color4(sky.r, sky.g, sky.b, 1);
       scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 55; scene.fogEnd = 120; scene.fogColor = sky;
-      const ground = scene.getMeshByName("field_ground");
-      const gm = ground?.material as PBRMaterial | null;
-      if (gm) gm.albedoColor = gm.albedoColor.scale(1.25);   // a little less black between the clumps
+      // field_ground gets the grass soil material in grass.ts
       // the extension is unlit and sky-coloured: beyond the Blender ground it reads as dusk haze, never as a dark band
       const outer = CreateGround("field_outer", { width: 260, height: 300 }, scene);
       outer.position.set(0, -0.25, -130);
