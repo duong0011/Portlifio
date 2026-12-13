@@ -217,11 +217,13 @@ export function studioSVG(state) {
 
   <!-- duong (drawn after the desk props so his arm sits on the keyboard) -->
   ${hs("duong", `
-    <rect x="742" y="512" width="28" height="176" rx="12" fill="#232b40"/>
-    <rect x="742" y="674" width="148" height="20" rx="9" fill="#232b40"/>
-    <rect x="806" y="694" width="12" height="112" fill="#3a4560"/>
-    <path d="M756 820 L868 820 M812 804 L812 820" stroke="#3a4560" stroke-width="10" stroke-linecap="round"/>
-    <circle cx="756" cy="824" r="7" fill="#0f131d"/><circle cx="868" cy="824" r="7" fill="#0f131d"/><circle cx="812" cy="824" r="7" fill="#0f131d"/>
+    <rect x="738" y="506" width="36" height="184" rx="14" fill="#d9534f"/>
+    <rect x="746" y="520" width="8" height="150" rx="4" fill="#f08a7e"/>
+    <rect x="740" y="672" width="152" height="24" rx="10" fill="#d9534f"/>
+    <rect x="748" y="674" width="136" height="6" rx="3" fill="#f08a7e"/>
+    <rect x="805" y="696" width="14" height="110" rx="3" fill="#a3acbf"/>
+    <path d="M756 820 L868 820 M812 804 L812 820" stroke="#a3acbf" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="756" cy="826" r="8" fill="#3a4258"/><circle cx="868" cy="826" r="8" fill="#3a4258"/><circle cx="812" cy="826" r="8" fill="#3a4258"/>
     <rect x="884" y="662" width="24" height="148" rx="11" fill="#363e54"/>
     <ellipse cx="890" cy="816" rx="22" ry="9" fill="#5c6478"/>
     <rect x="822" y="650" width="118" height="30" rx="14" fill="#4b5673"/>

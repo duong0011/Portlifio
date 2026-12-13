@@ -684,6 +684,7 @@ function paintLabelsBtn() {
   const b = $("#btn-labels");
   b.setAttribute("aria-pressed", String(labelsOn));
   b.textContent = labelsOn ? "Labels on" : "Labels off";
+  document.body.classList.toggle("show-hs", labelsOn);
 }
 $("#btn-labels").addEventListener("click", () => {
   labelsOn = !labelsOn;

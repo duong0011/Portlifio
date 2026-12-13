@@ -36,15 +36,17 @@ button { font: inherit; color: inherit; }
 #labels { pointer-events: none; }
 
 /* hotspots */
-.hs { cursor: pointer; outline: none; transition: filter .15s; }
-.hs:hover, .hs:focus-visible, .hs.near { filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 10px rgba(255,181,71,.65)); }
+.hs { --glow: drop-shadow(0 0 0 transparent); cursor: pointer; outline: none; transition: filter .15s; filter: var(--glow); }
+body.show-hs .hs.pulse { --glow: drop-shadow(0 0 1.5px #ffd08a) drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 9px rgba(255,181,71,.55)); }
+body.show-hs .hs:not(.pulse) { --glow: drop-shadow(0 0 1.5px rgba(255,255,255,.75)) drop-shadow(0 0 7px rgba(200,215,240,.35)); }
+.hs:hover, .hs:focus-visible, .hs.near { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 14px rgba(255,181,71,.8)); }
 .hs:focus-visible { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 10px var(--accent)); }
 .hs.selected, .hs.selected.pulse { animation: none; filter: drop-shadow(0 0 2px var(--accent2)) drop-shadow(0 0 12px rgba(90,209,255,.8)); }
 .hs.pulse { animation: pulse 4s ease-in-out infinite; }
 .hs.pulse:hover, .hs.pulse:focus-visible { animation: none; }
 @keyframes pulse {
-  0%, 70%, 100% { filter: none; }
-  82% { filter: drop-shadow(0 0 8px rgba(255,181,71,.85)); }
+  0%, 70%, 100% { filter: var(--glow); }
+  82% { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 16px rgba(255,181,71,.9)); }
 }
 body.carrying .hs[data-hs="monitor"] { animation: pulse-fast 1.2s ease-in-out infinite; }
 body.carrying, body.carrying .hs { cursor: copy; }
