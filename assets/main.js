@@ -16,21 +16,21 @@ const PROJECTS = [
   },
   {
     slug: "amusement-park",
-    title: "Amusement Park",
-    desc: "Park-building playable: grow and run your own amusement park.",
+    title: "Smash Down — Amusement Park",
+    desc: "Playable ad for Smash Down: amusement park theme.",
     tags: ["Playable Ad", "Unity"],
   },
   {
     slug: "water-park",
-    title: "Water Park",
-    desc: "Water-park management playable.",
+    title: "Smash Down — Water Park",
+    desc: "Playable ad for Smash Down: water park theme.",
     tags: ["Playable Ad", "Unity"],
   },
   {
     slug: "floating-water",
-    title: "Floating Water",
-    desc: "Water-themed playable with custom shader work.",
-    tags: ["Playable Ad", "Shader"],
+    title: "Smash Down — Floating Water",
+    desc: "Playable ad for Smash Down: floating water theme.",
+    tags: ["Playable Ad", "Unity"],
   },
   {
     slug: "target-smash",
