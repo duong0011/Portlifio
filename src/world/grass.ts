@@ -37,18 +37,18 @@ export interface GrassStats {
 export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-32, -42] as const };
 
 export const GRASS = {
-  rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), tipColor2: new Color3(0.44, 0.58, 0.15),
+  rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), tipColor2: new Color3(0.39, 0.53, 0.14),
   colorVariation: 0.18,
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
-  scaleMin: 0.75, scaleMax: 1.3, spread: 1.4, rootOffset: 0.015,   // spread: clumps are widened, not only scaled
+  scaleMin: 0.75, scaleMax: 1.3, rootOffset: 0.015,
   footRadius: 1.4, footPush: 0.38, footPressDown: 0.03, maxBend: 0.45, recoverySeconds: 3,
   fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
 };
-/** Distance settings per screen shape (portrait phones draw less). cullDistance: chunks whose nearest point is
+/** Settings per screen shape (portrait phones draw less). spread widens each clump; cullDistance: chunks whose nearest point is
  *  farther than this are not drawn. */
 const PROFILES = {
-  desktop: { count: 24000, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
-  phone: { count: 15000, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
+  desktop: { count: 22000, spread: 1.3, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
+  phone: { count: 15000, spread: 1.4, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
 };
 
 const vertex = (instanced: boolean) => `
@@ -184,7 +184,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     clumpHeight = Math.max(clumpHeight, CLUMP_POSITIONS[i + 1]);
   }
   // how far a blade can move: wind + bend + clump size at max scale
-  const pad = clumpRadius * GRASS.scaleMax * GRASS.spread + GRASS.windAmplitude + GRASS.maxBend;
+  const pad = clumpRadius * GRASS.scaleMax * P.spread + GRASS.windAmplitude + GRASS.maxBend;
 
   const makeMaterial = (instanced: boolean) => {
     const m = new ShaderMaterial(instanced ? "grassChunked" : "grassNaive", scene,
@@ -222,6 +222,9 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   soil.setColor3("uFogColor", GRASS.fogColor);
   const ground = scene.getMeshByName("field_ground");
   if (ground) ground.material = soil;
+  // the ground extension around the Blender ground too: no colour step where the field ends in front of the camera
+  const outer = scene.getMeshByName("field_outer");
+  if (outer) outer.material = soil;
   // per-clump data, set while the material binds for that mesh (so it always reaches the grass program)
   matNaive.onBindObservable.add((mesh) => {
     const d = mesh.metadata?.clump as [number, number] | undefined;
@@ -281,7 +284,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   }
 
   const matrix = (i: number, out: Matrix) =>
-    Matrix.ComposeToRef(new Vector3(scale[i] * GRASS.spread, scale[i], scale[i] * GRASS.spread), Quaternion.RotationAxis(Vector3.UpReadOnly, -yaw[i]),
+    Matrix.ComposeToRef(new Vector3(scale[i] * P.spread, scale[i], scale[i] * P.spread), Quaternion.RotationAxis(Vector3.UpReadOnly, -yaw[i]),
       new Vector3(rootX[i], GRASS.rootOffset, rootZ[i]), out);
 
   function clear() {
