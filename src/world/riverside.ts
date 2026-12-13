@@ -11,7 +11,7 @@ import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder"
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { Matrix, Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 
 // ------------------------------------------------------------ layout (metres; the camera looks toward -z)
@@ -90,8 +90,9 @@ void main() {
 // people: each vertex carries its person (start x, speed, lateral, facing) and its body part (part, pivot height, phase,
 // scale). Walkers follow the quay's curve and wrap around far out in the fog; legs and arms swing about the hip and shoulder.
 const peopleVertex = `precision highp float;
-attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec4 aWho; attribute vec4 aPart;
+attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec4 aWho; attribute vec4 aPart; attribute vec4 aIdx;
 uniform mat4 viewProjection; uniform float uTime;
+uniform vec4 uHold;   // (person, x, facing, on): the person the player talks to stops there and turns to the player
 varying vec3 vW; varying vec3 vN; varying vec4 vC;
 float bankZ(float x) { return -54.0 + 1.5 * sin(0.045 * x + 2.2) + 0.7 * sin(0.11 * x + 0.7); }
 float bankSlope(float x) { return 0.0675 * cos(0.045 * x + 2.2) + 0.077 * cos(0.11 * x + 0.7); }
@@ -100,12 +101,14 @@ void main() {
   float x = aWho.x;
   if (moving > 0.5) x = mod(aWho.x + aWho.y * uTime + 112.0, 224.0) - 112.0;
   float a = moving > 0.5 ? atan(bankSlope(x)) + (aWho.y < 0.0 ? 3.14159265 : 0.0) : aWho.w;
+  if (uHold.w > 0.5 && abs(aIdx.x - uHold.x) < 0.5) { x = uHold.y; a = uHold.z; moving = 0.0; }
   float sc = aPart.w;
   vec3 p = position * sc;
   float piv = aPart.y * sc;
   float cyc = uTime * abs(aWho.y) * 3.3 + aPart.z;
   float sw = moving > 0.5 ? sin(cyc) : 0.0;
-  float idle = (1.0 - moving) * sin(uTime * 1.4 + aPart.z);   // standing people: a slow gesture of the arms
+  float talking = uHold.w > 0.5 && abs(aIdx.x - uHold.x) < 0.5 ? 1.0 : 0.0;
+  float idle = (1.0 - moving) * sin(uTime * (1.4 + talking * 3.0) + aPart.z) * (1.0 + talking);   // standing people: a slow gesture of the arms
   float ang = 0.0;
   if (aPart.x > 0.5 && aPart.x < 1.5) ang = 0.5 * sw;
   else if (aPart.x > 1.5 && aPart.x < 2.5) ang = -0.5 * sw;
@@ -158,7 +161,7 @@ const boxData = (w: number, h: number, d: number) => {
 };
 
 /** Collects boxes (and their per-vertex extras) into one mesh. */
-class Geo {
+export class Geo {
   p: number[] = []; n: number[] = []; c: number[] = []; i: number[] = []; ex: number[][] = [];
   box(w: number, h: number, d: number, m: Matrix, color: RGBA, extras: number[][] = []) {
     const vd = boxData(w, h, d), P = vd.positions!, N = vd.normals!, base = this.p.length / 3;
@@ -177,7 +180,7 @@ class Geo {
     vd.positions = this.p; vd.normals = this.n; vd.indices = this.i;
     if (colors) vd.colors = this.c;
     vd.applyToMesh(mesh, false);
-    extraNames.forEach((k, j) => mesh.setVerticesData(k, this.ex[j], false, 4));
+    extraNames.forEach((k, j) => mesh.setVerticesData(k, this.ex[j], true, 4));
     mesh.material = mat;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;   // the people and cars move in the shader: no culling by the static bounds
@@ -190,7 +193,7 @@ const quay = (x: number, lateral: number, y = 0, yaw = 0) => {
   const a = Math.atan(bankSlope(x));
   return Matrix.RotationY(-a - yaw).multiply(Matrix.Translation(x - Math.sin(a) * lateral, y, bankZ(x) + Math.cos(a) * lateral));
 };
-const T = (x: number, y: number, z: number) => Matrix.Translation(x, y, z);
+export const T = (x: number, y: number, z: number) => Matrix.Translation(x, y, z);
 const along = (local: Matrix, frame: Matrix) => local.multiply(frame);
 
 /** A flat strip between two curves z = a(x) and z = b(x) at height y, normals up. */
@@ -217,7 +220,7 @@ function strip(name: string, scene: Scene, a: (x: number) => number, b: (x: numb
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
-const lin = (hex: string, a = 1): RGBA => {
+export const lin = (hex: string, a = 1): RGBA => {
   const v = parseInt(hex.slice(1), 16), f = (c: number) => Math.pow(c / 255, 2.2);
   return [f(v >> 16), f((v >> 8) & 255), f(v & 255), a];
 };
@@ -230,7 +233,30 @@ const HAIR = ["#1B1512", "#3A2618", "#6B4A2A", "#C9A066", "#2A2A2A", "#8A3B22"];
 const AWNINGS = ["#C8402F", "#2F8F8A", "#E0A93A", "#7E4FB0", "#2F6FC8", "#D9733A"];
 const SIGNS = ["#FF5FA2", "#4FE3FF", "#FFD24F", "#7DFF8A", "#FF8A3D"];
 
+interface Person {
+  kind: "vendor" | "customer" | "watcher" | "walker"; stall?: number;
+  x: number; speed: number; lateral: number; yaw: number; scale?: number;
+  first?: number; count?: number;   // its vertices in the crowd mesh
+}
+// what the people say when the player talks to them (each press of E: the next line)
+const STALL_LINES = [
+  ["Grilled corn, hot off the coals!", "The developer up in the studio buys two every Friday. Says it helps him debug."],
+  ["Bubble tea? Brown sugar is the best one.", "Heard the guy in the studio makes playable ads. The Arcade door has seven of them, go play!"],
+  ["Paper lanterns! Light one for luck.", "Make a wish when a shooting star crosses the sky. They do, if you wait."],
+  ["Spring rolls, crispy and fresh!", "Looking for his skills? There's a whole bookshelf of them back in the studio."],
+  ["Balloons! Any colour you like.", "That heart in the sky? Only visitors see it. Lucky you."],
+  ["Iced coffee, Vietnamese style. Strong!", "The CV is on the printer in the studio, if you're hiring."],
+  ["Sweet soup, five flavours!", "You walked all the way here through the grass? It springs back, you know. Some shader trick."],
+  ["Banh mi! Best on the river.", "Want to reach the developer? The phone in the studio has his contacts."],
+];
+const LINES: Record<Exclude<Person["kind"], "vendor">, string[][]> = {
+  customer: [["Can't decide what to get...", "Everything smells so good here."], ["I come here every night.", "The string lights make it, don't they?"], ["Mm, try the corn!"], ["Waiting for my order.", "Have you seen the cars on the bridge? Never stops."]],
+  watcher: [["The moon on the water... I could stay all night."], ["Shh, I'm counting shooting stars.", "Four so far!"], ["The bridge goes on forever from here."], ["Quiet river, busy promenade. Perfect."]],
+  walker: [["Lovely night for a walk!"], ["Hi there! Push through the grass, it bends around you.", "22,000 clumps of it, apparently."], ["Race you to the bridge!"], ["Sorry, can't stop, the night market closes soon!"], ["Have you met Duckie? Great guide.", "Very loud quacks though."], ["Evening! Try the stalls by the lamps."]],
+};
+
 // ------------------------------------------------------------ build
+export type Riverside = ReturnType<typeof createRiverside>;
 export function createRiverside(scene: Scene, camera: Camera) {
   seed = 7;
   const engine = scene.getEngine();
@@ -279,7 +305,8 @@ export function createRiverside(scene: Scene, camera: Camera) {
   };
   const propsMat = shader("riversideProps", propsVertex, litFragment, ["position", "normal", "color"]);
   const promMat = shader("riversidePromenade", propsVertex, promFragment, ["position", "normal", "color"]);
-  const peopleMat = shader("riversidePeople", peopleVertex, litFragment, ["position", "normal", "color", "aWho", "aPart"], ["uTime"]);
+  const peopleMat = shader("riversidePeople", peopleVertex, litFragment, ["position", "normal", "color", "aWho", "aPart", "aIdx"], ["uTime", "uHold"]);
+  peopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
   const carsMat = shader("riversideCars", carsVertex, carsFragment, ["position", "uv", "color"], ["uTime", "view"], true);
   carsMat.alphaMode = Constants.ALPHA_ADD;
   carsMat.disableDepthWrite = true;
@@ -328,7 +355,7 @@ export function createRiverside(scene: Scene, camera: Camera) {
   }
 
   // market stalls on the river side of the promenade, facing the people walking by (and the camera)
-  const people: { x: number; speed: number; lateral: number; yaw: number; scale?: number }[] = [];
+  const people: Person[] = [];
   STALLS.forEach((sx, si) => {
     const f = quay(sx, 1.75), awn = lin(AWNINGS[si % AWNINGS.length]);
     const at = (x: number, y: number, z: number) => along(T(x, y, z), f);
@@ -348,28 +375,30 @@ export function createRiverside(scene: Scene, camera: Camera) {
     for (let k = 0; k < 7; k++) lights.box(0.08, 0.1, 0.08, at(-1.05 + k * 0.35, 1.96, 0.9), glowing("#FFD08A", 1.8));
     lights.box(0.2, 0.28, 0.2, at(1.2, 1.7, 0.68), glowing("#FF5A3A", 2.2));
     // the vendor behind the counter, and a few customers on the promenade
-    people.push({ x: sx + (rnd() - 0.5) * 0.8, speed: 0, lateral: 1.35, yaw: Math.PI / 2 });
+    people.push({ kind: "vendor", stall: si, x: sx + (rnd() - 0.5) * 0.8, speed: 0, lateral: 1.35, yaw: Math.PI / 2 });
     const customers = 1 + Math.floor(rnd() * 3);
-    for (let k = 0; k < customers; k++) people.push({ x: sx + (k - (customers - 1) / 2) * 0.75 + (rnd() - 0.5) * 0.2, speed: 0, lateral: 3.0 + rnd() * 0.35, yaw: -Math.PI / 2 + (rnd() - 0.5) * 0.6, scale: rnd() < 0.2 ? 0.66 : undefined });
+    for (let k = 0; k < customers; k++) people.push({ kind: "customer", x: sx + (k - (customers - 1) / 2) * 0.75 + (rnd() - 0.5) * 0.2, speed: 0, lateral: 3.0 + rnd() * 0.35, yaw: -Math.PI / 2 + (rnd() - 0.5) * 0.6, scale: rnd() < 0.2 ? 0.66 : undefined });
   });
   // people at the railing looking at the river
-  for (const x of [-57, -36, -15.5, 4.5, 21, 38, 59]) people.push({ x, speed: 0, lateral: 0.75, yaw: -Math.PI / 2 + (rnd() - 0.5) * 0.5 });
+  for (const x of [-57, -36, -15.5, 4.5, 21, 38, 59]) people.push({ kind: "watcher", x, speed: 0, lateral: 0.75, yaw: -Math.PI / 2 + (rnd() - 0.5) * 0.5 });
   // walkers both ways; some in pairs
   for (let k = 0; k < 34; k++) {
     const dir = k % 2 ? 1 : -1, speed = dir * (1.0 + rnd() * 0.55), x = -112 + rnd() * 224;
     const lateral = dir > 0 ? 3.4 + rnd() * 0.8 : 4.5 + rnd() * 0.9;
-    people.push({ x, speed, lateral, yaw: 0, scale: rnd() < 0.12 ? 0.62 : undefined });
-    if (rnd() < 0.35) people.push({ x: x + 0.15, speed, lateral: lateral + (lateral < 4.6 ? 0.6 : -0.6), yaw: 0 });
+    people.push({ kind: "walker", x, speed, lateral, yaw: 0, scale: rnd() < 0.12 ? 0.62 : undefined });
+    if (rnd() < 0.35) people.push({ kind: "walker", x: x + 0.15, speed, lateral: lateral + (lateral < 4.6 ? 0.6 : -0.6), yaw: 0 });
   }
 
   const crowd = new Geo();
-  for (const pp of people) {
+  people.forEach((pp, idx) => {
     const sc = pp.scale ?? 0.92 + rnd() * 0.16;
+    pp.scale = sc;
+    pp.first = crowd.p.length / 3;
     const shirt = lin(pick(SHIRTS)), pants = lin(pick(PANTS)), skin = lin(pick(SKIN)), hair = lin(pick(HAIR));
     const who = [pp.x, pp.speed, pp.lateral, pp.yaw + Math.atan(bankSlope(pp.x))];
     const phase = rnd() * 6.283;
     const part = (id: number, pivot: number, w: number, h: number, d: number, x: number, y: number, z: number, c: RGBA) =>
-      crowd.box(w, h, d, T(x, y, z), c, [who, [id, pivot, phase, sc]]);
+      crowd.box(w, h, d, T(x, y, z), c, [who, [id, pivot, phase, sc], [idx, 0, 0, 0]]);
     const dress = rnd() < 0.3;
     part(1, 0.86, 0.13, 0.86, 0.13, 0, 0.43, -0.085, pants);
     part(2, 0.86, 0.13, 0.86, 0.13, 0, 0.43, 0.085, pants);
@@ -382,11 +411,13 @@ export function createRiverside(scene: Scene, camera: Camera) {
     part(0, 0, 0.06, 0.16, 0.22, -0.1, 1.63, 0, hair);
     if (rnd() < 0.25) part(0, 0, 0.12, 0.34, 0.28, -0.18, 1.18, 0, lin(pick(PANTS)));   // a backpack
     if (pp.speed !== 0 && rnd() < 0.15) part(4, 1.42, 0.11, 0.15, 0.11, 0, 0.8, 0.27, glowing("#FFB45E", 2.4));   // a lantern in hand
-  }
+    pp.count = crowd.p.length / 3 - pp.first;
+  });
 
   const propsMesh = keep(props.mesh("riverside_props", scene, propsMat));
   const lightsMesh = keep(lights.mesh("riverside_lights", scene, propsMat));
-  const crowdMesh = keep(crowd.mesh("riverside_people", scene, peopleMat, ["aWho", "aPart"]));
+  const crowdMesh = keep(crowd.mesh("riverside_people", scene, peopleMat, ["aWho", "aPart", "aIdx"]));
+  const whoData = crowd.ex[0];
 
   // ------------------------------------------------------------ the bridge, carried across the whole view
   const bridgeMat = scene.getMaterialByName("PF_Field_Bridge"), roadMat = scene.getMaterialByName("PF_Field_Stay"), lanternMat = scene.getMaterialByName("PF_Field_Lantern");
@@ -447,5 +478,48 @@ export function createRiverside(scene: Scene, camera: Camera) {
     carsMat.setMatrix("view", camera.getViewMatrix());
   };
   scene.onBeforeRenderObservable.add(tick);
-  return { dispose() { scene.onBeforeRenderObservable.removeCallback(tick); for (const m of owned) m.dispose(); } };
+  // ------------------------------------------------------------ for the player: where everyone is, holding one to talk
+  const wrap = (v: number) => ((((v + 112) % 224) + 224) % 224) - 112;
+  const xOf = (pp: Person) => (pp.speed ? wrap(pp.x + pp.speed * time) : pp.x);
+  let held: { i: number; x: number } | null = null;
+  const lineSets = people.map((pp, i) => pp.kind === "vendor" ? STALL_LINES[pp.stall! % STALL_LINES.length] : LINES[pp.kind][i % LINES[pp.kind].length]);
+  const obstacles: { x: number; z: number; r: number }[] = [
+    ...lampXs.map((x) => ({ x, z: bankZ(x) + LAMP.lateral, r: 0.35 })),
+    ...STALLS.flatMap((x) => [-0.75, 0, 0.75].map((d) => ({ x: x + d, z: bankZ(x) + 2.0, r: 0.75 }))),
+  ];
+  return {
+    bankZ,
+    obstacles,
+    /** People near (x, z) within reach, nearest first: index, position, head height. */
+    near(x: number, z: number, reach: number) {
+      const out: { i: number; x: number; z: number; head: number; d: number }[] = [];
+      people.forEach((pp, i) => {
+        const px = held?.i === i ? held.x : xOf(pp), pz = bankZ(px) + pp.lateral, d = Math.hypot(px - x, pz - z);
+        if (d < reach) out.push({ i, x: px, z: pz, head: 1.8 * pp.scale!, d });
+      });
+      return out.sort((a, b) => a.d - b.d);
+    },
+    /** Standing people block the way; walkers step through. */
+    standing: () => people.filter((pp) => !pp.speed).map((pp) => ({ x: pp.x, z: bankZ(pp.x) + pp.lateral, r: 0.3 })),
+    lines: (i: number) => lineSets[i],
+    /** Stop person i where it is, turned toward (tx, tz). */
+    hold(i: number, tx: number, tz: number) {
+      const pp = people[i], x = held?.i === i ? held.x : xOf(pp), z = bankZ(x) + pp.lateral;
+      held = { i, x };
+      peopleMat.setVector4("uHold", new Vector4(i, x, Math.atan2(tz - z, tx - x), 1));
+    },
+    /** Let the held person walk on from where it stopped. */
+    release() {
+      if (!held) return;
+      const pp = people[held.i];
+      if (pp.speed) {
+        pp.x = held.x - pp.speed * time;
+        for (let v = pp.first!; v < pp.first! + pp.count!; v++) whoData[v * 4] = pp.x;
+        crowdMesh.updateVerticesData("aWho", whoData);
+      }
+      held = null;
+      peopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
+    },
+    dispose() { scene.onBeforeRenderObservable.removeCallback(tick); for (const m of owned) m.dispose(); },
+  };
 }

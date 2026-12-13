@@ -44,6 +44,7 @@ import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
 import { createSky } from "./sky";
 import { createRiverside } from "./riverside";
+import { createPlayer, type Player } from "./player";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 export type { Kind, Mode, FreeRect };
 
@@ -80,6 +81,7 @@ export class World {
   room: RoomName | null = null;
   camera: Camera | null = null;
   grass: Grass | null = null;
+  player: Player | null = null;
   hotspots = new Map<string, { node: TransformNode; meshes: AbstractMesh[] }>();
   /** Which hs_<id> nodes are clickable; other hs_ nodes in a GLB stay plain props. */
   knows: (id: string) => boolean = () => true;
@@ -126,6 +128,7 @@ export class World {
     this.state = state;
     const old = this.scene;
     this.grass?.dispose(); this.grass = null;
+    this.player?.dispose(); this.player = null;
     this.video = null;
     this.hotspots.clear();
     this.painted.clear();
@@ -158,7 +161,11 @@ export class World {
     this.paintAll();
     this.setupPicking();
     if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
-    if (room === "field") createRiverside(scene, this.camera!);   // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river)
+    if (room === "field") {
+      // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river); the player walks there
+      const river = createRiverside(scene, this.camera!);
+      this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river);
+    }
     if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
     this.setupLabels();
     this.sync(state);

@@ -68,9 +68,10 @@ attribute vec3 position;
 attribute vec2 uv;
 attribute vec4 color;            // rgb tint × brightness, a = twinkle phase
 uniform mat4 viewProjection;
+uniform vec3 uShift;              // the sky follows the camera target when the player walks
 varying vec2 vUV;
 varying vec4 vColor;
-void main() { vUV = uv * 2.0 - 1.0; vColor = color; gl_Position = viewProjection * vec4(position, 1.0); }`;
+void main() { vUV = uv * 2.0 - 1.0; vColor = color; gl_Position = viewProjection * vec4(position + uShift, 1.0); }`;
 const starFragment = `
 precision highp float;
 uniform float uTime;
@@ -129,9 +130,10 @@ attribute vec3 position;
 attribute vec2 uv;
 attribute vec4 color;            // a = this meteor's brightness (0 when idle)
 uniform mat4 viewProjection;
+uniform vec3 uShift;              // the sky follows the camera target when the player walks
 varying vec2 vUV;
 varying float vLife;
-void main() { vUV = uv; vLife = color.a; gl_Position = viewProjection * vec4(position, 1.0); }`;
+void main() { vUV = uv; vLife = color.a; gl_Position = viewProjection * vec4(position + uShift, 1.0); }`;
 const meteorFragment = `
 precision highp float;
 varying vec2 vUV;
@@ -150,37 +152,72 @@ precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
 uniform mat4 viewProjection;
+uniform vec3 uShift;              // the sky follows the camera target when the player walks
 varying vec2 vUV;
-void main() { vUV = uv * 2.0 - 1.0; gl_Position = viewProjection * vec4(position, 1.0); }`;
+void main() { vUV = uv * 2.0 - 1.0; gl_Position = viewProjection * vec4(position + uShift, 1.0); }`;
 
 // the heart between the two constellations: glowing particles on its outline and a few inside, beating gently,
 // and sparks that rise off it and fade. Positions are in the heart's own plane, in degrees of sky.
 const heartVertex = `
 precision highp float;
-attribute vec3 position;          // the heart's centre (same for every particle)
+attribute vec3 position;          // the heart's frame origin (same for every particle)
 attribute vec2 uv;                // quad corner
-attribute vec4 aData;             // x, y in degrees, size in degrees, kind (0 outline, 1 inside, 2 rising spark)
+attribute vec4 aData;             // x, y in degrees (for a trail spark: x = its lag in s), size in degrees, kind
 attribute vec4 color;             // rgb, a = phase
 uniform mat4 viewProjection;
+uniform vec3 uShift;              // the sky follows the camera target when the player walks
 uniform vec3 uRight;              // metres per degree along the heart's x
 uniform vec3 uUp;
 uniform float uTime;
+uniform vec3 uFire;               // launch height, burst centre height (degrees), cycle length (s)
 varying vec2 vUV;
 varying vec3 vColor;
 varying float vAlpha;
+// a firework: a rocket climbs from the bridge, bursts, and its sparks fly out into a heart that hangs, droops, glitters
+// and fades; then the next one. Kinds: 0 outline, 1 inside, 2 falling glitter, 3 rocket, 4 rocket trail, 5 burst flash.
+const float RISE = 1.35;
+vec2 rocket(float t) {
+  float s = clamp(t / RISE, 0.0, 1.0);
+  return vec2(sin(s * 9.0) * 0.05 * (1.0 - s), mix(uFire.x, uFire.y, 1.0 - (1.0 - s) * (1.0 - s)));
+}
 void main() {
-  float p = mod(uTime, 1.6);
-  float beat = exp(-pow((p - 0.10) / 0.06, 2.0)) + 0.6 * exp(-pow((p - 0.34) / 0.07, 2.0));   // lub-dub, then rest
-  vec2 xy = aData.xy * (1.0 + 0.07 * beat);
-  float alpha = 0.75 + 0.25 * sin(uTime * (1.6 + fract(color.a * 5.3) * 1.5) + color.a * 6.2831853) + 0.35 * beat;
-  if (aData.w > 1.5) {            // spark: drifts up and sways over its lifetime, then starts again
-    float t = fract(uTime * (0.22 + 0.12 * fract(color.a * 3.7)) + color.a);
-    xy = aData.xy + vec2(sin(t * 6.0 + color.a * 10.0) * 0.25, t * 2.6);
-    alpha = sin(3.14159 * t) * 0.9;
+  float n = floor(uTime / uFire.z), c = uTime - n * uFire.z, e = c - RISE;
+  float kind = aData.w, ph = color.a;
+  vec2 centre = vec2(0.0, uFire.y);
+  vec2 xy = aData.xy;
+  float alpha = 0.0, size = aData.z;
+  vec3 col = color.rgb;
+  float m3 = mod(n, 3.0);
+  vec3 tint = m3 < 1.0 ? vec3(1.0) : m3 < 2.0 ? vec3(1.0, 0.72, 0.5) : vec3(0.95, 0.85, 1.25);
+  if (kind > 4.5) {                       // flash at the burst
+    xy = centre; alpha = e > 0.0 ? exp(-e * 7.0) * 1.4 : 0.0; col = vec3(1.0, 0.85, 0.9);
+  } else if (kind > 3.5) {                // trail behind the rocket
+    float t = c - aData.x;
+    xy = rocket(t) + vec2(sin(ph * 40.0 + uTime * 20.0) * 0.03, -0.04);
+    alpha = (t > 0.0 && c < RISE + 0.05) ? (1.0 - aData.x / 0.42) * (0.55 + 0.45 * sin(uTime * 37.0 + ph * 20.0)) : 0.0;
+    col = vec3(1.0, 0.78, 0.5);
+  } else if (kind > 2.5) {                // the rocket
+    xy = rocket(c); alpha = c < RISE ? 1.2 : 0.0; col = vec3(1.0, 0.9, 0.7);
+  } else if (kind > 1.5) {                // glitter dropping off the heart as it fades
+    float t = e - 2.3 - ph * 1.4;
+    xy = aData.xy + vec2(sin(t * 3.0 + ph * 9.0) * 0.08, -t * 0.55 - t * t * 0.2);
+    alpha = t > 0.0 && t < 1.8 ? sin(3.14159 * t / 1.8) * (0.6 + 0.4 * sin(uTime * 23.0 + ph * 50.0)) : 0.0;
+    col *= tint;
+  } else if (e > 0.0) {                   // the heart: out from the centre, a slight overshoot, then it hangs and droops
+    float s = 1.0 - exp(-e * 5.5) * cos(e * 3.0);
+    float k = kind > 0.5 ? 0.9 : 1.0;
+    xy = centre + (aData.xy - centre) * s * k;
+    float sag = max(e - 1.0, 0.0);
+    xy.y -= 0.12 * sag * sag;
+    float fade = 1.0 - smoothstep(2.6 + ph * 0.6, 4.4 + ph * 0.5, e);
+    float twinkle = 0.75 + 0.25 * sin(uTime * (9.0 + ph * 8.0) + ph * 30.0);
+    alpha = (1.0 + 0.9 * exp(-e * 3.0)) * fade * mix(1.0, twinkle, smoothstep(1.5, 2.8, e)) * (kind > 0.5 ? 0.55 : 1.0);
+    col = mix(vec3(1.0, 0.95, 0.9), col * tint, smoothstep(0.0, 0.45, e));
+    size *= 1.0 + 0.6 * exp(-e * 4.0);
   }
-  vUV = uv * 2.0 - 1.0; vColor = color.rgb; vAlpha = alpha;
-  vec3 pos = position + uRight * (xy.x + (uv.x - 0.5) * aData.z) + uUp * (xy.y + (uv.y - 0.5) * aData.z);
-  gl_Position = viewProjection * vec4(pos, 1.0);
+  vUV = uv * 2.0 - 1.0; vColor = col; vAlpha = alpha;
+  vec3 pos = position + uRight * (xy.x + (uv.x - 0.5) * size) + uUp * (xy.y + (uv.y - 0.5) * size);
+  gl_Position = viewProjection * vec4(pos + uShift, 1.0);
 }`;
 const heartFragment = `
 precision highp float;
@@ -201,7 +238,8 @@ function dir(az: number, el: number) {
 }
 
 function additive(scene: Scene, name: string, vertexSource: string, fragmentSource: string, attributes: string[], uniforms: string[]) {
-  const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes, uniforms: ["viewProjection", ...uniforms], needAlphaBlending: true });
+  const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes, uniforms: ["viewProjection", "uShift", ...uniforms], needAlphaBlending: true });
+  m.setVector3("uShift", Vector3.Zero());
   m.alphaMode = Constants.ALPHA_ADD;
   m.disableDepthWrite = true;
   m.backFaceCulling = false;
@@ -304,21 +342,29 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     hidx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
   const rose = [1.0, 0.42, 0.62], blush = [1.0, 0.62, 0.74];
-  const nOut = 70;
+  const nOut = 110;
   for (let i = 0; i < nOut; i++) {
-    const t = (i / nOut) * Math.PI * 2 + (rand() - 0.5) * 0.04, [x, y] = heartPoint(t);
-    addHeart(x, y, Hh.width * (0.07 + rand() * 0.05), 0, rand() < 0.3 ? blush : rose, rand());
+    const t = (i / nOut) * Math.PI * 2 + (rand() - 0.5) * 0.03, [x, y] = heartPoint(t);
+    addHeart(x, y, Hh.width * (0.06 + rand() * 0.04), 0, rand() < 0.3 ? blush : rose, rand());
   }
-  for (let i = 0; i < 34; i++) {   // inside: dimmer, scattered toward the middle
+  for (let i = 0; i < 40; i++) {   // inside: dimmer, scattered toward the middle
     const t = rand() * Math.PI * 2, k = Math.sqrt(rand()) * 0.85, [x, y] = heartPoint(t);
-    addHeart(x * k, y * k + (1 - k) * 1.2 * hs, Hh.width * (0.04 + rand() * 0.03), 1, [0.9, 0.38, 0.55].map((c) => c * 0.6), rand());
+    addHeart(x * k, y * k + (1 - k) * 1.2 * hs, Hh.width * (0.035 + rand() * 0.03), 1, [0.9, 0.38, 0.55], rand());
   }
-  for (let i = 0; i < 14; i++) {   // sparks rise off the upper half
-    const [x, y] = heartPoint((rand() - 0.5) * Math.PI * 1.6);
-    addHeart(x, y, Hh.width * 0.06, 2, blush, rand());
+  for (let i = 0; i < 30; i++) {   // glitter that drops off the outline as the heart fades
+    const [x, y] = heartPoint(rand() * Math.PI * 2);
+    addHeart(x, y, Hh.width * 0.045, 2, blush, rand());
   }
-  const heartMat = additive(scene, "skyHeart", heartVertex, heartFragment, ["position", "uv", "aData", "color"], ["uRight", "uUp", "uTime"]);
+  for (let i = 0; i < 16; i++) addHeart((i / 16) * 0.4, 0, Hh.width * (0.05 - i * 0.002), 4, blush, rand());   // rocket trail (x = lag)
+  addHeart(0, 0, Hh.width * 0.07, 3, blush, 0);                 // rocket
+  addHeart(0, 0, Hh.width * 0.9, 5, blush, 0);                  // burst flash
+  // the burst sits in the middle of the heart; the rocket starts just under the horizon, over the bridge
+  let yMin = 1e9, yMax = -1e9;
+  for (let i = 0; i < 200; i++) { const y = heartPoint((i / 200) * Math.PI * 2)[1]; yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
+  const fire = new Vector3(-Hh.el - 0.8, (yMin + yMax) / 2, 7.5);
+  const heartMat = additive(scene, "skyHeart", heartVertex, heartFragment, ["position", "uv", "aData", "color"], ["uRight", "uUp", "uTime", "uFire"]);
   heartMat.setVector3("uRight", hf.right); heartMat.setVector3("uUp", hf.up);
+  heartMat.setVector3("uFire", fire);
   heartMat.depthFunction = Constants.ALWAYS;   // drawn over the bridge's stay cables that cross the sky behind it
   const heart = new Mesh("sky_heart", scene);
   { const vd = new VertexData(); vd.positions = hp; vd.uvs = huv; vd.colors = hcol; vd.indices = hidx; vd.applyToMesh(heart); }
@@ -410,11 +456,18 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   for (const layer of scene.effectLayers) if (layer instanceof GlowLayer) for (const m of [stars, lines, moon, meteorMesh, glint, heart]) if (m) layer.addExcludedMesh(m);
 
   let time = 0;
+  const shift = new Vector3();
   const tick = scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
     time += dt;
     starMat.setFloat("uTime", time);
     glintMat.setFloat("uTime", time);
+    // the player walks and the camera target follows: the sky goes along (the glitter stays on the water)
+    if (camera.target) {
+      camera.target.subtractToRef(origin, shift);
+      for (const m of [starMat, heartMat, moonMat, meteorMat]) m.setVector3("uShift", shift);
+      lines.position.copyFrom(shift);
+    }
     heartMat.setFloat("uTime", time);
     nextIn -= dt;
     if (nextIn <= 0) {

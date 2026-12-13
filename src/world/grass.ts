@@ -50,15 +50,16 @@ export const GRASS = {
   distributionJitter: 0.35,                         // clumps on a jittered grid, offset up to this share of a cell
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
   scaleMin: 0.75, scaleMax: 1.3, rootOffset: 0.015,
-  footRadius: 1.4, footPush: 0.38, footPressDown: 0.03, maxBend: 0.45, recoverySeconds: 3,
+  height: 0.55,   // blades at 55% of the clump's height (0.3–0.5 m): the player's footsteps show in them
+  footRadius: 1.4, footPush: 0.38, stepRadius: 0.6, stepPush: 0.45, footPressDown: 0.2, maxBend: 0.45, recoverySeconds: 4.5,
   fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
   moonSheen: new Color3(0.035, 0.045, 0.075),
 };
 /** Settings per screen shape (portrait phones draw less). spread widens each clump; cullDistance: chunks whose nearest point is
  *  farther than this are not drawn. */
 const PROFILES = {
-  desktop: { count: 22000, spread: 1.3, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
-  phone: { count: 15000, spread: 1.4, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
+  desktop: { count: 30000, spread: 1.3, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
+  phone: { count: 20000, spread: 1.4, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
 };
 
 // Macro noise shared by the grass (sampled at each clump's root) and the ground: same function, scale and palette, so
@@ -95,6 +96,7 @@ varying float vH;
 varying vec2 vRoot;
 varying float vFog;
 varying float vMacro;
+varying float vPress;
 ${macroGLSL}
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -109,7 +111,7 @@ void main() {
   float camDist = length(rootXZ - uCam.xz);
   float lodProgress = smoothstep(uLod.x, max(uLod.y, uLod.x + 0.1), camDist);
   if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress)) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vRoot = rootXZ; vFog = 0.0; vMacro = 0.0; return;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vRoot = rootXZ; vFog = 0.0; vMacro = 0.0; vPress = 0.0; return;
   }
   vec2 suv = (vec2(mod(data.y, uStateSize), floor(data.y / uStateSize)) + 0.5) / uStateSize;
   vec4 state = texture2D(uState, suv);
@@ -128,6 +130,7 @@ void main() {
   pos.y -= min(pressDown * w, max(0.0, basePos.y) * 0.8);
   gl_Position = viewProjection * vec4(pos, 1.0);
   vH = h; vRoot = rootXZ; vFog = smoothstep(uFog.x, uFog.y, camDist);
+  vPress = clamp(amount / max(uBend.x, 0.001), 0.0, 1.0);   // trodden grass reads a little darker: the footprints show
   vMacro = macroNoise(rootXZ, uMacroScale);   // at the root, before wind and bending: one value per clump
 }`;
 
@@ -147,6 +150,7 @@ varying float vH;
 varying vec2 vRoot;
 varying float vFog;
 varying float vMacro;
+varying float vPress;
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -164,6 +168,7 @@ void main() {
   // per-clump variation, and the shared patches tint the blade above the root the way they tint the ground
   color *= 1.0 + (hash21(vRoot) - 0.5) * uColorVariation + (vMacro - 0.5) * 2.0 * uRootShade.w * rootToMid;
   color += uMoon * h * h;                                                                  // moonlight silvers the tips
+  color *= 1.0 - 0.38 * vPress;
   gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
 }`;
 
@@ -398,7 +403,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   }
 
   const matrix = (i: number, out: Matrix) =>
-    Matrix.ComposeToRef(new Vector3(scale[i] * P.spread, scale[i], scale[i] * P.spread), Quaternion.RotationAxis(Vector3.UpReadOnly, -yaw[i]),
+    Matrix.ComposeToRef(new Vector3(scale[i] * P.spread, scale[i] * GRASS.height, scale[i] * P.spread), Quaternion.RotationAxis(Vector3.UpReadOnly, -yaw[i]),
       new Vector3(rootX[i], GRASS.rootOffset, rootZ[i]), out);
 
   function clear() {
@@ -429,7 +434,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
         // tight box around the chunk, padded by how far wind and the foot can move a blade
         mesh.setBoundingInfo(new BoundingInfo(
           new Vector3(c.minX - pad, 0, c.minZ - pad),
-          new Vector3(c.maxX + pad, clumpHeight * GRASS.scaleMax + GRASS.rootOffset + 0.05, c.maxZ + pad)));
+          new Vector3(c.maxX + pad, clumpHeight * GRASS.scaleMax * GRASS.height + GRASS.rootOffset + 0.05, c.maxZ + pad)));
         mesh.doNotSyncBoundingInfo = true;
         mesh.freezeWorldMatrix();
         c.mesh = mesh;
@@ -468,9 +473,9 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   }
 
   // ---------- foot: push clumps away, keep (direction, amount, hit time) per clump; the shader springs them back
-  function stepFoot() {
+  const steps: Vector2[] = [];   // the player's footfalls, pressed once each
+  function stepFoot(foot: Vector2 | null, R = GRASS.footRadius, push = GRASS.footPush) {
     if (!foot) return;
-    const R = GRASS.footRadius;
     for (const c of chunks) {
       if (foot.x < c.minX - R || foot.x > c.maxX + R || foot.y < c.minZ - R || foot.y > c.maxZ + R) continue;
       for (const i of c.ids) {
@@ -480,8 +485,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
         const o = i * 4;
         const p = smooth(0, 1, (time - state[o + 3]) / GRASS.recoverySeconds);
         const prev = state[o + 2] > 0.0001 ? state[o + 2] * (1 - p) : 0;
-        let bx = state[o] * prev + (dist > 0.0001 ? dx / dist : 1) * GRASS.footPush * influence;
-        let bz = state[o + 1] * prev + (dist > 0.0001 ? dz / dist : 0) * GRASS.footPush * influence;
+        let bx = state[o] * prev + (dist > 0.0001 ? dx / dist : 1) * push * influence;
+        let bz = state[o + 1] * prev + (dist > 0.0001 ? dz / dist : 0) * push * influence;
         let amount = Math.hypot(bx, bz);
         if (amount > GRASS.maxBend) { bx *= GRASS.maxBend / amount; bz *= GRASS.maxBend / amount; amount = GRASS.maxBend; }
         state[o] = amount > 0.0001 ? bx / amount : 0; state[o + 1] = amount > 0.0001 ? bz / amount : 0;
@@ -507,7 +512,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   const before = scene.onBeforeRenderObservable.add(() => {
     c0 = performance.now();
     time += engine.getDeltaTime() / 1000;
-    stepFoot();
+    stepFoot(foot);
+    for (const s of steps.splice(0)) stepFoot(s, GRASS.stepRadius, GRASS.stepPush);
     if (mode === "chunked") cullChunks();
     if (dirty && stateTex) { stateTex.update(state); dirty = false; }
     const m = mode === "chunked" ? matChunked : matNaive;
@@ -542,6 +548,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     get mode() { return mode; },
     get count() { return count; },
     setMode(m: GrassMode) { if (m === mode) return; mode = m; costs.length = 0; build(); },
+    /** A footfall of the walking player: a small patch of grass pressed aside, springing back like the rest. */
+    footstep(x: number, z: number) { steps.push(new Vector2(x, z)); },
     setCount(n: number) { count = n; costs.length = 0; clear(); scatter(); build(); },
     dispose() {
       scene.onPointerObservable.remove(pointerObs);
