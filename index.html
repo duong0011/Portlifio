@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Truong Tan Duong — Unity Developer</title>
-  <meta name="description" content="Portfolio of Truong Tan Duong, Unity Developer: a small point-and-click game about playable ads, mobile game systems, shaders and performance optimization.">
+  <meta name="description" content="Portfolio of Truong Tan Duong, Unity Developer: a small 3D point-and-click game about playable ads, mobile game systems, shaders and performance optimization.">
   <meta property="og:title" content="Truong Tan Duong — Unity Developer">
   <meta property="og:description" content="Fix the build, explore the studio: a point-and-click portfolio of a Unity developer.">
   <meta property="og:image" content="assets/posters/pizza-ready-ocean-rescue.jpg">
@@ -12,23 +12,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/game.css">
-  <script type="module" src="assets/js/game.js"></script>
+  <link rel="stylesheet" href="/src/game.css">
+  <script type="module" src="/src/main.ts"></script>
 </head>
 <body>
-  <h1 class="sr-only">Truong Tan Duong — Unity Developer. An interactive point-and-click portfolio.</h1>
+  <h1 class="sr-only">Truong Tan Duong — Unity Developer. An interactive 3D point-and-click portfolio.</h1>
 
-  <div id="viewport">
-    <div id="stage" aria-label="Game scene">
-      <div id="scene"></div>
-      <div id="layer"></div>
-      <div id="labels" aria-hidden="true"></div>
-      <div id="tooltip" aria-hidden="true"></div>
-    </div>
-  </div>
-
-  <button id="pan-left" class="pan" aria-label="Look left" hidden>‹</button>
-  <button id="pan-right" class="pan" aria-label="Look right" hidden>›</button>
+  <canvas id="world" aria-label="3D studio. Every clickable object has a name label; the labels are buttons."></canvas>
+  <div id="labels"></div>
+  <div id="layer"></div>
+  <div id="fade" class="on" aria-hidden="true">Loading the studio…</div>
+  <div class="drag-hint" aria-hidden="true">Drag to look around</div>
 
   <header class="hud-top">
     <a class="brand" href="profile.html" title="Read the plain profile">
@@ -81,7 +75,7 @@
       <h2 id="intro-title">Hi, I'm Duong. Welcome to my studio.</h2>
       <p class="intro-lead">A Unity developer portfolio you explore like a point-and-click game.</p>
       <ul class="how">
-        <li><b><span class="verb">Click</span> outlined objects</b> to see my experience, skills and contact.</li>
+        <li><b><span class="verb">Click</span> outlined objects</b> (or their name tags) to see my experience, skills and contact.</li>
         <li><b>The Arcade</b> has 7 playable ads I built. <span class="verb">Click</span> one to watch it.</li>
       </ul>
       <div class="ending-actions">

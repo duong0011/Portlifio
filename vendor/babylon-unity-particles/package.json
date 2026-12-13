@@ -1,0 +1,21 @@
+{
+  "name": "babylon-unity-particles",
+  "version": "0.1.0",
+  "description": "Unity ParticleSystems (Particles Library effects) simulated and drawn by Babylon.js",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./assets/*": "./assets/*"
+  },
+  "sideEffects": [
+    "./src/shaders/**",
+    "./src/unity/unityParticleShader.ts",
+    "./src/unity/unityParticleSystem.ts"
+  ],
+  "peerDependencies": {
+    "@babylonjs/core": "^9.38.0"
+  }
+}

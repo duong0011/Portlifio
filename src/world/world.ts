@@ -1,0 +1,531 @@
+// The 3D world: one Babylon engine, one scene per room (studio, arcade, field) loaded from GLB files built in Blender.
+// Clickable things are glTF nodes named hs_<id>; named planes (monitor_screen, face_*, marquee_*, screen_*…) get
+// textures painted at runtime. If a GLB is missing, a blocky stand-in with the same names is built so the game runs.
+
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { Scene } from "@babylonjs/core/scene";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Camera } from "@babylonjs/core/Cameras/camera";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { SpotLight } from "@babylonjs/core/Lights/spotLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { HighlightLayer } from "@babylonjs/core/Layers/highlightLayer";
+import "@babylonjs/core/Layers/effectLayerSceneComponent";
+import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
+import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { VideoTexture } from "@babylonjs/core/Materials/Textures/videoTexture";
+import "@babylonjs/core/Engines/Extensions/engine.videoTexture";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
+import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
+import "@babylonjs/core/Culling/ray";
+import "@babylonjs/core/Rendering/depthRendererSceneComponent";
+import "@babylonjs/loaders/glTF/2.0";
+import { createGrass, type Grass, type GrassStats } from "./grass";
+import { playEffect, startLoop } from "./effects";
+
+export type RoomName = "studio" | "arcade" | "field";
+
+export interface WorldState {
+  seen: string[]; items: string[]; fixed: string[]; unlocked: boolean; shipped: boolean;
+}
+export interface Painters {
+  /** Draws a named plane's texture. Return false if the name is not handled. */
+  paint(name: string, ctx: CanvasRenderingContext2D, w: number, h: number, state: WorldState): boolean;
+  /** Pixel size for a named plane (aspect from the model). */
+  size(name: string): [number, number] | null;
+  /** Poster image for an arcade screen. */
+  poster(slug: string): string;
+  video(slug: string): string;
+}
+
+const AMBER = new Color3(1, 0.71, 0.28), WHITE = new Color3(0.82, 0.86, 0.95), CYAN = new Color3(0.35, 0.82, 1);
+const mobile = matchMedia("(pointer: coarse)").matches;
+
+/** hs_play_<slug> → play-<slug>, hs_badge_<x> → badge-<x>, hs_<x> → <x> */
+export function hotspotId(name: string): string | null {
+  if (!name.startsWith("hs_")) return null;
+  const rest = name.slice(3);
+  if (rest.startsWith("play_")) return "play-" + rest.slice(5);
+  if (rest.startsWith("badge_")) return "badge-" + rest.slice(6);
+  return rest;
+}
+
+export class World {
+  readonly engine: Engine;
+  scene: Scene | null = null;
+  room: RoomName | null = null;
+  camera: Camera | null = null;
+  grass: Grass | null = null;
+  hotspots = new Map<string, { node: TransformNode; meshes: AbstractMesh[] }>();
+  onActivate: (id: string) => void = () => {};
+  onHover: (id: string | null) => void = () => {};
+  onMiss: () => void = () => {};
+  onGrassStats: (s: GrassStats) => void = () => {};
+  /** Screen position of each hotspot's label anchor, refreshed every frame (CSS px). */
+  onLabels: (pos: Map<string, { x: number; y: number; visible: boolean }>) => void = () => {};
+
+  private highlight: HighlightLayer | null = null;
+  private hovered: string | null = null;
+  private selected: string | null = null;
+  private state: WorldState | null = null;
+  private seenColor = new Map<string, Color3>();
+  private painted = new Map<string, DynamicTexture>();
+  private video: { slug: string; tex: VideoTexture; prev: BaseTexture | null; mat: PBRMaterial | StandardMaterial } | null = null;
+  private drawerOpen = 0;
+  private drawerTarget = 0;
+  private drawerFront: TransformNode | null = null;
+  private drawerBaseY = 0;
+  private headNode: TransformNode | null = null;
+
+  constructor(readonly canvas: HTMLCanvasElement, readonly painters: Painters) {
+    this.engine = new Engine(canvas, !mobile, { stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" }, true);
+    this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
+    addEventListener("resize", () => { this.engine.resize(); this.fitCamera(); });
+    this.engine.runRenderLoop(() => this.scene?.render());
+  }
+
+  // ---------------------------------------------------------------- rooms
+  async enter(room: RoomName, state: WorldState) {
+    this.state = state;
+    const old = this.scene;
+    this.grass?.dispose(); this.grass = null;
+    this.video = null;
+    this.hotspots.clear();
+    this.painted.clear();
+
+    const scene = new Scene(this.engine);
+    scene.useRightHandedSystem = true;               // glTF space: no handedness flip
+    scene.skipPointerMovePicking = false;
+    scene.clearColor = room === "field" ? new Color4(0, 0, 0, 0) : new Color4(0.043, 0.051, 0.075, 1);
+    this.scene = scene;
+    this.room = room;
+
+    let cam: Camera | null = null;
+    try {
+      const c = await LoadAssetContainerAsync(`assets/models/${room}.glb`, scene);
+      c.addAllToScene();
+      cam = c.cameras[0] ?? null;
+    } catch {
+      cam = fallback(room, scene);
+    }
+    this.setupCamera(room, cam);
+    this.setupLights(room);
+    this.collectHotspots();
+    this.paintAll();
+    this.setupPicking();
+    if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
+    this.setupLabels();
+    this.sync(state);
+    startLoop(room, scene);
+    old?.dispose();
+  }
+
+  private setupCamera(room: RoomName, src: Camera | null) {
+    const scene = this.scene!;
+    if (src) {   // world matrices are not computed before the first render: compute the chain root → camera
+      const chain: { computeWorldMatrix(force?: boolean): unknown; parent: unknown }[] = [];
+      for (let n: any = src; n; n = n.parent) chain.unshift(n);
+      for (const n of chain) n.computeWorldMatrix(true);
+    }
+    const pos = src?.globalPosition.clone() ?? new Vector3(4.6, 3.7, 6.2);
+    const fwd = src ? src.getDirection(new Vector3(0, 0, -1)) : new Vector3(-4.6, -2.7, -7).normalize();
+    const vfov = src?.fov ?? 0.8;
+    src?.dispose();
+    if (room === "field") {
+      // high three-quarter view over the grass: the whole 5 m chunk grid reads, and dragging left/right swings the
+      // view so chunks leave the frustum and get culled
+      const target = new Vector3(0, 0, -11);
+      const cam = new ArcRotateCamera("cam", Math.PI / 2, 1.08, 15, target, scene);
+      cam.fov = 0.9; cam.minZ = 0.1; cam.maxZ = 400;
+      cam.lowerAlphaLimit = Math.PI / 2 - 0.75; cam.upperAlphaLimit = Math.PI / 2 + 0.75;
+      cam.lowerBetaLimit = 0.85; cam.upperBetaLimit = 1.3;
+      cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 22;
+      cam.wheelDeltaPercentage = 0.01;
+      cam.panningSensibility = 0;
+      cam.angularSensibilityX = cam.angularSensibilityY = 2200;
+      cam.inertia = 0.85;
+      cam.attachControl(this.canvas, true);
+      this.camera = cam;
+      (cam as Camera & { baseFov?: number }).baseFov = cam.fov;
+      scene.activeCamera = cam;
+      this.fitCamera();
+      return;
+    } else {
+      // orbit a little around the point the Blender camera looks at (where its ray meets y = 1)
+      const t = fwd.y < -0.01 ? (1.0 - pos.y) / fwd.y : 8;
+      const target = pos.add(fwd.scale(t));
+      const cam = new ArcRotateCamera("cam", 0, 0, 10, target, scene);
+      cam.setPosition(pos);
+      cam.fov = vfov; cam.minZ = 0.05; cam.maxZ = 200;
+      const a = cam.alpha, b = cam.beta;
+      cam.lowerAlphaLimit = a - 0.28; cam.upperAlphaLimit = a + 0.28;
+      cam.lowerBetaLimit = b - 0.12; cam.upperBetaLimit = b + 0.08;
+      cam.lowerRadiusLimit = cam.upperRadiusLimit = cam.radius;
+      cam.panningSensibility = 0;
+      cam.angularSensibilityX = cam.angularSensibilityY = 2600;
+      cam.inertia = 0.85;
+      cam.attachControl(this.canvas, true);
+      cam.inputs.removeByType("ArcRotateCameraMouseWheelInput");
+      this.camera = cam;
+    }
+    scene.activeCamera = this.camera;
+    (this.camera as Camera & { baseFov?: number }).baseFov = vfov;
+    this.fitCamera();
+  }
+
+  /** Keep the Blender framing's horizontal field of view on narrow screens (phones see the whole room, smaller). */
+  private fitCamera() {
+    const cam = this.camera as (Camera & { baseFov?: number }) | null;
+    if (!cam?.baseFov) return;
+    const aspect = this.engine.getRenderWidth() / Math.max(1, this.engine.getRenderHeight());
+    const design = 16 / 9;
+    if (aspect >= design) { cam.fovMode = Camera.FOVMODE_VERTICAL_FIXED; cam.fov = cam.baseFov; }
+    else {
+      cam.fovMode = Camera.FOVMODE_HORIZONTAL_FIXED;
+      const h = 2 * Math.atan(Math.tan(cam.baseFov / 2) * design);
+      cam.fov = aspect < 1 ? h * 0.9 : h;
+    }
+  }
+
+  private setupLights(room: RoomName) {
+    const scene = this.scene!;
+    const node = (n: string) => scene.getTransformNodeByName(n) ?? scene.getMeshByName(n);
+    const glow = new GlowLayer("glow", scene, { mainTextureSamples: mobile ? 1 : 4, blurKernelSize: 48 });
+    glow.intensity = room === "arcade" ? 0.9 : 0.55;
+    let shadows: ShadowGenerator | null = null;
+
+    if (room === "studio") {
+      const hemi = new HemisphericLight("hemi", new Vector3(0.2, 1, 0.3), scene);
+      hemi.intensity = 0.45; hemi.diffuse = new Color3(0.55, 0.62, 0.9); hemi.groundColor = new Color3(0.2, 0.15, 0.12);
+      const at = node("lamp_light")?.getAbsolutePosition() ?? new Vector3(-0.6, 1.3, -1.9);
+      const lamp = new SpotLight("lamp", at, new Vector3(0.25, -1, 0.35).normalize(), 1.6, 2, scene);
+      lamp.diffuse = new Color3(1, 0.78, 0.5); lamp.intensity = 28; lamp.range = 12;
+      const fill = new PointLight("lampFill", at.add(new Vector3(0, -0.1, 0.3)), scene);
+      fill.diffuse = new Color3(1, 0.72, 0.45); fill.intensity = 6; fill.range = 7;
+      const mon = node("monitor_screen")?.getAbsolutePosition();
+      if (mon) { const p = new PointLight("monitor", mon.add(new Vector3(0, 0, 0.4)), scene); p.diffuse = CYAN; p.intensity = 3; p.range = 4; }
+      const win = node("window_glass")?.getAbsolutePosition() ?? new Vector3(1.6, 1.6, -2.5);
+      const moon = new DirectionalLight("moon", new Vector3(-0.35, -0.6, 0.72).normalize(), scene);
+      moon.position = win.add(new Vector3(2, 3, -4)); moon.diffuse = new Color3(0.55, 0.65, 1); moon.intensity = 1.1;
+      shadows = new ShadowGenerator(mobile ? 1024 : 2048, lamp);
+    } else if (room === "arcade") {
+      const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0.2), scene);
+      hemi.intensity = 0.35; hemi.diffuse = new Color3(0.6, 0.45, 0.95); hemi.groundColor = new Color3(0.12, 0.05, 0.18);
+      for (const [x, col] of [[-3, new Color3(1, 0.42, 0.84)], [0, new Color3(0.35, 0.82, 1)], [3, new Color3(1, 0.42, 0.84)]] as const) {
+        const p = new PointLight("neon" + x, new Vector3(x, 2.6, -1), scene); p.diffuse = col; p.intensity = 14; p.range = 8;
+      }
+      const key = new DirectionalLight("key", new Vector3(0.2, -1, -0.6).normalize(), scene);
+      key.position = new Vector3(0, 8, 6); key.intensity = 0.8; key.diffuse = new Color3(0.9, 0.85, 1);
+      shadows = new ShadowGenerator(mobile ? 1024 : 2048, key);
+    } else {
+      const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
+      hemi.intensity = 0.9; hemi.diffuse = new Color3(1, 0.78, 0.62); hemi.groundColor = new Color3(0.15, 0.2, 0.1);
+      const sun = new DirectionalLight("sun", new Vector3(0.4, -0.35, 0.85).normalize(), scene);
+      sun.intensity = 1.4; sun.diffuse = new Color3(1, 0.7, 0.45);
+    }
+    if (shadows) {
+      shadows.usePercentageCloserFiltering = true;
+      shadows.bias = 0.002; shadows.normalBias = 0.02;
+      for (const m of scene.meshes) { if (m.getTotalVertices() > 0) { shadows.addShadowCaster(m, false); m.receiveShadows = true; } }
+    }
+    // emissive materials (screens, neon, bulbs) glow; everything else gets a little more roughness under real lights
+    for (const mat of scene.materials) if (mat instanceof PBRMaterial && mat.emissiveColor.toLuminance() > 0.01) mat.emissiveIntensity = 1.4;
+
+    const pipe = new DefaultRenderingPipeline("pipe", true, scene, [this.camera!]);
+    pipe.samples = mobile ? 1 : 4;
+    pipe.fxaaEnabled = mobile;
+    pipe.imageProcessingEnabled = true;
+    pipe.imageProcessing.toneMappingEnabled = true;
+    pipe.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    pipe.imageProcessing.exposure = room === "field" ? 1.0 : 1.15;
+    pipe.imageProcessing.contrast = 1.12;
+    pipe.imageProcessing.vignetteEnabled = true;
+    pipe.imageProcessing.vignetteWeight = 1.6;
+    pipe.bloomEnabled = !mobile;
+    pipe.bloomThreshold = 0.75; pipe.bloomWeight = 0.25; pipe.bloomKernel = 48;
+
+    this.highlight = new HighlightLayer("hl", scene, { isStroke: true, blurHorizontalSize: 0.55, blurVerticalSize: 0.55, mainTextureRatio: mobile ? 0.5 : 1 });
+    this.highlight.innerGlow = false;
+    this.highlight.outerGlow = true;
+  }
+
+  // ---------------------------------------------------------------- hotspots
+  private collectHotspots() {
+    const scene = this.scene!;
+    for (const n of [...scene.transformNodes, ...scene.meshes]) {
+      const id = hotspotId(n.name);
+      if (!id || this.hotspots.has(id)) continue;
+      const meshes = (n instanceof Mesh ? [n as AbstractMesh] : []).concat(n.getChildMeshes(false)).filter((m) => m.getTotalVertices() > 0);
+      for (const m of meshes) m.metadata = { ...(m.metadata ?? {}), hs: id };
+      this.hotspots.set(id, { node: n as TransformNode, meshes });
+    }
+    this.headNode = scene.getTransformNodeByName("duong_head");
+    this.drawerFront = scene.getMeshByName("drawer_front") ?? scene.getTransformNodeByName("drawer_front");
+    this.drawerBaseY = this.drawerFront?.position.clone().z ?? 0;
+  }
+
+  private hsAt(x: number, y: number): string | null {
+    const pick = this.scene!.pick(x, y, (m) => m.isEnabled() && m.isVisible && !!m.metadata?.hs);
+    return (pick?.hit && pick.pickedMesh?.metadata?.hs) || null;
+  }
+
+  private setupPicking() {
+    const scene = this.scene!;
+    let down: { x: number; y: number; t: number } | null = null;
+    scene.onPointerObservable.add((pi) => {
+      if (pi.type === PointerEventTypes.POINTERMOVE) {
+        const id = this.hsAt(scene.pointerX, scene.pointerY);
+        if (id !== this.hovered) { this.hovered = id; this.refreshHighlight(); this.onHover(id); }
+        this.canvas.style.cursor = id ? "pointer" : this.room === "field" ? "crosshair" : "grab";
+      } else if (pi.type === PointerEventTypes.POINTERDOWN) {
+        down = { x: scene.pointerX, y: scene.pointerY, t: performance.now() };
+      } else if (pi.type === PointerEventTypes.POINTERUP && down) {
+        const moved = Math.hypot(scene.pointerX - down.x, scene.pointerY - down.y);
+        if (moved < 8 && performance.now() - down.t < 600) {
+          const id = this.hsAt(scene.pointerX, scene.pointerY);
+          if (id) this.onActivate(id); else this.onMiss();
+        }
+        down = null;
+      }
+    });
+    this.canvas.addEventListener("pointerleave", () => { if (this.hovered) { this.hovered = null; this.refreshHighlight(); this.onHover(null); } });
+  }
+
+  /** Every clickable thing is outlined: amber = not opened yet, white = opened, cyan = open in the panel. */
+  refreshHighlight() {
+    const hl = this.highlight;
+    if (!hl || !this.state) return;
+    hl.removeAllMeshes();
+    for (const [id, h] of this.hotspots) {
+      if (!h.node.isEnabled()) continue;
+      const seen = this.state.seen.includes(id);
+      let c = seen ? WHITE.scale(0.55) : AMBER.scale(0.8);
+      if (id === this.selected) c = CYAN;
+      if (id === this.hovered) c = seen ? WHITE : AMBER;
+      for (const m of h.meshes) if (m instanceof Mesh && m.isEnabled()) hl.addMesh(m, c);
+    }
+  }
+  setSelected(id: string | null) { this.selected = id; this.refreshHighlight(); }
+
+  // ---------------------------------------------------------------- labels
+  private setupLabels() {
+    const scene = this.scene!;
+    const out = new Map<string, { x: number; y: number; visible: boolean }>();
+    const tmp = new Vector3();
+    scene.onAfterRenderObservable.add(() => {
+      const cam = this.camera!;
+      const w = this.engine.getRenderWidth(), h = this.engine.getRenderHeight();
+      const scale = this.canvas.clientWidth / Math.max(1, w);
+      const vp = cam.getTransformationMatrix();
+      out.clear();
+      for (const [id, hs] of this.hotspots) {
+        if (!hs.node.isEnabled() || !hs.meshes.length) continue;
+        let x0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const m of hs.meshes) {
+          if (!m.isEnabled()) continue;
+          const bb = m.getBoundingInfo().boundingBox;
+          x0 = Math.min(x0, bb.minimumWorld.x); x1 = Math.max(x1, bb.maximumWorld.x); y1 = Math.max(y1, bb.maximumWorld.y);
+          z0 = Math.min(z0, bb.minimumWorld.z); z1 = Math.max(z1, bb.maximumWorld.z);
+        }
+        if (y1 === -Infinity) continue;
+        tmp.set((x0 + x1) / 2, y1 + 0.06, (z0 + z1) / 2);
+        const p = Vector3.Project(tmp, Matrix.IdentityReadOnly, vp, cam.viewport.toGlobal(w, h));
+        out.set(id, { x: p.x * scale, y: p.y * scale, visible: p.z > 0 && p.z < 1 && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h });
+      }
+      this.onLabels(out);
+      // small idle animation: Duong's head and the drawer
+      const t = performance.now() / 1000;
+      if (this.headNode) this.headNode.rotation.x = Math.sin(t * 1.3) * 0.03;
+      if (this.drawerFront) {
+        this.drawerOpen += (this.drawerTarget - this.drawerOpen) * 0.12;
+        this.drawerFront.position.z = this.drawerBaseY + this.drawerOpen * 0.32;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- textures on named planes
+  private paintAll() {
+    const scene = this.scene!;
+    for (const mesh of scene.meshes) {
+      const size = this.painters.size(mesh.name);
+      if (!size) continue;
+      const tex = new DynamicTexture("dt_" + mesh.name, { width: size[0], height: size[1] }, scene, true, Texture.TRILINEAR_SAMPLINGMODE, undefined, false);
+      this.painted.set(mesh.name, tex);
+      applyTexture(mesh, tex);
+    }
+    // arcade screens: poster now, video while hovered
+    for (const mesh of scene.meshes) {
+      if (!mesh.name.startsWith("screen_")) continue;
+      const slug = mesh.name.slice(7);
+      const tex = new Texture(this.painters.poster(slug), scene, { invertY: false });
+      applyTexture(mesh, tex);
+    }
+  }
+  repaint() {
+    if (!this.state) return;
+    for (const [name, tex] of this.painted) {
+      const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+      const { width, height } = tex.getSize();
+      ctx.clearRect(0, 0, width, height);
+      if (this.painters.paint(name, ctx, width, height, this.state)) tex.update(false);
+    }
+  }
+
+  preview(slug: string | null) {
+    const scene = this.scene;
+    if (!scene) return;
+    if (this.video && this.video.slug !== slug) {
+      const v = this.video;
+      v.tex.video.pause();
+      setTexture(v.mat, v.prev);
+      v.tex.dispose();
+      this.video = null;
+    }
+    if (!slug || this.video) return;
+    const mesh = scene.getMeshByName("screen_" + slug);
+    const mat = mesh?.material as PBRMaterial | StandardMaterial | undefined;
+    if (!mesh || !mat) return;
+    const tex = new VideoTexture("vid_" + slug, this.painters.video(slug), scene, false, false, Texture.BILINEAR_SAMPLINGMODE,
+      { autoPlay: true, loop: true, muted: true, autoUpdateTexture: true });
+    this.video = { slug, tex, prev: getTexture(mat), mat };
+    setTexture(mat, tex);
+  }
+
+  // ---------------------------------------------------------------- state → scene
+  sync(state: WorldState) {
+    this.state = state;
+    const scene = this.scene;
+    if (!scene) return;
+    const show = (name: string, on: boolean) => {
+      const n = scene.getTransformNodeByName(name) ?? scene.getMeshByName(name);
+      n?.setEnabled(on);
+    };
+    show("item_atlas", state.unlocked && !state.items.includes("atlas"));
+    show("item_burst", !state.items.includes("burst"));
+    show("item_shader", !state.items.includes("shader"));
+    this.drawerTarget = state.unlocked && !state.items.includes("atlas") ? 1 : 0;
+    this.repaint();
+    this.refreshHighlight();
+  }
+
+  /** World position of a node, as screen coordinates (CSS px) — for particle bursts or UI anchors. */
+  nodePosition(name: string) {
+    return (this.scene?.getTransformNodeByName(name) ?? this.scene?.getMeshByName(name))?.getAbsolutePosition() ?? null;
+  }
+  burst(role: "pickup" | "confetti", at: string) {
+    const p = this.nodePosition(at);
+    if (p && this.scene) void playEffect(role, this.scene, p);
+  }
+}
+
+// ---------------------------------------------------------------- texture helpers
+function applyTexture(mesh: AbstractMesh, tex: BaseTexture) {
+  let mat = mesh.material as Material | null;
+  if (!(mat instanceof PBRMaterial) && !(mat instanceof StandardMaterial)) {
+    const m = new PBRMaterial("pm_" + mesh.name, mesh.getScene());
+    m.metallic = 0; m.roughness = 0.6;
+    mesh.material = mat = m;
+  } else {
+    mat = mat.clone(mat.name + "_" + mesh.name)!;   // planes may share a material: give each its own
+    mesh.material = mat;
+  }
+  setTexture(mat as PBRMaterial | StandardMaterial, tex);
+}
+function setTexture(mat: PBRMaterial | StandardMaterial, tex: BaseTexture | null) {
+  if (mat instanceof PBRMaterial) {
+    mat.albedoTexture = tex; mat.emissiveTexture = tex;
+    mat.albedoColor = Color3.White(); mat.emissiveColor = Color3.White(); mat.emissiveIntensity = 0.9;
+    mat.unlit = false;
+  } else {
+    mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor = Color3.White();
+  }
+}
+function getTexture(mat: PBRMaterial | StandardMaterial) {
+  return mat instanceof PBRMaterial ? mat.albedoTexture : mat.diffuseTexture;
+}
+
+// ---------------------------------------------------------------- stand-in rooms (used until the GLBs exist)
+function fallback(room: RoomName, scene: Scene): Camera {
+  const mat = (hex: string, emissive = false) => {
+    const m = new PBRMaterial("fb" + hex, scene);
+    m.albedoColor = Color3.FromHexString(hex); m.roughness = 0.7; m.metallic = 0;
+    if (emissive) m.emissiveColor = Color3.FromHexString(hex);
+    return m;
+  };
+  const box = (name: string, w: number, h: number, d: number, x: number, y: number, z: number, color: string, parent?: TransformNode) => {
+    const b = CreateBox(name, { width: w, height: h, depth: d }, scene);
+    b.position.set(x, y, z); b.material = mat(color); if (parent) b.setParent(parent);
+    return b;
+  };
+  const hs = (name: string, x: number, y: number, z: number) => { const n = new TransformNode(name, scene); n.position.set(x, y, z); return n; };
+  const plane = (name: string, w: number, h: number, x: number, y: number, z: number, parent?: TransformNode, rotY = 0) => {
+    const p = CreatePlane(name, { width: w, height: h, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    p.position.set(x, y, z); p.rotation.y = rotY; p.material = mat("#ffffff", true); if (parent) p.setParent(parent);
+    return p;
+  };
+  let cam: FreeCamera;
+  if (room === "studio") {
+    box("floor", 7, 0.1, 4, 0, -0.05, -0.5, "#5a4030");
+    box("wallBack", 7, 3.2, 0.1, 0, 1.6, -2.5, "#1e2438");
+    box("wallLeft", 0.1, 3.2, 4, -3.5, 1.6, -0.5, "#232a3c");
+    box("desk", 2.2, 0.08, 0.8, 0, 0.75, -1.9, "#6b4b36");
+    const mon = hs("hs_monitor", 0, 1.1, -2.1); box("monBody", 0.7, 0.42, 0.05, 0, 1.1, -2.15, "#20242f", mon); plane("monitor_screen", 0.64, 0.36, 0, 1.1, -2.12, mon);
+    const d = hs("hs_duong", 0.2, 0.7, -1.1); box("duongBody", 0.45, 0.6, 0.3, 0.2, 0.85, -1.1, "#3a4f8a", d); box("chair", 0.55, 0.9, 0.12, 0.2, 0.75, -0.85, "#d9534f", d);
+    const head = new TransformNode("duong_head", scene); head.setParent(d); const hd = CreateSphere("head", { diameter: 0.3 }, scene); hd.position.set(0.2, 1.33, -1.1); hd.material = mat("#e8b48a"); hd.setParent(head);
+    const lampL = hs("lamp_light", -0.7, 1.3, -2.0); box("lamp", 0.1, 0.5, 0.1, -0.7, 1.0, -2.0, "#c8b080", lampL);
+    const dr = hs("hs_drawer", 0.75, 0.55, -1.7); box("drawer_front", 0.5, 0.2, 0.5, 0.75, 0.55, -1.75, "#7a5a40", dr);
+    const at = hs("item_atlas", 0.75, 0.68, -1.6); box("atlasMesh", 0.18, 0.02, 0.14, 0.75, 0.68, -1.6, "#5ad1ff", at);
+    const cf = hs("hs_coffee", 0.75, 0.85, -1.9); box("mug", 0.1, 0.12, 0.1, 0.75, 0.85, -1.9, "#e8ebf2", cf);
+    const ph = hs("hs_phone", 0.95, 0.85, -2.0); box("phoneMesh", 0.08, 0.15, 0.02, 0.95, 0.86, -2.0, "#2a2f40", ph);
+    const pr = hs("hs_printer", 1.7, 0.6, -2.0); box("printerMesh", 0.5, 0.3, 0.4, 1.7, 0.6, -2.0, "#c9cfdc", pr);
+    const board = hs("cork", -2.0, 1.8, -2.44); box("corkMesh", 1.3, 0.9, 0.04, -2.0, 1.8, -2.44, "#b88a5a", board);
+    for (const [i, id] of ["supercent", "iit", "maru"].entries()) { const b = hs("hs_badge_" + id, -2.4 + i * 0.4, 1.8, -2.4); plane("face_" + id, 0.24, 0.32, -2.4 + i * 0.4, 1.8, -2.4, b); }
+    const ed = hs("hs_education", -0.6, 1.9, -2.42); plane("diploma_face", 0.5, 0.375, -0.6, 1.9, -2.42, ed);
+    const bs = hs("hs_bookshelf", 3.0, 1.0, -2.2); box("shelfMesh", 0.8, 2.0, 0.4, 3.0, 1.0, -2.2, "#4b3524", bs);
+    const wn = hs("hs_window", 1.6, 1.7, -2.44); plane("window_glass", 1.4, 1.05, 1.6, 1.7, -2.44, wn);
+    const dr2 = hs("hs_door", -3.44, 1.05, -0.2); box("doorMesh", 0.06, 2.1, 0.95, -3.44, 1.05, -0.2, "#3a2a5a", dr2); plane("door_sign", 0.9, 0.22, -3.42, 2.35, -0.2, dr2, Math.PI / 2);
+    cam = new FreeCamera("CAM_Studio", new Vector3(4.6, 3.7, 6.2), scene); cam.setTarget(new Vector3(0, 1.0, -0.8)); cam.fov = 0.6;
+  } else if (room === "arcade") {
+    box("floor", 9, 0.1, 4.5, 0, -0.05, -0.5, "#2a1a3a");
+    box("wallBack", 9, 3.4, 0.1, 0, 1.7, -2.7, "#1a1430");
+    const slugs = ["amusement-park", "water-park", "floating-water", "pizza-ready-ocean-rescue", "pizza-ready-halloween", "target-smash", "pizza-ready"];
+    slugs.forEach((s, i) => {
+      const wide = s === "pizza-ready-ocean-rescue", x = -3.6 + i * 1.2;
+      const n = hs("hs_play_" + s, x, 0.9, -2.2);
+      box("cab_" + s, wide ? 1.1 : 0.75, 1.8, 0.6, x, 0.9, -2.2, "#2b2250", n);
+      plane("screen_" + s, wide ? 0.96 : 0.36, wide ? 0.54 : 0.78, x, 1.15, -1.89, n);
+      plane("marquee_" + s, wide ? 1.0 : 0.7, wide ? 0.25 : 0.175, x, 1.75, -1.89, n);
+    });
+    const pz = hs("hs_prize", 3.8, 0.6, -0.8); box("counter", 1.0, 1.0, 0.6, 3.8, 0.5, -0.8, "#241b3d", pz);
+    const bu = hs("item_burst", 3.8, 1.1, -0.8); box("chip", 0.2, 0.05, 0.2, 3.8, 1.1, -0.8, "#7be08a", bu);
+    const ex = hs("hs_exit", -4.4, 1.05, -0.5); box("exitMesh", 0.06, 2.1, 0.95, -4.44, 1.05, -0.5, "#3a2a5a", ex);
+    plane("arcade_sign", 4.2, 0.7, 0, 2.75, -2.6);
+    cam = new FreeCamera("CAM_Arcade", new Vector3(0, 2.6, 8.5), scene); cam.setTarget(new Vector3(0, 1.3, -1.2)); cam.fov = 0.6;
+  } else {
+    const g = CreateGround("field_ground", { width: 120, height: 160 }, scene); g.position.z = -78; g.material = mat("#142a0b");
+    const sign = hs("signpost", -2.2, 0.8, -4); box("post", 0.08, 1.2, 0.08, -2.2, 0.6, -4, "#6b4b36", sign); plane("field_sign", 0.9, 0.3, -2.2, 1.2, -3.95, sign);
+    const it = hs("item_shader", 1.8, 1.1, -5); const s = CreateSphere("chipGlow", { diameter: 0.25 }, scene); s.position.set(1.8, 1.1, -5); s.material = mat("#5ad1ff", true); s.setParent(it);
+    cam = new FreeCamera("CAM_Field", new Vector3(0, 1.35, 0), scene); cam.setTarget(new Vector3(0, 1.0, -10)); cam.fov = 0.6;
+  }
+  return cam;
+}

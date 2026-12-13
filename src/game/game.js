@@ -1,7 +1,8 @@
 import { PROFILE, EXPERIENCE, SKILLS, EDUCATION, PLAYABLES, video, poster } from "../data/content.js";
-import { W, H, HOTSPOTS, studioSVG, arcadeSVG, cabinetScreens } from "./scenes.js";
-import { createField } from "./field.js";
+import { HOTSPOTS, SHORT } from "./hotspots.js";
+import { painters } from "./painters.js";
 import { sfx, setSound } from "./sound.js";
+import { World } from "../world/world";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -29,10 +30,10 @@ const ITEMS = {
     icon: `<svg viewBox="0 0 44 44"><rect x="6" y="6" width="32" height="32" rx="5" fill="#1b2a3a" stroke="#7be08a" stroke-width="2.5"/><g fill="#7be08a"><rect x="11" y="1" width="3" height="5"/><rect x="20" y="1" width="3" height="5"/><rect x="29" y="1" width="3" height="5"/><rect x="11" y="38" width="3" height="5"/><rect x="20" y="38" width="3" height="5"/><rect x="29" y="38" width="3" height="5"/></g><path d="M25 11 L15 24 L21 24 L18 34 L29 20 L23 20 Z" fill="#ffd23f"/></svg>`,
   },
   shader: {
-    name: "Sway Shader",
+    name: "Wind Shader",
     error: "FieldRenderer: 30 FPS (target 60)",
-    where: "Out the window, in the rice field. Fix its renderer.",
-    fixed: "One chunked mesh and a sway shader instead of thousands of GameObjects: 30 → 60 FPS on mid-range phones.",
+    where: "Out the window, in the grass field. Fix its renderer.",
+    fixed: "Chunked instancing, culling and a wind shader instead of thousands of objects: the same idea took Duong's field from 30 to 60 FPS on mid-range phones.",
     icon: `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="#10222c" stroke="#5ad1ff" stroke-width="2.5"/><path d="M8 24 q7 -8 14 0 t14 0" stroke="#7be08a" stroke-width="3" fill="none"/><path d="M10 17 q6 -6 12 0 t12 0" stroke="#ffb547" stroke-width="2.5" fill="none"/><path d="M11 31 q6 -6 11 0 t11 0" stroke="#5ad1ff" stroke-width="2.5" fill="none"/></svg>`,
   },
 };
@@ -56,175 +57,125 @@ let state = (() => {
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
 const has = (arr, v) => state[arr].includes(v);
 
-let sceneName = "studio";
-let field = null;
 let carrying = null;
 let currentPanel = null;
-let lastHotspot = null;
-const labelsOn = true; // names of clickable things are always shown
+let selectedId = null;
 
-/* ------------------------------------------------------------------ STAGE */
+/* ------------------------------------------------------------------ 3D WORLD */
 
-const viewport = $("#viewport"), stage = $("#stage"), sceneEl = $("#scene"), layer = $("#layer");
-const labelsEl = $("#labels"), tooltip = $("#tooltip");
+const canvas = $("#world"), labelsEl = $("#labels"), layer = $("#layer"), fade = $("#fade");
+const world = new World(canvas, painters);
+if (import.meta.env.DEV) window.__world = world;
+const worldState = () => ({ seen: state.seen, items: state.items, fixed: state.fixed, unlocked: state.unlocked, shipped: state.shipped });
+const syncWorld = () => world.sync(worldState());
+const mobileView = () => innerWidth < innerHeight;
 
-function fit() {
-  const vw = innerWidth, vh = innerHeight;
-  let w, h, scroll = false;
-  if (vw / vh >= 1.15) {
-    if (vw / vh > W / H) { h = vh; w = (h * W) / H; } else { w = vw; h = (w * H) / W; }
-  } else { h = vh; w = (h * W) / H; scroll = true; }
-  stage.style.width = w + "px";
-  stage.style.height = h + "px";
-  viewport.classList.toggle("scroll", scroll);
-  return scroll;
-}
-function centerOn(xScene) {
-  if (!viewport.classList.contains("scroll")) return;
-  viewport.scrollLeft = (xScene / W) * stage.offsetWidth - innerWidth / 2;
-}
-addEventListener("resize", () => { fit(); paintPan(); });
-
-const panL = $("#pan-left"), panR = $("#pan-right");
-function paintPan() {
-  const on = viewport.classList.contains("scroll");
-  const max = viewport.scrollWidth - viewport.clientWidth;
-  panL.hidden = !on || viewport.scrollLeft < 8;
-  panR.hidden = !on || viewport.scrollLeft > max - 8;
-}
-viewport.addEventListener("scroll", paintPan, { passive: true });
-panL.addEventListener("click", () => viewport.scrollBy({ left: -innerWidth * 0.7, behavior: reduced ? "auto" : "smooth" }));
-panR.addEventListener("click", () => viewport.scrollBy({ left: innerWidth * 0.7, behavior: reduced ? "auto" : "smooth" }));
+world.onActivate = (id) => activate(id);
+world.onMiss = () => { if (currentPanel) closePanel(); };
+world.onHover = (id) => {
+  labelEls.forEach((d, k) => d.classList.toggle("near", k === id));
+  if (canHover) world.preview(id?.startsWith("play-") ? id.slice(5) : null);
+};
 
 /* ------------------------------------------------------------------ SCENES */
 
-const FOCUS_X = { studio: 970, arcade: 960, field: 0 };
+let sceneName = null, going = null;
+const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the grass field" };
 
-function go(name) {
-  if (name === sceneName && sceneEl.firstChild) return;
-  sfx("door");
+async function go(name) {
+  if (name === sceneName || going) return;
+  if (sceneName) sfx("door");
   closePanel();
-  if (reduced) return render(name);
-  sceneEl.classList.add("out");
-  setTimeout(() => { render(name); requestAnimationFrame(() => sceneEl.classList.remove("out")); }, 260);
-}
-
-function render(name) {
+  fade.textContent = `Loading ${ROOM_NAME[name]}…`;
+  fade.classList.add("on");
+  await new Promise((r) => setTimeout(r, reduced || !sceneName ? 0 : 300));
+  going = world.enter(name, worldState());
+  try { await going; } finally { going = null; }
   sceneName = name;
-  if (field) { field.stop(); field = null; }
   layer.innerHTML = "";
-  hideTooltip();
-  sceneEl.innerHTML = name === "studio" ? studioSVG(state) : name === "arcade" ? arcadeSVG(state) : "";
   if (name === "field") buildField();
-  sceneEl.querySelectorAll(".hs").forEach((g, i) => {
-    const id = g.dataset.hs;
-    g.style.animationDelay = (i * 0.37) % 4 + "s";
-    if (!has("seen", id) && id !== "exit") g.classList.add("pulse");
-  });
   $("#btn-back").hidden = name === "studio";
-  updateMonitor();
   renderLabels();
-  centerOn(FOCUS_X[name]);
-  paintPan();
+  fade.classList.remove("on");
   greet(name);
 }
 
 function greet(name) {
   if (name === "studio" || has("greeted", name)) return;
-  if (name === "field" && viewport.classList.contains("scroll")) return;
+  if (name === "field" && mobileView()) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
-    : "Thousands of rice plants. Flip the renderer and watch the render time and draw calls drop."), 450);
+    : "Thousands of grass clumps. Move the pointer through the grass, then flip the renderer and watch the draw calls."), 450);
 }
 
-/* ------------------------------------------------------------------ HOTSPOT INPUT */
+const hint = $(".drag-hint");
+canvas.addEventListener("pointerdown", () => hint?.classList.add("gone"), { once: true });
+setTimeout(() => hint?.classList.add("gone"), 9000);
 
-sceneEl.addEventListener("click", (e) => {
-  const g = e.target.closest(".hs");
-  if (g) return activate(g.dataset.hs, g);
-  if (currentPanel) closePanel();
-});
-sceneEl.addEventListener("keydown", (e) => {
-  const g = e.target.closest(".hs");
-  if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); activate(g.dataset.hs, g); }
-});
-sceneEl.addEventListener("pointerover", (e) => {
-  const g = e.target.closest(".hs");
-  if (!g || g.contains(e.relatedTarget)) return;
-  showTooltip(g);
-  if (canHover && g.dataset.hs.startsWith("play-")) startPreview(g.dataset.hs.slice(5));
-});
-sceneEl.addEventListener("pointerout", (e) => {
-  const g = e.target.closest(".hs");
-  if (!g || g.contains(e.relatedTarget)) return;
-  hideTooltip();
-  stopPreview();
-});
-sceneEl.addEventListener("focusin", (e) => { const g = e.target.closest(".hs"); if (g) showTooltip(g); });
-sceneEl.addEventListener("focusout", hideTooltip);
+/* ------------------------------------------------------------------ LABELS */
 
-function bboxPct(g) {
-  const b = g.getBBox();
-  return { x: ((b.x + b.width / 2) / W) * 100, y: (b.y / H) * 100 };
-}
-function showTooltip(g) {
-  if (labelsOn) return;
-  const id = g.dataset.hs, p = bboxPct(g);
-  tooltip.textContent = HOTSPOTS[id];
-  tooltip.classList.toggle("seen", EXPLORABLE.includes(id) && has("seen", id));
-  tooltip.style.left = p.x + "%";
-  tooltip.style.top = Math.max(p.y, 7) + "%";
-  tooltip.classList.add("show");
-}
-function hideTooltip() { tooltip.classList.remove("show"); }
-
-const SHORT = {
-  duong: "About me", monitor: "Build console", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
-  bookshelf: "Skills", education: "Education", door: "Arcade · 7 ads", window: "Rice field demo", drawer: "Drawer", printer: "CV (PDF)",
-  phone: "Contact", coffee: "Coffee", prize: "Prizes", exit: "Studio",
-};
-PLAYABLES.forEach((p) => (SHORT["play-" + p.slug] = p.short.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())));
 const BELOW = new Set(["badge-iit"]);
-const LEFT = new Set(["coffee"]);
+const labelEls = new Map();
 
+function labelClass(id, d) {
+  const seen = EXPLORABLE.includes(id) && has("seen", id);
+  d.classList.toggle("seen", seen);
+  d.classList.toggle("fresh", !has("seen", id) && id !== "exit");
+  d.classList.toggle("selected", id === selectedId);
+}
 function renderLabels() {
   labelsEl.innerHTML = "";
-  if (!labelsOn) return;
-  sceneEl.querySelectorAll(".hs").forEach((g) => {
-    const id = g.dataset.hs, p = bboxPct(g), d = document.createElement("button");
-    const fresh = !has("seen", id) && id !== "exit";
-    d.className = "lbl" + (EXPLORABLE.includes(id) && has("seen", id) ? " seen" : "") + (fresh ? " fresh" : "") + (BELOW.has(id) ? " below" : "");
+  labelEls.clear();
+  for (const id of world.hotspots.keys()) {
+    if (!HOTSPOTS[id]) continue;
+    const d = document.createElement("button");
+    d.className = "lbl";
+    d.dataset.id = id;
     d.textContent = SHORT[id] || HOTSPOTS[id];
-    d.tabIndex = -1;
     d.title = HOTSPOTS[id];
-    d.addEventListener("click", () => activate(id, g));
-    d.addEventListener("pointerenter", () => g.classList.add("near"));
-    d.addEventListener("pointerleave", () => g.classList.remove("near"));
-    d.style.left = p.x + "%";
-    if (BELOW.has(id)) { const b = g.getBBox(); d.style.top = ((b.y + b.height) / H) * 100 + "%"; }
-    else if (LEFT.has(id)) {
-      const b = g.getBBox();
-      d.classList.add("left");
-      d.style.left = (b.x / W) * 100 + "%";
-      d.style.top = ((b.y + b.height / 2) / H) * 100 + "%";
-    }
-    else d.style.top = Math.max(p.y, 10) + "%";
+    d.setAttribute("aria-label", HOTSPOTS[id]);
+    d.style.visibility = "hidden";
+    d.addEventListener("click", () => activate(id));
+    d.addEventListener("pointerenter", () => { if (canHover && id.startsWith("play-")) world.preview(id.slice(5)); });
+    d.addEventListener("pointerleave", () => world.preview(null));
+    labelClass(id, d);
     labelsEl.appendChild(d);
-  });
+    labelEls.set(id, d);
+  }
 }
+function refreshLabels() { labelEls.forEach((d, id) => labelClass(id, d)); }
+
+// called every frame with each hotspot's anchor on screen; labels that overlap get nudged apart
+world.onLabels = (pos) => {
+  const boxes = [];
+  for (const [id, d] of labelEls) {
+    const p = pos.get(id);
+    if (!p || !p.visible) { d.style.visibility = "hidden"; continue; }
+    const w = d.offsetWidth, h = d.offsetHeight;
+    let x = Math.round(p.x - w / 2), y = Math.round(BELOW.has(id) ? p.y + 8 : p.y - h - 8);
+    x = Math.max(6, Math.min(innerWidth - w - 6, x));
+    y = Math.max(64, y);
+    for (let tries = 0; tries < 6; tries++) {
+      const hit = boxes.find((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y);
+      if (!hit) break;
+      y = hit.y - h - 4;
+    }
+    boxes.push({ x, y, w, h });
+    d.style.transform = `translate(${x}px, ${y}px)`;
+    d.style.visibility = "visible";
+  }
+};
 
 function markSeen(id) {
   if (has("seen", id)) return;
   state.seen.push(id); save();
-  sceneEl.querySelector(`.hs[data-hs="${id}"]`)?.classList.remove("pulse");
   renderProgress();
-  renderLabels();
+  refreshLabels();
+  syncWorld();
 }
 
-function activate(id, g) {
-  lastHotspot = g;
-  hideTooltip();
+function activate(id) {
   sfx("click");
   if (!has("seen", id) && !EXPLORABLE.includes(id)) markSeen(id);
   if (carrying && id === "monitor") return applyItem(carrying);
@@ -234,7 +185,7 @@ function activate(id, g) {
     openPanel("exp:" + id.slice(6));
     if (id === "badge-supercent" && !state.unlocked) {
       state.unlocked = true; save();
-      sceneEl.querySelector("svg")?.classList.add("unlocked");
+      syncWorld();
       setTimeout(() => speak("A key card was clipped to the Supercent badge. The desk drawer is open now."), 500);
     }
     return;
@@ -267,26 +218,11 @@ function activate(id, g) {
   }
 }
 
-/* ------------------------------------------------------------------ ARCADE PREVIEW + PLAYER */
-
-let previewEl = null;
-function startPreview(slug) {
-  stopPreview();
-  const s = cabinetScreens().find((c) => c.slug === slug);
-  const v = document.createElement("video");
-  Object.assign(v, { muted: true, loop: true, playsInline: true, src: video(slug), poster: poster(slug) });
-  v.className = "preview";
-  Object.assign(v.style, { left: (s.x / W) * 100 + "%", top: (s.y / H) * 100 + "%", width: (s.w / W) * 100 + "%", height: (s.h / H) * 100 + "%" });
-  layer.appendChild(v);
-  v.play().catch(() => {});
-  previewEl = v;
-}
-function stopPreview() { if (previewEl) { previewEl.pause(); previewEl.remove(); previewEl = null; } }
+/* ------------------------------------------------------------------ ARCADE PLAYER */
 
 const dlg = $("#player"), pv = $("#player-video");
-let playStart = 0;
 function openPlayer(p) {
-  stopPreview();
+  world.preview(null);
   markSeen("play-" + p.slug);
   pv.src = video(p.slug);
   pv.poster = poster(p.slug);
@@ -310,45 +246,47 @@ dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
 /* ------------------------------------------------------------------ FIELD */
 
 function buildField() {
+  const grass = world.grass;
   layer.innerHTML = `
     <div class="field-ui">
-      <h2>Rice field rendering demo</h2>
-      <p class="sub">In the Unity project: <b>30 → 60 FPS</b> on mid-range phones. Here: flip the renderer and compare.</p>
+      <h2>Grass shader demo</h2>
+      <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js: wind and player bend run in the vertex shader. <b>Move the pointer through the grass, drag to turn the camera.</b></p>
       <div class="metrics">
         <div class="fps" id="fps-box"><b id="ms">--</b><span>ms render / frame</span></div>
         <div class="fps"><b id="draws">--</b><span>draw calls / frame</span></div>
       </div>
       <div class="seg" role="group" aria-label="Renderer">
-        <button data-mode="naive" aria-pressed="true">Per-plant objects</button>
-        <button data-mode="dod" aria-pressed="false">DOD + chunked mesh + sway shader</button>
+        <button data-mode="naive" aria-pressed="true">One object per clump</button>
+        <button data-mode="chunked" aria-pressed="false">5 m chunks: instancing + culling + LOD</button>
       </div>
-      <label>Plants <input id="plants" type="range" min="2000" max="40000" step="2000" value="20000"><output id="plants-out">20,000</output></label>
-      <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd></dl>
-      <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device; fast computers may hold 60 FPS in both modes, so watch the render time.</p>
+      <label>Clumps <input id="plants" type="range" min="2000" max="40000" step="2000" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
+      <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd><dt>Chunks drawn</dt><dd id="chunks">–</dd><dt>Clumps drawn</dt><dd id="drawn">–</dd></dl>
+      <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device; fast computers may hold 60 FPS in both modes, so watch the draw calls and render time. Turn the camera: chunks outside the view are skipped, far chunks draw fewer clumps.</p>
     </div>`;
   const ui = layer.querySelector(".field-ui");
-  field = createField(layer, {
-    onMode: (m) => ui.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m))),
-    onStats: ({ fps, ms, draws }) => {
-      $("#fps").textContent = fps + " FPS";
-      $("#ms").textContent = ms < 10 ? ms.toFixed(1) : Math.round(ms);
-      $("#fps-box").className = "fps " + (ms > 16 ? "low" : ms > 8 ? "mid" : "high");
-      $("#draws").textContent = draws.toLocaleString("en-US");
-    },
-  });
+  const paintMode = () => ui.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === grass.mode)));
+  paintMode();
+  world.onGrassStats = ({ fps, ms, draws, mode, chunks, chunksTotal, drawn, count }) => {
+    $("#chunks").textContent = mode === "chunked" ? `${chunks} / ${chunksTotal}` : "no chunks";
+    $("#drawn").textContent = `${drawn.toLocaleString("en-US")} / ${count.toLocaleString("en-US")}`;
+    $("#fps").textContent = fps + " FPS";
+    $("#ms").textContent = ms < 10 ? ms.toFixed(1) : Math.round(ms);
+    $("#fps-box").className = "fps " + (ms > 16 ? "low" : ms > 8 ? "mid" : "high");
+    $("#draws").textContent = draws.toLocaleString("en-US");
+  };
   ui.addEventListener("click", (e) => {
     const b = e.target.closest("[data-mode]");
     if (!b) return;
     sfx("click");
-    field.setMode(b.dataset.mode);
-    if (b.dataset.mode === "dod" && !has("items", "shader")) {
+    grass.setMode(b.dataset.mode);
+    paintMode();
+    if (b.dataset.mode === "chunked" && !has("items", "shader")) {
       setTimeout(() => { if (sceneName === "field") giveItem("shader"); }, 1800);
     }
   });
   const range = ui.querySelector("#plants");
   range.addEventListener("input", () => { ui.querySelector("#plants-out").textContent = Number(range.value).toLocaleString("en-US"); });
-  range.addEventListener("change", () => field.setCount(Number(range.value)));
-  field.start();
+  range.addEventListener("change", () => grass.setCount(Number(range.value)));
 }
 
 /* ------------------------------------------------------------------ ITEMS + QUEST */
@@ -383,9 +321,8 @@ function giveItem(k) {
   state.items.push(k); save();
   sfx("pickup");
   renderInventory(k);
-  const svg = sceneEl.querySelector("svg");
-  if (svg && k === "atlas") svg.classList.add("took-atlas");
-  if (svg && k === "burst") svg.classList.add("took-burst");
+  world.burst("pickup", "item_" + k);
+  syncWorld();
   speak(`Got the <strong>${ITEMS[k].name}</strong>! Click it in your inventory, then click the monitor in the studio.`);
 }
 
@@ -403,15 +340,7 @@ function applyItem(k) {
   speak(`${ITEMS[k].fixed} ${left ? `${left} error${left > 1 ? "s" : ""} to go.` : "0 errors. Hit Build on the monitor!"}`, { ms: 11000 });
 }
 
-function updateMonitor() {
-  const l1 = $("#mon-line1"), l2 = $("#mon-line2");
-  if (!l1) return;
-  const left = 3 - state.fixed.length;
-  if (state.shipped) { l1.textContent = "Shipped ✓ 60 FPS"; l1.setAttribute("fill", "#7be08a"); }
-  else if (!left) { l1.textContent = "Ready to build"; l1.setAttribute("fill", "#ffb547"); }
-  else { l1.textContent = `Build failed — ${left} error${left > 1 ? "s" : ""}`; l1.setAttribute("fill", "#ff5a6a"); }
-  l2.firstChild.textContent = "> click to open console";
-}
+function updateMonitor() { syncWorld(); }
 
 function renderProgress() {
   const n = EXPLORABLE.filter((id) => has("seen", id)).length;
@@ -431,7 +360,7 @@ function hintText() {
   if (!has("items", "burst")) return state.watched
     ? "You played a cabinet. Collect your prize at the Arcade prize counter."
     : "Go through the ARCADE door and play any cabinet for 5 seconds. The prize counter pays in Burst Chips.";
-  if (!has("items", "shader")) return "Look out the window. The rice field has a performance problem.";
+  if (!has("items", "shader")) return "Look out the window. The grass field has a performance problem.";
   return "Explore anything you haven't clicked yet: the glowing things are new.";
 }
 
@@ -464,7 +393,7 @@ function consoleHTML() {
 
 function expHTML(x) {
   const extra = x.id === "supercent"
-    ? `<div class="panel-actions"><button class="btn" data-go="field">See the rice field demo →</button></div>` : "";
+    ? `<div class="panel-actions"><button class="btn" data-go="field">See the grass shader demo →</button></div>` : "";
   return `<dl class="meta-row"><dt>Role</dt><dd>${esc(x.role)}</dd><dt>When</dt><dd>${esc(x.when)}</dd></dl>
     <section class="comp"><h3>Highlights <i>(Script)</i></h3><ul>
       ${x.points.map(([t, d]) => `<li><b>${esc(t)}</b>${esc(d).replace("30 → 60 FPS on mid-range phones", "<em>30 → 60 FPS on mid-range phones</em>")}</li>`).join("")}
@@ -481,7 +410,7 @@ const PANELS = {
     <section class="comp"><h3>Summary <i>(Script)</i></h3><p>${esc(PROFILE.summary)}</p></section>
     <section class="comp"><h3>Proudest frame-time win</h3>
       <p>Doubled FPS from <em>30 → 60</em> on mid-range phones: a field of thousands of rice plants rebuilt with Data-Oriented Design, chunked meshes and a sway shader.</p>
-      <div class="panel-actions"><button class="btn" data-go="field">Try it in the rice field →</button></div>
+      <div class="panel-actions"><button class="btn" data-go="field">See the same idea live: grass shader demo →</button></div>
     </section>
     <div class="panel-actions"><a class="btn primary" href="${PROFILE.cv}" target="_blank" rel="noopener">Open CV (PDF)</a><a class="btn" href="mailto:${PROFILE.email}">Email</a></div>`],
   skills: () => ["Skills", SKILLS.map((s) => `<section class="comp"><h3>${esc(s.title)}</h3><p class="chips">${s.items.map((i) => `<span>${esc(i)}</span>`).join("")}</p></section>`).join("")],
@@ -512,7 +441,7 @@ function menuHTML() {
   const left = 3 - state.fixed.length;
   return `<div class="dir-quick">
       <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>7 playable ad videos</small></button>
-      <button class="dir-q" data-go="field"><b>⚡ Rendering demo</b><small>30 → 60 FPS, live</small></button>
+      <button class="dir-q" data-go="field"><b>⚡ Grass shader</b><small>Live 3D demo</small></button>
       <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
       <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>
     </div>
@@ -532,7 +461,7 @@ function menuHTML() {
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
     </section>
     <section class="comp"><h3>Demo & quest</h3>
-      ${row('data-go="field"', "Rice field rendering demo", "The 30 → 60 FPS optimization, live in your browser")}
+      ${row('data-go="field"', "Grass shader demo", "Wind and player bend on the GPU, live in your browser")}
       ${row('data-open="console"', state.shipped ? "Build shipped ✓" : `Fix the build: ${left} error${left === 1 ? "" : "s"} left`, "Optional quest: find 3 items around the rooms")}
     </section>`;
 }
@@ -552,24 +481,24 @@ function openPanel(kind) {
   currentPanel = kind;
   clearTimeout(bubbleTimer); bubble.hidden = true;
   document.body.classList.add("panel-open");
-  sceneEl.querySelectorAll(".hs.selected").forEach((g) => g.classList.remove("selected"));
-  const owner = { about: "duong", skills: "bookshelf", education: "education", contact: "phone", console: "monitor" }[kind]
+  selectedId = { about: "duong", skills: "bookshelf", education: "education", contact: "phone", console: "monitor" }[kind]
     || (kind.startsWith("exp:") ? "badge-" + kind.slice(4) : null);
-  if (owner) sceneEl.querySelector(`.hs[data-hs="${owner}"]`)?.classList.add("selected");
+  world.setSelected(selectedId);
+  refreshLabels();
   $("#panel-title").textContent = title;
   panelBody.innerHTML = html;
   panelBody.scrollTop = 0;
   panel.hidden = false;
   panel.querySelector(".panel-close").focus({ preventScroll: true });
-  hideTooltip();
 }
 function closePanel() {
   if (!currentPanel) return;
   panel.hidden = true;
   currentPanel = null;
   document.body.classList.remove("panel-open");
-  sceneEl.querySelectorAll(".hs.selected").forEach((g) => g.classList.remove("selected"));
-  if (lastHotspot && document.contains(lastHotspot)) lastHotspot.focus({ preventScroll: true });
+  selectedId = null;
+  world.setSelected(null);
+  refreshLabels();
 }
 panel.querySelector(".panel-close").addEventListener("click", closePanel);
 
@@ -593,7 +522,7 @@ panelBody.addEventListener("click", (e) => {
     state = { ...fresh(), intro: true, sound };
     save();
     closePanel(); carrying = null; document.body.classList.remove("carrying");
-    renderInventory(); renderProgress(); render("studio");
+    renderInventory(); renderProgress(); syncWorld(); refreshLabels(); if (sceneName !== "studio") go("studio");
     speak("Fresh start. The build is broken again. Sorry, Duong.");
   }
 });
@@ -601,7 +530,7 @@ panelBody.addEventListener("click", (e) => {
 function runBuild(btn) {
   btn.disabled = true;
   const log = $("#buildlog"), bar = $("#buildbar");
-  const steps = ["Compiling scripts…", "Packing Sprite Atlas…", "Burst-compiling jobs…", "Baking rice chunks + sway shader…", "Stripping build size…"];
+  const steps = ["Compiling scripts…", "Packing Sprite Atlas…", "Burst-compiling jobs…", "Chunking grass + culling + wind shader…", "Stripping build size…"];
   log.innerHTML = "";
   steps.forEach((s, i) => setTimeout(() => {
     log.insertAdjacentHTML("beforeend", `<span class="ln">${s}</span>`);
@@ -677,7 +606,7 @@ let idleTimer = 0;
 function poke() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (currentPanel || dlg.open || ending.open || intro.open || !bubble.hidden) return;
+    if (currentPanel || dlg.open || ending.open || intro.open || !bubble.hidden || going) return;
     speak(hintText());
   }, 15000);
 }
@@ -711,10 +640,9 @@ addEventListener("keydown", (e) => {
 
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
-fit();
 renderInventory();
 renderProgress();
-render("studio");
+go("studio");
 poke();
 const intro = $("#intro");
 function closeIntro(then) {
@@ -723,8 +651,8 @@ function closeIntro(then) {
   then?.();
 }
 $("#intro-start").addEventListener("click", () => closeIntro(() => setTimeout(() => speak(
-  viewport.classList.contains("scroll")
-    ? "Quack! Tap Duong to meet him. Swipe to see the room; the Arcade door is on the left."
+  mobileView()
+    ? "Quack! Tap Duong to meet him. Drag to look around; the Arcade door is on the left."
     : "Quack! I'm Duckie. Click Duong to meet him, or the Arcade door for his playable ads.", { ms: 9000 }), 300)));
 $("#intro-contact").addEventListener("click", () => closeIntro(() => openPanel("contact")));
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".verb").forEach((e) => (e.textContent = "Tap"));
