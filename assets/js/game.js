@@ -61,7 +61,6 @@ let field = null;
 let carrying = null;
 let currentPanel = null;
 let lastHotspot = null;
-let duongTalked = false;
 let labelsOn = state.labels !== false;
 
 /* ------------------------------------------------------------------ STAGE */
@@ -135,7 +134,7 @@ function greet(name) {
   if (name === "field" && viewport.classList.contains("scroll")) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
-    ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to play."
+    ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
     : "Thousands of rice plants. Flip the renderer and watch the render time and draw calls drop."), 450);
 }
 
@@ -185,7 +184,9 @@ const SHORT = {
   bookshelf: "Skills", education: "Education", door: "Arcade", window: "Rice field", drawer: "Drawer", printer: "CV",
   phone: "Contact", coffee: "Coffee", prize: "Prizes", exit: "Studio",
 };
+PLAYABLES.forEach((p) => (SHORT["play-" + p.slug] = p.short.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())));
 const BELOW = new Set(["badge-iit"]);
+const LEFT = new Set(["coffee"]);
 
 function renderLabels() {
   labelsEl.innerHTML = "";
@@ -202,7 +203,13 @@ function renderLabels() {
     d.addEventListener("pointerleave", () => g.classList.remove("near"));
     d.style.left = p.x + "%";
     if (BELOW.has(id)) { const b = g.getBBox(); d.style.top = ((b.y + b.height) / H) * 100 + "%"; }
-    else d.style.top = Math.max(p.y, 7) + "%";
+    else if (LEFT.has(id)) {
+      const b = g.getBBox();
+      d.classList.add("left");
+      d.style.left = (b.x / W) * 100 + "%";
+      d.style.top = ((b.y + b.height / 2) / H) * 100 + "%";
+    }
+    else d.style.top = Math.max(p.y, 10) + "%";
     labelsEl.appendChild(d);
   });
 }
@@ -234,12 +241,6 @@ function activate(id, g) {
   }
   switch (id) {
     case "duong":
-      if (!duongTalked) {
-        duongTalked = true;
-        return speak("Hi, I'm Duong. I make phones run games they probably shouldn't.", {
-          who: "Duong", action: { label: "About me →", fn: () => openPanel("about") },
-        });
-      }
       return openPanel("about");
     case "monitor": return openPanel("console");
     case "bookshelf": return openPanel("skills");
@@ -354,7 +355,7 @@ function buildField() {
 
 const inv = $("#inventory");
 function renderInventory(fresh) {
-  inv.innerHTML = `<span class="inv-cap">Items to fix the build</span>` + ITEM_ORDER.map((k) => {
+  inv.innerHTML = `<span class="inv-cap" title="Optional quest: find 3 items to fix the build">Build fixes<br><b>${state.fixed.length}/3</b></span>` + ITEM_ORDER.map((k) => {
     const held = has("items", k), used = has("fixed", k);
     const cls = ["slot", held && !used && "held", used && "used", carrying === k && "selected", fresh === k && "new"].filter(Boolean).join(" ");
     const label = held ? `${ITEMS[k].name}${used ? " (used)" : " — click, then click the monitor"}` : "Empty slot: an item is hidden somewhere";
@@ -414,7 +415,9 @@ function updateMonitor() {
 
 function renderProgress() {
   const n = EXPLORABLE.filter((id) => has("seen", id)).length;
-  $("#progress").innerHTML = `<b>Build fixes ${state.fixed.length}/3</b><br>Seen ${n}/${EXPLORABLE.length} pages · Menu ›`;
+  $("#progress").innerHTML = `<b>Explored ${n}/${EXPLORABLE.length}</b><br>Open menu ›`;
+  const cap = inv.querySelector(".inv-cap");
+  if (cap) cap.innerHTML = `Build fixes<br><b>${state.fixed.length}/3</b>`;
 }
 
 function hintText() {
@@ -507,7 +510,15 @@ function row(attrs, title, sub, seenId) {
 }
 function menuHTML() {
   const left = 3 - state.fixed.length;
-  return `<p class="dir-lead">Everything in the game, one click away. In the room, the labelled objects open the same pages.</p>
+  return `<div class="dir-quick">
+      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>7 playable ad videos</small></button>
+      <button class="dir-q" data-go="field"><b>⚡ Rendering demo</b><small>30 → 60 FPS, live</small></button>
+      <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
+      <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>
+    </div>
+    <section class="comp"><h3>Playable ads <i>(7 videos)</i></h3>
+      ${PLAYABLES.map((p) => row(`data-play="${p.slug}"`, p.title, "Watch the video", "play-" + p.slug)).join("")}
+    </section>
     <section class="comp"><h3>About</h3>
       ${row('data-open="about"', "About Duong", "Summary, location, languages", "duong")}
       ${row('data-open="contact"', "Contact", PROFILE.email, "phone")}
@@ -519,9 +530,6 @@ function menuHTML() {
     <section class="comp"><h3>Skills & education</h3>
       ${row('data-open="skills"', "Skills", "Unity, C#, shaders, optimization, tools", "bookshelf")}
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
-    </section>
-    <section class="comp"><h3>Playable ads <i>(7 videos)</i></h3>
-      ${PLAYABLES.map((p) => row(`data-play="${p.slug}"`, p.title, "Watch the video", "play-" + p.slug)).join("")}
     </section>
     <section class="comp"><h3>Demo & quest</h3>
       ${row('data-go="field"', "Rice field rendering demo", "The 30 → 60 FPS optimization, live in your browser")}
@@ -567,8 +575,9 @@ panel.querySelector(".panel-close").addEventListener("click", closePanel);
 
 panelBody.addEventListener("click", (e) => {
   const t = e.target;
-  const r = t.closest(".dir-row");
+  const r = t.closest(".dir-row, .dir-q");
   if (r?.dataset.open) return openPanel(r.dataset.open);
+  if (r?.dataset.go) { closePanel(); return go(r.dataset.go); }
   if (r?.dataset.href) { window.open(r.dataset.href, "_blank", "noopener"); return; }
   if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
   if (t.closest("[data-apply]")) return applyItem(t.closest("[data-apply]").dataset.apply);
@@ -727,8 +736,11 @@ function closeIntro(then) {
   then?.();
 }
 $("#intro-start").addEventListener("click", () => closeIntro(() => setTimeout(() => speak(
-  "Quack! I'm Duckie, your guide. Start with Duong at his desk, or the monitor to see what's broken." +
-  (viewport.classList.contains("scroll") ? " Swipe sideways or use the arrows to see the whole room." : ""), { ms: 10000 }), 300)));
+  viewport.classList.contains("scroll")
+    ? "Quack! Tap Duong to meet him. Swipe to see the room; the Arcade door is on the left."
+    : "Quack! I'm Duckie. Click Duong to meet him, or the Arcade door for his playable ads.", { ms: 9000 }), 300)));
+$("#intro-contact").addEventListener("click", () => closeIntro(() => openPanel("contact")));
+if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".verb").forEach((e) => (e.textContent = "Tap"));
 $("#intro-menu").addEventListener("click", () => closeIntro(() => openPanel("menu")));
 intro.addEventListener("cancel", (e) => { e.preventDefault(); $("#intro-start").click(); });
 

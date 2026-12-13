@@ -303,7 +303,7 @@ function cabinet(p, i, screen) {
     <circle cx="${cx + (big ? 30 : 10)}" cy="${panelY + 30}" r="${big ? 10 : 8}" fill="${col}"/><circle cx="${cx + (big ? 62 : 34)}" cy="${panelY + 30}" r="${big ? 10 : 8}" fill="#5ad1ff"/>
     <rect x="${cx - 26}" y="${panelY + 92}" width="52" height="70" rx="6" fill="#120e22" stroke="${col}" stroke-opacity=".6"/>
     <rect x="${cx - 4}" y="${panelY + 104}" width="8" height="22" rx="3" fill="${col}" class="neon"/>
-    <text x="${cx}" y="${panelY + 150}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="17" font-weight="600" fill="${col}">PLAY</text>`);
+    <text x="${cx}" y="${panelY + 150}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="17" font-weight="600" fill="${col}">▶ WATCH</text>`);
 }
 
 export function arcadeSVG(state) {
@@ -325,10 +325,10 @@ export function arcadeSVG(state) {
   <g filter="url(#aglow)" class="neon">
     <text x="960" y="128" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="72" letter-spacing="10" fill="none" stroke="#5ad1ff" stroke-width="3">PLAYABLE ARCADE</text>
   </g>
-  <text x="960" y="178" text-anchor="middle" font-family="Inter" font-weight="600" font-size="24" fill="#c9b8ff">7 playable ads Duong built in Unity · hover to preview, click to play</text>
+  <text x="960" y="178" text-anchor="middle" font-family="Inter" font-weight="600" font-size="24" fill="#c9b8ff">7 playable ads Duong built in Unity · hover to preview, click to watch</text>
   ${PLAYABLES.map((p, i) => cabinet(p, i, screens[i])).join("")}
 
-  ${hs("prize", `
+  ${hs("prize", `<g transform="translate(0 -18)">
     <text x="1700" y="868" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="30" letter-spacing="5" fill="#ffb547" filter="url(#aglow)">PRIZES</text>
     <rect x="1520" y="884" width="360" height="176" rx="12" fill="#241b3d" stroke="#ffb547" stroke-width="3"/>
     <rect x="1520" y="884" width="360" height="22" rx="10" fill="#ffb547"/>
@@ -337,7 +337,7 @@ export function arcadeSVG(state) {
       ${[14, 32, 50, 66].map((d) => `<rect x="${d - 3}" y="-10" width="6" height="10" fill="#7be08a"/><rect x="${d - 3}" y="80" width="6" height="10" fill="#7be08a"/>`).join("")}
       <path d="M46 14 L26 44 L40 44 L32 68 L56 34 L42 34 Z" fill="#ffd23f"/>
     </g>
-    <text x="1766" y="966" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#fff4d6">Play any cabinet</text><text x="1766" y="996" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#fff4d6">for 5 seconds</text><text x="1766" y="1030" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#ffb547">= 1 prize</text>`)}
+    <text x="1766" y="966" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#fff4d6">Watch any demo</text><text x="1766" y="996" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#fff4d6">for 5 seconds</text><text x="1766" y="1030" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#ffb547">= 1 prize</text></g>`)}
 
   ${hs("exit", `
     <rect x="40" y="904" width="280" height="96" rx="14" fill="#0b0d12" stroke="#5ad1ff" stroke-width="3"/>
