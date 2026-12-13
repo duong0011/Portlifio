@@ -42,6 +42,7 @@ import "@babylonjs/core/Rendering/depthRendererSceneComponent";
 import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
+import { createSky } from "./sky";
 
 export type RoomName = "studio" | "arcade" | "field";
 
@@ -144,6 +145,7 @@ export class World {
     this.paintAll();
     this.setupPicking();
     if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
+    if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
     this.setupLabels();
     this.sync(state);
     startLoop(room, scene);
