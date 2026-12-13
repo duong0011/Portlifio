@@ -36,8 +36,9 @@ export interface GrassStats {
   chunks: number; chunksTotal: number; drawn: number;
 }
 
-/** Where grass may grow (z, world): up to the near edge, fading out before the river path. Chunk size, in metres. */
-export const FIELD = { maxZ: 0, chunk: 5, backFade: [-36, -44] as const };
+/** Grass grows everywhere the player can walk on the meadow: up to the riverside path, whose land edge follows the
+ *  bank's curve (bankZ(x) + pathEdge), thinning out over the last `pathFade` metres. Chunk size, in metres. */
+export const FIELD = { chunk: 5, pathEdge: 6.0, pathFade: 1.2, riverMinZ: -57 };
 
 export const GRASS = {
   // Palette of the grass fix guide (§5.3) taken 10% darker for the night field and converted through the field's tone
@@ -114,7 +115,7 @@ uniform float uStateSize;
 uniform vec3 uBend;               // max bend, press down, recovery seconds
 uniform float uMacroScale;
 uniform vec4 uFocus;              // centre of the grass tile (x, z), ring fade start, ring fade end (distance from it)
-uniform vec3 uArea;               // grass grows for z ≤ x, fading out between z = y and z = z
+uniform vec2 uArea;               // grass stops this far from the bank line (the path's land edge), fading over y metres
 varying float vH;
 varying vec2 vRoot;
 varying float vFog;
@@ -136,7 +137,8 @@ void main() {
   // where grass grows: thinned out (by the clump's random key) in a ring before the tile's edge and toward the river
   vec2 rel = rootXZ - uFocus.xy;
   float keep = 1.0 - smoothstep(uFocus.z, uFocus.w, max(abs(rel.x), abs(rel.y)));
-  keep *= clamp((rootXZ.y - uArea.z) / (uArea.y - uArea.z), 0.0, 1.0) * step(rootXZ.y, uArea.x);
+  float bank = -54.0 + 1.5 * sin(0.045 * rootXZ.x + 2.2) + 0.7 * sin(0.11 * rootXZ.x + 0.7);   // = riverside bankZ
+  keep *= clamp((rootXZ.y - bank - uArea.x) / uArea.y, 0.0, 1.0);
   if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress) * keep) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vRoot = rootXZ; vFog = 0.0; vMacro = 0.0; vPress = 0.0; return;
   }
@@ -346,7 +348,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     m.setColor3("uFogColor", GRASS.fogColor);
     m.setColor3("uMoon", GRASS.moonSheen);
     m.setFloat("uColorVariation", GRASS.colorVariation);
-    m.setVector3("uArea", new Vector3(FIELD.maxZ, FIELD.backFade[0], FIELD.backFade[1]));
+    m.setVector2("uArea", new Vector2(FIELD.pathEdge, FIELD.pathFade));
     return m;
   };
   const matChunked = makeMaterial(true), matNaive = makeMaterial(false);
@@ -509,8 +511,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
         c.mesh.getBoundingInfo().update(c.mesh.getWorldMatrix());
       }
       const minX = c.minX + ox, maxX = c.maxX + ox, minZ = c.minZ + oz, maxZ = c.maxZ + oz;
-      // no grass past the near edge or beyond the fade toward the river
-      if (minZ > FIELD.maxZ || maxZ < FIELD.backFade[1]) { c.mesh.isVisible = false; c.drawn = 0; continue; }
+      // nothing grows in the river or on the path beyond it
+      if (maxZ < FIELD.riverMinZ + FIELD.pathEdge) { c.mesh.isVisible = false; c.drawn = 0; continue; }
       const dx = Math.max(0, minX - cam.x, cam.x - maxX), dz = Math.max(0, minZ - cam.z, cam.z - maxZ);
       const near = Math.hypot(dx, dz);
       if (near > P.cullDistance) { c.mesh.isVisible = false; c.drawn = 0; continue; }
