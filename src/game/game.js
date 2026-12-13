@@ -51,9 +51,9 @@ world.onMiss = () => { closePanel(); leaveCloseUp(); };
 // Small things you can pick up get the Item Inspection close-up; everything else that stays put gets a camera zoom.
 const PICK = new Set(["badge-supercent", "badge-iit", "badge-maru", "phone", "coffee"]);
 const PORTAL = new Set(["door", "window", "exit"]);
-// zoom-in directions (object → camera) where a straight front view fails: Duong sits with his back to the room, and
-// the printer cart stands in front of the bookshelf's lower-left shelves
-const VIEW = { duong: [1, 0.4, 0.35], bookshelf: [0.4, 0.35, 1] };
+// zoom-in directions (object → camera) where the default view fails: Duong swivels his chair round to face this one
+// (world.hello), and the printer cart stands in front of the bookshelf's lower-left shelves
+const VIEW = { duong: [0.42, 0.32, 1], bookshelf: [0.4, 0.35, 1] };
 world.viewOf = (id) => VIEW[id] ?? null;
 world.kindOf = (id) => PICK.has(id) ? "pick" : PORTAL.has(id) ? "portal" : id === "duong" ? "person" : "zoom";
 // close-ups centre the object in what the panel leaves free (right column on desktop, top part on phones)
@@ -79,7 +79,7 @@ world.onMode = (m) => {
 };
 inspectBar.querySelector(".ib-back").addEventListener("click", () => { closePanel(); leaveCloseUp(); });
 /** Out of a close-up: the item goes back to its spot, the camera back to the room view. */
-function leaveCloseUp() { world.settle(); }
+function leaveCloseUp() { world.settle(); world.hello(false); }
 world.onHover = (id) => {
   labelEls.forEach((d, k) => d.classList.toggle("near", k === id));
   if (canHover) world.preview(id?.startsWith("play-") ? id.slice(5) : null);
@@ -218,7 +218,11 @@ function activate(id) {
     return world.inspect(id);
   }
   switch (id) {
-    case "duong": openPanel("about"); return world.focus(id);
+    case "duong":
+      // he swivels round and stands up (world.hello); once he is up, the camera reframes him standing
+      openPanel("about");
+      world.hello(true);
+      return world.focus(id).then(() => setTimeout(() => { if (world.closeup?.current === id) world.focus(id); }, 1000));
     case "bookshelf": openPanel("skills"); return world.focus(id);
     case "education": openPanel("education"); return world.focus(id);
     case "phone": openPanel("contact"); return world.inspect(id);

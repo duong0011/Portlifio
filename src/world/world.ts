@@ -47,6 +47,7 @@ import { createRiverside } from "./riverside";
 import { createPlayer, type Player } from "./player";
 import { loadKits } from "./kit";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
+import { rigDuong, type DuongRig } from "./duong";
 export type { Kind, Mode, FreeRect };
 
 // the stylised field models (Blender, public/assets/models/kit): characters A-D, riverside props E1-E4
@@ -102,6 +103,7 @@ export class World {
   /** room → inspect / focus / travel and back */
   onMode: (m: Mode) => void = () => {};
   closeup: CloseUp | null = null;
+  private duong: DuongRig | null = null;
   /** Screen position of each hotspot's label anchor, refreshed every frame (CSS px). */
   onLabels: (pos: Map<string, { x: number; y: number; visible: boolean }>) => void = () => {};
 
@@ -159,6 +161,11 @@ export class World {
     // Blender-only preview planes (what the runtime textures will look like) sit on top of the real faces
     for (const n of [...scene.transformNodes, ...scene.meshes]) if (n.name.startsWith("preview_") || n.name.startsWith("Geo_preview_")) n.setEnabled(false);
     this.collectHotspots();
+    // Duong turns to the camera and waves when clicked (studio.glb only: the stand-in room has no arm to cut out)
+    const duong = room === "studio" ? this.hotspots.get("duong") : undefined;
+    const face = this.viewOf("duong");
+    this.duong = duong && face && scene.getMeshByName("Geo_hs_duong_Hoodie")
+      ? rigDuong(scene, duong.node, duong.meshes, new Vector3(face[0], 0, face[2])) : null;
     this.closeup = new CloseUp(scene, this.camera as ArcRotateCamera, this.canvas, this.hotspots, (id) => this.kindOf(id), {
       freeRect: () => this.freeRect(),
       onMode: (m) => { this.refreshHighlight(); this.onMode(m); },
@@ -403,6 +410,8 @@ export class World {
   inspect(id: string) { return this.closeup?.inspect(id) ?? Promise.resolve(); }
   /** Zoom the camera in on something that stays in place. */
   focus(id: string) { return this.closeup?.focus(id) ?? Promise.resolve(); }
+  /** Duong turns to the camera and waves (true), or back to his desk (false). */
+  hello(on: boolean) { this.duong?.hello(on); }
   /** Put the item back / bring the camera home. */
   settle() { return this.closeup?.settle() ?? Promise.resolve(); }
   /** Window transition, first leg: the studio flies through the window, the field pushes toward it. */
