@@ -8,7 +8,11 @@
 //               (direction, amount, hit time); the vertex shader computes the recovery, so the CPU only writes the
 //               texels the foot touches.
 //   "naive"   — the same clumps as one mesh each (one GameObject per clump): one draw call per clump.
-// The pointer is the foot. The scene is right-handed (glTF): the field lies along −Z in front of the camera.
+// Grass only exists around the player: the clumps fill one square tile centred on the point the camera looks at (just
+// ahead of the player). The tile is split into chunks; when the player walks, a chunk that falls more than half a tile
+// behind jumps a whole tile ahead (toroidal wrap), so the same clumps keep covering the ground in view wherever the
+// player goes. The shader fades the clumps out in a ring before the tile's edge, so the wrap is never seen.
+// The player's footfalls press the grass. The scene is right-handed (glTF): the field lies along −Z in front of the camera.
 
 import type { Scene } from "@babylonjs/core/scene";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
@@ -24,7 +28,6 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
-import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import { CLUMP_POSITIONS, CLUMP_HEIGHT, CLUMP_INDICES } from "../data/grassClump.js";
 
 export type GrassMode = "naive" | "chunked";
@@ -33,8 +36,8 @@ export interface GrassStats {
   chunks: number; chunksTotal: number; drawn: number;
 }
 
-/** Field rectangle in world space (x, z), chunk size and soft edge, in metres. */
-export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-32, -42] as const };
+/** Where grass may grow (z, world): up to the near edge, fading out before the river path. Chunk size, in metres. */
+export const FIELD = { maxZ: 0, chunk: 5, backFade: [-36, -44] as const };
 
 export const GRASS = {
   // Palette of the grass fix guide (§5.3) taken 10% darker for the night field and converted through the field's tone
@@ -52,15 +55,17 @@ export const GRASS = {
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
   scaleMin: 0.75, scaleMax: 1.3, rootOffset: 0.015,
   height: 0.55,   // blades at 55% of the clump's height (0.3–0.5 m): the player's footsteps show in them
-  footRadius: 1.4, footPush: 0.38, stepRadius: 0.6, stepPush: 0.45, footPressDown: 0.2, maxBend: 0.45, recoverySeconds: 4.5,
+  stepRadius: 0.6, stepPush: 0.45, footPressDown: 0.2, maxBend: 0.45, recoverySeconds: 4.5,
   fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
   moonSheen: new Color3(0.035, 0.045, 0.075),
 };
 /** Settings per screen shape (portrait phones draw less). spread widens each clump; cullDistance: chunks whose nearest point is
  *  farther than this are not drawn. */
+/** tile: side of the square of grass around the player (a multiple of FIELD.chunk); ring: the clumps thin out over the
+ *  last metres before the tile's edge. count: clumps in the tile (about 12.7 per m² on desktop, 8.5 on phones). */
 const PROFILES = {
-  desktop: { count: 30000, spread: 1.3, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
-  phone: { count: 20000, spread: 1.4, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
+  desktop: { tile: 45, ring: 7, count: 25700, spread: 1.3, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
+  phone: { tile: 40, ring: 6, count: 13600, spread: 1.4, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
 };
 
 // Macro noise shared by the grass (sampled at each clump's root) and the ground: same function, scale and palette, so
@@ -108,6 +113,8 @@ uniform sampler2D uState;         // rg = bend direction, b = amount, a = hit ti
 uniform float uStateSize;
 uniform vec3 uBend;               // max bend, press down, recovery seconds
 uniform float uMacroScale;
+uniform vec4 uFocus;              // centre of the grass tile (x, z), ring fade start, ring fade end (distance from it)
+uniform vec3 uArea;               // grass grows for z ≤ x, fading out between z = y and z = z
 varying float vH;
 varying vec2 vRoot;
 varying float vFog;
@@ -126,7 +133,11 @@ void main() {
   vec2 rootXZ = vec2(finalWorld[3][0], finalWorld[3][2]);
   float camDist = length(rootXZ - uCam.xz);
   float lodProgress = smoothstep(uLod.x, max(uLod.y, uLod.x + 0.1), camDist);
-  if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress)) {
+  // where grass grows: thinned out (by the clump's random key) in a ring before the tile's edge and toward the river
+  vec2 rel = rootXZ - uFocus.xy;
+  float keep = 1.0 - smoothstep(uFocus.z, uFocus.w, max(abs(rel.x), abs(rel.y)));
+  keep *= clamp((rootXZ.y - uArea.z) / (uArea.y - uArea.z), 0.0, 1.0) * step(rootXZ.y, uArea.x);
+  if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress) * keep) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vRoot = rootXZ; vFog = 0.0; vMacro = 0.0; vPress = 0.0; return;
   }
   vec2 suv = (vec2(mod(data.y, uStateSize), floor(data.y / uStateSize)) + 0.5) / uStateSize;
@@ -271,7 +282,8 @@ interface Chunk {
   mesh: Mesh | null;
   ids: number[];            // clump ids, sorted by LOD key
   keys: Float32Array;       // their LOD keys, ascending
-  minX: number; maxX: number; minZ: number; maxZ: number;
+  minX: number; maxX: number; minZ: number; maxZ: number;   // in the tile (local)
+  ox: number; oz: number;   // where the tile copy holding this chunk sits in the world (a multiple of the tile)
   drawn: number;            // instances drawn this frame
 }
 
@@ -281,11 +293,18 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   let mode: GrassMode = "chunked";   // the fast renderer is the default; per-clump objects are the comparison
   let count = P.count;
   let time = 0;
-  let foot: Vector2 | null = null;
+  const half = P.tile / 2;
+  // centre of the grass tile: where the camera looks (the player walks just behind it)
+  const focus = new Vector2();
+  const readFocus = () => {
+    const t = (camera as Camera & { target?: Vector3 }).target ?? camera.globalPosition;
+    focus.set(t.x, t.z);
+  };
+  readFocus();
 
   // per-clump data, indexed by clump id (= state texel)
   let rootX = new Float32Array(0), rootZ = new Float32Array(0), yaw = new Float32Array(0), scale = new Float32Array(0), lodKey = new Float32Array(0);
-  const cols = Math.ceil((FIELD.maxX - FIELD.minX) / FIELD.chunk), rows = Math.ceil((FIELD.maxZ - FIELD.minZ) / FIELD.chunk);
+  const cols = Math.round(P.tile / FIELD.chunk), rows = cols;
   let chunks: Chunk[] = [];
   let stateSize = 1, state = new Float32Array(4), stateTex: RawTexture | null = null, dirty = false;
 
@@ -305,7 +324,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     const m = new ShaderMaterial(instanced ? "grassChunked" : "grassNaive", scene,
       { vertexSource: vertex(instanced), fragmentSource: fragment }, {
         attributes: instanced ? ["position", "aH", "aInst"] : ["position", "aH"],
-        uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uFog", "uStateSize", "uBend",
+        uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uFog", "uStateSize", "uBend", "uFocus", "uArea",
           "uMacroScale", "uGroundDark", "uGroundLight", "uRootColor", "uMidColor", "uTipColor", "uTipColor2", "uFogColor", "uMoon",
           "uColorVariation", "uRootShade", "uClumpData"],
         samplers: ["uState"],
@@ -327,6 +346,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     m.setColor3("uFogColor", GRASS.fogColor);
     m.setColor3("uMoon", GRASS.moonSheen);
     m.setFloat("uColorVariation", GRASS.colorVariation);
+    m.setVector3("uArea", new Vector3(FIELD.maxZ, FIELD.backFade[0], FIELD.backFade[1]));
     return m;
   };
   const matChunked = makeMaterial(true), matNaive = makeMaterial(false);
@@ -376,51 +396,38 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     rootX = new Float32Array(count); rootZ = new Float32Array(count); yaw = new Float32Array(count);
     scale = new Float32Array(count); lodKey = new Float32Array(count);
     const bins: number[][] = Array.from({ length: cols * rows }, () => []);
-    // soft edges: fewer clumps in the last few metres at the sides and towards the back, so the field has no hard rim
-    const keep = (x: number, z: number) => {
-      const side = Math.min(x - FIELD.minX, FIELD.maxX - x) / FIELD.edge;
-      const back = (z - FIELD.backFade[1]) / (FIELD.backFade[0] - FIELD.backFade[1]);
-      return Math.min(1, side) * Math.min(1, Math.max(0, back));
-    };
-    const W = FIELD.maxX - FIELD.minX, D = FIELD.maxZ - FIELD.minZ;
+    // a jittered grid over the tile (one seed, so chunk borders do not show): one candidate per cell, moved up to
+    // ±jitter of a cell. The tile repeats when it wraps, so the grid is sized to tile it seamlessly; extras are
+    // dropped at random and a shortfall is filled with random points.
     const pts: number[] = [];
     if (gridScatter) {
-      // a jittered grid in world space (one seed, so chunk borders do not show): one candidate per cell, moved up to
-      // ±jitter of a cell and kept with the soft-edge probability. The cell size makes the expected number kept equal
-      // the clump count; extras are dropped at random and a shortfall is filled with random points below.
       const J = GRASS.distributionJitter;
-      let expected = 0;
-      for (let z = FIELD.minZ + 0.25; z < FIELD.maxZ; z += 0.5) for (let x = FIELD.minX + 0.25; x < FIELD.maxX; x += 0.5) expected += keep(x, z) * 0.25;
-      const cell = Math.sqrt(expected / count);
-      for (let gz = 0; gz < Math.floor(D / cell); gz++) for (let gx = 0; gx < Math.floor(W / cell); gx++) {
-        const x = FIELD.minX + (gx + 0.5 + (rnd() * 2 - 1) * J) * cell, z = FIELD.minZ + (gz + 0.5 + (rnd() * 2 - 1) * J) * cell;
-        if (rnd() <= keep(x, z)) pts.push(x, z);
+      const n = Math.max(1, Math.round(Math.sqrt(count))), cell = P.tile / n;
+      for (let gz = 0; gz < n; gz++) for (let gx = 0; gx < n; gx++) {
+        const x = -half + (gx + 0.5 + (rnd() * 2 - 1) * J) * cell, z = -half + (gz + 0.5 + (rnd() * 2 - 1) * J) * cell;
+        pts.push(Math.min(half - 1e-3, Math.max(-half, x)), Math.min(half - 1e-3, Math.max(-half, z)));
       }
       while (pts.length / 2 > count) {
         const k = Math.floor(rnd() * (pts.length / 2)) * 2;
         pts[k] = pts[pts.length - 2]; pts[k + 1] = pts[pts.length - 1]; pts.length -= 2;
       }
     }
-    while (pts.length / 2 < count) {
-      let x = 0, z = 0;
-      do { x = FIELD.minX + rnd() * W; z = FIELD.minZ + rnd() * D; } while (rnd() > keep(x, z));
-      pts.push(x, z);
-    }
+    while (pts.length / 2 < count) pts.push(-half + rnd() * P.tile, -half + rnd() * P.tile);
     for (let i = 0; i < count; i++) {
       const x = pts[i * 2], z = pts[i * 2 + 1];
       rootX[i] = x; rootZ[i] = z; yaw[i] = rnd() * Math.PI * 2;
       scale[i] = GRASS.scaleMin + (GRASS.scaleMax - GRASS.scaleMin) * rnd(); lodKey[i] = rnd();
-      const cx = Math.min(cols - 1, Math.floor((x - FIELD.minX) / FIELD.chunk));
-      const cz = Math.min(rows - 1, Math.floor((z - FIELD.minZ) / FIELD.chunk));
+      const cx = Math.min(cols - 1, Math.floor((x + half) / FIELD.chunk));
+      const cz = Math.min(rows - 1, Math.floor((z + half) / FIELD.chunk));
       bins[cz * cols + cx].push(i);
     }
     chunks = bins.map((ids, k) => {
       ids.sort((a, b) => lodKey[a] - lodKey[b]);
       const cx = k % cols, cz = Math.floor(k / cols);
       return {
-        mesh: null, ids, keys: Float32Array.from(ids, (i) => lodKey[i]), drawn: 0,
-        minX: FIELD.minX + cx * FIELD.chunk, maxX: Math.min(FIELD.maxX, FIELD.minX + (cx + 1) * FIELD.chunk),
-        minZ: FIELD.minZ + cz * FIELD.chunk, maxZ: Math.min(FIELD.maxZ, FIELD.minZ + (cz + 1) * FIELD.chunk),
+        mesh: null, ids, keys: Float32Array.from(ids, (i) => lodKey[i]), drawn: 0, ox: NaN, oz: NaN,
+        minX: -half + cx * FIELD.chunk, maxX: -half + (cx + 1) * FIELD.chunk,
+        minZ: -half + cz * FIELD.chunk, maxZ: -half + (cz + 1) * FIELD.chunk,
       };
     });
     stateSize = 1;
@@ -466,8 +473,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
           new Vector3(c.minX - pad, 0, c.minZ - pad),
           new Vector3(c.maxX + pad, clumpHeight * GRASS.scaleMax * GRASS.height + GRASS.rootOffset + 0.05, c.maxZ + pad)));
         mesh.doNotSyncBoundingInfo = true;
-        mesh.freezeWorldMatrix();
         c.mesh = mesh;
+        c.ox = c.oz = NaN;
         c.drawn = c.ids.length;
       });
     } else {
@@ -475,7 +482,9 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       for (let i = 0; i < count; i++) {
         const c = clump.clone("clump" + i, null, true, false) as Mesh;
         c.setEnabled(true);
-        c.freezeWorldMatrix(matrix(i, Matrix.Identity()));
+        const w = matrix(i, Matrix.Identity());
+        w.setTranslationFromFloats(rootX[i] + focus.x, GRASS.rootOffset, rootZ[i] + focus.y);
+        c.freezeWorldMatrix(w);
         c.metadata = { grass: true, clump: [lodKey[i], i] };
         noGlow(c);
         naive.push(c);
@@ -489,7 +498,20 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     const cam = camera.globalPosition;
     for (const c of chunks) {
       if (!c.mesh) continue;
-      const dx = Math.max(0, c.minX - cam.x, cam.x - c.maxX), dz = Math.max(0, c.minZ - cam.z, cam.z - c.maxZ);
+      // the copy of the tile that puts this chunk nearest the focus: a chunk left behind jumps a whole tile ahead
+      const ox = P.tile * Math.round((focus.x - (c.minX + c.maxX) / 2) / P.tile);
+      const oz = P.tile * Math.round((focus.y - (c.minZ + c.maxZ) / 2) / P.tile);
+      if (ox !== c.ox || oz !== c.oz) {
+        c.ox = ox; c.oz = oz;
+        c.mesh.unfreezeWorldMatrix();
+        c.mesh.position.set(ox, 0, oz);
+        c.mesh.freezeWorldMatrix();
+        c.mesh.getBoundingInfo().update(c.mesh.getWorldMatrix());
+      }
+      const minX = c.minX + ox, maxX = c.maxX + ox, minZ = c.minZ + oz, maxZ = c.maxZ + oz;
+      // no grass past the near edge or beyond the fade toward the river
+      if (minZ > FIELD.maxZ || maxZ < FIELD.backFade[1]) { c.mesh.isVisible = false; c.drawn = 0; continue; }
+      const dx = Math.max(0, minX - cam.x, cam.x - maxX), dz = Math.max(0, minZ - cam.z, cam.z - maxZ);
       const near = Math.hypot(dx, dz);
       if (near > P.cullDistance) { c.mesh.isVisible = false; c.drawn = 0; continue; }
       // the nearest point of the chunk sets its density, so no clump the shader would keep is ever cut
@@ -502,14 +524,14 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     }
   }
 
-  // ---------- foot: push clumps away, keep (direction, amount, hit time) per clump; the shader springs them back
+  // ---------- footfalls: push clumps away, keep (direction, amount, hit time) per clump; the shader springs them back
   const steps: Vector2[] = [];   // the player's footfalls, pressed once each
-  function stepFoot(foot: Vector2 | null, R = GRASS.footRadius, push = GRASS.footPush) {
-    if (!foot) return;
+  function stepFoot(foot: Vector2, R: number, push: number) {
     for (const c of chunks) {
-      if (foot.x < c.minX - R || foot.x > c.maxX + R || foot.y < c.minZ - R || foot.y > c.maxZ + R) continue;
+      const ox = Number.isNaN(c.ox) ? 0 : c.ox, oz = Number.isNaN(c.oz) ? 0 : c.oz;
+      if (foot.x < c.minX + ox - R || foot.x > c.maxX + ox + R || foot.y < c.minZ + oz - R || foot.y > c.maxZ + oz + R) continue;
       for (const i of c.ids) {
-        const dx = rootX[i] - foot.x, dz = rootZ[i] - foot.y, dist = Math.hypot(dx, dz);
+        const dx = rootX[i] + ox - foot.x, dz = rootZ[i] + oz - foot.y, dist = Math.hypot(dx, dz);
         const influence = 1 - smooth(0, R, dist);
         if (influence <= 0.0001) continue;
         const o = i * 4;
@@ -526,28 +548,18 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     }
   }
 
-  const pointerObs = scene.onPointerObservable.add((pi) => {
-    if (pi.type !== PointerEventTypes.POINTERMOVE && pi.type !== PointerEventTypes.POINTERDOWN) return;
-    const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, Matrix.Identity(), camera);
-    if (ray.direction.y >= -0.001) { foot = null; return; }
-    const t = -ray.origin.y / ray.direction.y;
-    foot = new Vector2(ray.origin.x + ray.direction.x * t, ray.origin.z + ray.direction.z * t);
-  });
-  const canvas = engine.getRenderingCanvas();
-  const leave = () => { foot = null; };
-  canvas?.addEventListener("pointerleave", leave);
-
   let c0 = 0, statT = 0;
   const costs: number[] = [];
   const before = scene.onBeforeRenderObservable.add(() => {
     c0 = performance.now();
     time += engine.getDeltaTime() / 1000;
-    stepFoot(foot);
+    readFocus();
     for (const s of steps.splice(0)) stepFoot(s, GRASS.stepRadius, GRASS.stepPush);
     if (mode === "chunked") cullChunks();
     if (dirty && stateTex) { stateTex.update(state); dirty = false; }
     const m = mode === "chunked" ? matChunked : matNaive;
     m.setFloat("uTime", time);
+    m.setVector4("uFocus", new Vector4(focus.x, focus.y, half - P.ring, half - 0.5));
     m.setVector3("uCam", camera.globalPosition);
     soil.setVector3("uCam", camera.globalPosition);
     m.setFloat("uStateSize", stateSize);
@@ -582,10 +594,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     footstep(x: number, z: number) { steps.push(new Vector2(x, z)); },
     setCount(n: number) { count = n; costs.length = 0; clear(); scatter(); build(); },
     dispose() {
-      scene.onPointerObservable.remove(pointerObs);
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);
-      canvas?.removeEventListener("pointerleave", leave);
       clear();
       clump.dispose();
       matChunked.dispose(); matNaive.dispose(); stateTex?.dispose();

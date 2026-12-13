@@ -356,7 +356,7 @@ export class World {
       if (pi.type === PointerEventTypes.POINTERMOVE) {
         const id = mode === "room" ? this.hsAt(scene.pointerX, scene.pointerY) : null;
         if (id !== this.hovered) { this.hovered = id; this.closeup?.setHovered(id); this.refreshHighlight(); this.onHover(id); }
-        this.canvas.style.cursor = mode === "inspect" ? "grab" : mode !== "room" ? "default" : id ? "pointer" : this.room === "field" ? "crosshair" : "grab";
+        this.canvas.style.cursor = mode === "inspect" ? "grab" : mode !== "room" ? "default" : id ? "pointer" : "grab";
       } else if (pi.type === PointerEventTypes.POINTERDOWN) {
         down = { x: scene.pointerX, y: scene.pointerY, t: performance.now() };
       } else if (pi.type === PointerEventTypes.POINTERUP && down) {
