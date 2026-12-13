@@ -208,7 +208,7 @@ export class World {
     if (profile === this.fieldProfile) return;
     this.fieldProfile = profile;
     const v = profile === "phone"
-      ? { target: [0, 0, -10], alpha: [1.43, 1.71], beta: 1.16, betaLim: [1.10, 1.22], radius: 14.5, radLim: [14.0, 16.5], fov: 1.06 }
+      ? { target: [0, 0, -10], alpha: [1.43, 1.71], beta: 1.22, betaLim: [1.12, 1.26], radius: 14.5, radLim: [14.0, 16.5], fov: 1.06 }   // β 1.22: the sky (constellations, moon) clears the HUD
       : { target: [0, 0, -11.5], alpha: [1.19, 1.95], beta: 1.22, betaLim: [1.09, 1.25], radius: 14.5, radLim: [11.5, 17], fov: 0.95 };
     cam.fovMode = Camera.FOVMODE_VERTICAL_FIXED;
     cam.fov = v.fov;
@@ -267,7 +267,7 @@ export class World {
       const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
       hemi.intensity = 0.9; hemi.diffuse = new Color3(1, 0.78, 0.62); hemi.groundColor = new Color3(0.15, 0.2, 0.1);
       const sun = new DirectionalLight("sun", new Vector3(0.4, -0.35, 0.85).normalize(), scene);
-      sun.intensity = 1.4; sun.diffuse = new Color3(1, 0.7, 0.45);
+      sun.intensity = 1.1; sun.diffuse = new Color3(1, 0.7, 0.45);   // dusk glow; sky.ts adds the cool moonlight
       // the Blender ground is 60 × 80 m: extend it under the edges of every camera angle, and fade the far scenery
       // (river, bridge, trees, extended ground) into the dusk sky so no edge of the world shows
       const sky = Color3.FromHexString("#20283A").toLinearSpace();

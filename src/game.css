@@ -187,18 +187,14 @@ dialog#intro { padding: 0; border: 0; background: none; max-width: 94vw; }
 .fu-more { padding: 4px 10px; border-radius: 99px; border: 1px solid #343b50; background: #151925; font-size: 12px; font-weight: 600; cursor: pointer; }
 .fu-more[aria-expanded="true"] { border-color: var(--accent2); color: var(--accent2); }
 .fu-details { margin-top: 10px; }
-.seg .s { display: none; }
 .field-ui h2 { font-size: 17px; }
 .field-ui .sub { margin: 4px 0 10px; color: var(--muted); font-size: 13px; }
-.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 10px; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 0; }
 .fps { display: flex; flex-direction: column; gap: 2px; }
 .fps b { font: 700 30px "Space Grotesk"; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent2); }
 .fps.low b { color: var(--bad); } .fps.mid b { color: var(--accent); } .fps.high b { color: var(--good); }
 .fps span { color: var(--muted); font-weight: 600; font-size: 12px; }
 .field-ui .sub b { color: var(--accent); }
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.seg button { padding: 9px 8px; border-radius: 10px; border: 1px solid #343b50; background: #151925; font-size: 12.5px; font-weight: 600; cursor: pointer; line-height: 1.3; }
-.seg button[aria-pressed="true"] { border-color: var(--accent2); background: #10222c; color: var(--accent2); }
 .field-ui label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 13px; color: #c3c9d6; }
 .field-ui input[type=range] { width: 100%; accent-color: var(--accent); }
 .stats { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 2px 14px; margin: 10px 0 0; font-size: 12.5px; }
@@ -250,9 +246,6 @@ dialog .close {
   .field-ui .fps { grid-row: 1; }
   .field-ui .fps b { font-size: 18px; }
   .field-ui .fps span { font-size: 10px; }
-  .field-ui .seg { grid-column: 3; grid-row: 1; grid-template-columns: 1fr 1fr; gap: 3px; }
-  .field-ui .seg button { padding: 6px 4px; font-size: 10.5px; border-radius: 7px; }
-  .field-ui .seg .l { display: none; } .field-ui .seg .s { display: inline; }
   .field-ui .fu-details { grid-column: 1 / -1; margin-top: 4px; }
 }
 

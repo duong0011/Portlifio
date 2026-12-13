@@ -216,10 +216,6 @@ function buildField() {
         <div class="fps" id="fps-box"><b id="ms">--</b><span>ms / frame</span></div>
         <div class="fps"><b id="draws">--</b><span>draw calls</span></div>
       </div>
-      <div class="seg" role="group" aria-label="Renderer">
-        <button data-mode="naive" aria-pressed="false"><span class="l">1 object per clump</span><span class="s">Per clump</span></button>
-        <button data-mode="chunked" aria-pressed="true"><span class="l">Chunked + culled</span><span class="s">Chunked</span></button>
-      </div>
       <div class="fu-details" id="fu-details" hidden>
         <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js. Wind and player bend run in the vertex shader; the fast renderer splits the field into 5 m chunks, skips chunks outside the view and draws fewer clumps far away. <b>Move the pointer through the grass, drag to turn the camera.</b></p>
         <label>Clumps <input id="plants" type="range" min="2000" max="40000" step="500" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
@@ -234,8 +230,6 @@ function buildField() {
     more.setAttribute("aria-expanded", String(!details.hidden));
     more.textContent = details.hidden ? "Details" : "Hide";
   });
-  const paintMode = () => ui.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === grass.mode)));
-  paintMode();
   world.onGrassStats = ({ fps, ms, draws, mode, chunks, chunksTotal, drawn, count }) => {
     $("#chunks").textContent = mode === "chunked" ? `${chunks} / ${chunksTotal}` : "no chunks";
     $("#drawn").textContent = `${drawn.toLocaleString("en-US")} / ${count.toLocaleString("en-US")}`;
@@ -244,14 +238,6 @@ function buildField() {
     $("#fps-box").className = "fps " + (ms > 16 ? "low" : ms > 8 ? "mid" : "high");
     $("#draws").textContent = draws.toLocaleString("en-US");
   };
-  ui.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-mode]");
-    if (!b) return;
-    sfx("click");
-    grass.setMode(b.dataset.mode);
-    paintMode();
-    if (b.dataset.mode === "naive") speak("That's one object per grass clump. Watch the draw calls climb, then switch back to Chunked.");
-  });
   const range = ui.querySelector("#plants");
   range.addEventListener("input", () => { ui.querySelector("#plants-out").textContent = Number(range.value).toLocaleString("en-US"); });
   range.addEventListener("change", () => grass.setCount(Number(range.value)));

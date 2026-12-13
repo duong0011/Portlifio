@@ -43,6 +43,7 @@ export const GRASS = {
   scaleMin: 0.75, scaleMax: 1.3, rootOffset: 0.015,
   footRadius: 1.4, footPush: 0.38, footPressDown: 0.03, maxBend: 0.45, recoverySeconds: 3,
   fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
+  moonSheen: new Color3(0.035, 0.045, 0.075),
 };
 /** Settings per screen shape (portrait phones draw less). spread widens each clump; cullDistance: chunks whose nearest point is
  *  farther than this are not drawn. */
@@ -110,6 +111,7 @@ uniform vec3 uRootColor;
 uniform vec3 uTipColor;
 uniform vec3 uTipColor2;
 uniform vec3 uFogColor;
+uniform vec3 uMoon;
 uniform float uColorVariation;
 varying float vH;
 varying vec2 vRoot;
@@ -124,6 +126,7 @@ void main() {
   vec3 tip = mix(uTipColor, uTipColor2, hash21(vRoot.yx + 7.1) * hash21(vRoot + 3.7));   // a few sun-dried clumps
   float h = clamp(vH, 0.0, 1.0);
   vec3 color = mix(uRootColor * 0.75, tip, h * (2.0 - h)) * (1.0 + variation);           // darker at the soil
+  color += uMoon * h * h;                                                                  // moonlight silvers the tips
   gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
 }`;
 
@@ -237,7 +240,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       { vertexSource: vertex(instanced), fragmentSource: fragment }, {
         attributes: instanced ? ["position", "aH", "aInst"] : ["position", "aH"],
         uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uFog", "uStateSize", "uBend",
-          "uRootColor", "uTipColor", "uTipColor2", "uFogColor", "uColorVariation", "uClumpData"],
+          "uRootColor", "uTipColor", "uTipColor2", "uFogColor", "uMoon", "uColorVariation", "uClumpData"],
         samplers: ["uState"],
       });
     m.backFaceCulling = false;
@@ -250,6 +253,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     m.setColor3("uTipColor", GRASS.tipColor);
     m.setColor3("uTipColor2", GRASS.tipColor2);
     m.setColor3("uFogColor", GRASS.fogColor);
+    m.setColor3("uMoon", GRASS.moonSheen);
     m.setFloat("uColorVariation", GRASS.colorVariation);
     return m;
   };
