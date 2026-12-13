@@ -43,6 +43,7 @@ import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
 import { createSky } from "./sky";
+import { createRiverside } from "./riverside";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 export type { Kind, Mode, FreeRect };
 
@@ -157,6 +158,7 @@ export class World {
     this.paintAll();
     this.setupPicking();
     if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
+    if (room === "field") createRiverside(scene, this.camera!);   // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river)
     if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
     this.setupLabels();
     this.sync(state);
