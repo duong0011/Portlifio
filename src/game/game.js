@@ -129,13 +129,19 @@ world.onLabels = (pos) => {
     if (!p || !p.visible) { d.style.visibility = "hidden"; continue; }
     const w = d.offsetWidth, h = d.offsetHeight;
     // try spots close to the object first (above, below, beside), then stack upward; first free spot wins
-    const cx = p.x - w / 2, up = p.y - h - 8, down = p.y + 8, side = w * 0.6;
+    const cx = p.x - w / 2, up = p.y - h - 8, down = p.y + 8, side = w * 0.6, far = w * 1.1;
     const spots = BELOW.has(id)
-      ? [[cx, down], [cx, up], [cx - side, down], [cx + side, down], [cx, down + h + 4]]
-      : [[cx, up], [cx - side, up], [cx + side, up], [cx, down], [cx, up - h - 4], [cx - side, down], [cx + side, down], [cx, up - 2 * (h + 4)]];
+      ? [[cx, down], [cx, up], [cx - side, down], [cx + side, down], [cx, down + h + 4], [cx - far, down], [cx + far, down], [cx - side, up], [cx + side, up]]
+      : [[cx, up], [cx - side, up], [cx + side, up], [cx, down], [cx, up - h - 4], [cx - side, down], [cx + side, down], [cx, up - 2 * (h + 4)],
+         [cx - far, up], [cx + far, up], [cx - side, up - h - 4], [cx + side, up - h - 4]];
     const fit = ([sx, sy]) => [Math.round(Math.max(6, Math.min(innerWidth - w - 6, sx))), Math.round(Math.max(64, sy))];
-    const free = ([x, y]) => !boxes.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y);
-    const [x, y] = spots.map(fit).find(free) ?? fit(spots[0]);
+    // overlap area with the labels already placed, counting a 6 px gap around each
+    const clash = ([x, y]) => boxes.reduce((a, b) => a + Math.max(0, Math.min(x + w, b.x + b.w) - Math.max(x, b.x) + 6) * Math.max(0, Math.min(y + h, b.y + b.h) - Math.max(y, b.y) + 6), 0);
+    // still crowded (11 labels on a phone): a wider ring of rows and columns around the object
+    for (const dy of [up - h - 4, down + h + 4, up - 2 * (h + 4), down + 2 * (h + 4), up - 3 * (h + 4)])
+      for (const dx of [0, -side, side, -far, far]) spots.push([cx + dx, dy]);
+    const fitted = spots.map(fit);
+    const [x, y] = fitted.find((s) => clash(s) === 0) ?? fitted.reduce((a, s) => (clash(s) < clash(a) ? s : a));
     boxes.push({ x, y, w, h });
     d.style.transform = `translate(${x}px, ${y}px)`;
     d.style.visibility = "visible";

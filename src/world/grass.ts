@@ -138,20 +138,66 @@ const soilFragment = `
 precision highp float;
 uniform vec3 uCam;
 uniform vec2 uFog;
-uniform vec3 uSoil;
+uniform vec3 uRoot;
+uniform vec3 uTip;
 uniform vec3 uFogColor;
 uniform vec3 uSky;
 uniform vec2 uSkyFog;
 varying vec3 vPos;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+float fbm(vec2 p) { return 0.5 * noise(p) + 0.3 * noise(p * 2.07 + 1.7) + 0.2 * noise(p * 4.13 + 3.1); }
+// short blades lying in the ground plane, one per cell, leaning away from the camera (-z) the way upright blades look
+// from above; returns coverage, and in t how far along the blade (0 root, 1 tip) and in k a per-blade random
+float blades(vec2 p, float cell, float turn, out float t, out float k) {
+  vec2 q = p / cell, id = floor(q);
+  float best = 0.0; t = 0.0; k = 0.0;
+  for (int j = -2; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = id + vec2(float(i), float(j));
+    vec2 r = hash2(c);
+    float a = (r.x - 0.5) * turn;
+    vec2 dir = vec2(sin(a), -cos(a));
+    float len = 1.5 + 1.2 * r.y;
+    vec2 d = q - (c + r);
+    float u = dot(d, dir) / len, s = abs(dot(d, vec2(-dir.y, dir.x)));
+    float w = 0.2 * (1.0 - u) + 0.02;
+    float cover = (1.0 - smoothstep(w * 0.55, w, s)) * step(0.0, u) * step(u, 1.0);
+    if (cover > best) { best = cover; t = u; k = hash(c + 17.0); }
+  }
+  return best;
+}
 void main() {
-  float n = 0.6 * noise(vPos.xz * 0.35) + 0.4 * noise(vPos.xz * 2.3);
-  vec3 c = uSoil * (0.8 + 0.45 * n);
-  float d = length(vPos.xz - uCam.xz);
+  vec2 p = vPos.xz;
+  float d = length(p - uCam.xz);
+  float near = 1.0 - smoothstep(9.0, 20.0, d), close = 1.0 - smoothstep(5.0, 11.0, d);
+  vec3 mid = mix(uRoot, uTip, 0.35);
+  // ground: dark soil in shade, broad lighter and darker patches
+  float region = fbm(p * 0.22);
+  vec3 c = mix(uRoot * 0.5, uRoot * 0.85, region);
+  float dirt = smoothstep(0.58, 0.74, fbm(p * 0.9 + 9.3)) * (1.0 - region * 0.6);
+  c = mix(c, vec3(0.13, 0.10, 0.05), dirt * 0.55 * near);
+  // two sizes of low blades over it
+  float t, k;
+  float b1 = blades(p, 0.17, 1.4, t, k);
+  vec3 col1 = mix(uRoot * 0.9, mix(uRoot, uTip, 0.6), t) * (0.8 + 0.4 * k) * (0.85 + 0.3 * region);
+  c = mix(c, col1, b1 * near * 0.9);
+  float b2 = blades(p + 3.7, 0.09, 1.1, t, k);
+  vec3 col2 = mix(uRoot * 0.8, mid, t) * (0.8 + 0.4 * k);
+  c = mix(c, col2, b2 * close * 0.75);
+  // farther away the blades are finer than a pixel: their average colour instead of a shimmer
+  vec3 avg = mix(uRoot * 0.62, mid * 0.82, 0.45 + 0.4 * region);
+  c = mix(avg, c, near);
+  // a few wild flowers peeking out between the clumps
+  vec2 fq = p / 0.55, fid = floor(fq), fr = hash2(fid + 41.0);
+  if (hash(fid + 5.0) < 0.07) {
+    float spot = 1.0 - smoothstep(0.028, 0.048, length((fq - fid - 0.15 - 0.7 * fr) * 0.55));
+    vec3 petal = fr.x < 0.5 ? vec3(0.95, 0.93, 0.82) : (fr.y < 0.5 ? vec3(0.98, 0.80, 0.22) : vec3(0.86, 0.55, 0.78));
+    c = mix(c, petal * 0.72, spot * close);
+  }
   c = mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d));
   gl_FragColor = vec4(mix(c, uSky, clamp((d - uSkyFog.x) / max(uSkyFog.y - uSkyFog.x, 0.1), 0.0, 1.0)), 1.0);
 }`;
@@ -209,16 +255,17 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   };
   const matChunked = makeMaterial(true), matNaive = makeMaterial(false);
 
-  // the soil between the clumps: the colour of the grass roots with patchy variation and the same distance fog as the
-  // grass, so gaps read as shade inside a thick field instead of black ground
+  // the ground between the clumps: low blades, soil patches and a few flowers in the grass root colours, with the same
+  // distance fog as the grass, so gaps read as undergrowth instead of a flat plane
   const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
-    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uSoil", "uFogColor", "uSky", "uSkyFog"],
+    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uRoot", "uTip", "uFogColor", "uSky", "uSkyFog"],
   });
   // farther out it follows the scene fog into the sky colour, like the river, trees and the ground extension
   soil.setColor3("uSky", scene.fogColor);
   soil.setVector2("uSkyFog", new Vector2(scene.fogStart, scene.fogEnd));
   soil.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
-  soil.setColor3("uSoil", GRASS.rootColor.scale(0.62));
+  soil.setColor3("uRoot", GRASS.rootColor);
+  soil.setColor3("uTip", GRASS.tipColor);
   soil.setColor3("uFogColor", GRASS.fogColor);
   const ground = scene.getMeshByName("field_ground");
   if (ground) ground.material = soil;

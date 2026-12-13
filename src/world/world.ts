@@ -136,6 +136,10 @@ export class World {
     this.setupLights(room);
     // Blender-only preview planes (what the runtime textures will look like) sit on top of the real faces
     for (const n of [...scene.transformNodes, ...scene.meshes]) if (n.name.startsWith("preview_") || n.name.startsWith("Geo_preview_")) n.setEnabled(false);
+    // studio.glb (Dec 13) puts the mug inside the monitor's corner and, from the camera, on top of the phone.
+    // Until the re-laid desk ships, move it to the free front-left spot between the lamp and the keyboard.
+    const mug = room === "studio" ? scene.getTransformNodeByName("hs_coffee") : null;
+    if (mug && Math.abs(mug.position.x - 0.997) < 0.05 && Math.abs(mug.position.z + 0.706) < 0.05) mug.position.set(-0.65, mug.position.y, -0.4);
     this.collectHotspots();
     this.paintAll();
     this.setupPicking();
