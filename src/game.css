@@ -28,6 +28,27 @@ button { font: inherit; color: inherit; }
 #layer > * { pointer-events: auto; }
 #fade { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; background: #07080c; opacity: 0; pointer-events: none; transition: opacity .3s ease; font: 600 13px var(--mono); color: var(--muted); }
 #fade.on { opacity: 1; pointer-events: auto; }
+/* window transition: the glass's dusk colours, a slower cross-fade */
+#fade.sky { background: radial-gradient(120% 90% at 50% 70%, #3b3570, #20283a 55%, #0d1640); transition-duration: .42s; color: #c9cfe6; }
+
+/* close-ups (Item Inspection, camera zoom, window travel): names and drag hint step aside */
+body[data-mode="inspect"] #labels, body[data-mode="focus"] #labels, body[data-mode="travel"] #labels,
+body[data-mode="inspect"] .drag-hint, body[data-mode="focus"] .drag-hint { opacity: 0; pointer-events: none; }
+body[data-mode="inspect"] #labels .lbl, body[data-mode="focus"] #labels .lbl, body[data-mode="travel"] #labels .lbl { pointer-events: none; }
+/* names leave at once when a close-up starts (they would cross the flying object) and fade back in after */
+body[data-mode="room"] #labels { transition: opacity .3s; }
+body[data-mode="inspect"] #world { cursor: grab; }
+body[data-mode="inspect"] #world:active { cursor: grabbing; }
+#inspect-bar {
+  position: fixed; z-index: 22; top: 66px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; border-radius: 999px;
+  background: rgba(11,13,18,.82); border: 1px solid #2c3448; backdrop-filter: blur(6px);
+  font-size: 12.5px; color: var(--muted); white-space: nowrap; animation: dropin .25s ease;
+}
+#inspect-bar .ib-tip:empty { display: none; }
+#inspect-bar .ib-tip:empty + .ib-back { margin-left: -9px; }
+body.panel-open #inspect-bar { left: calc((100vw - min(440px, 100vw - 28px) - 14px) / 2); }
+@keyframes dropin { from { opacity: 0; transform: translate(-50%, -8px); } }
 
 /* labels: always-on names of everything clickable, placed over each object every frame */
 .lbl {
@@ -237,6 +258,9 @@ dialog .close {
   #duckie { width: 62px; height: 58px; }
   #bubble { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px); font-size: 13.5px; max-width: min(300px, calc(100vw - 36px)); }
   body.panel-open #bubble { right: 18px; bottom: auto; top: 60px; }
+  #inspect-bar { top: 54px; }
+  body.panel-open #inspect-bar { left: 50%; }
+  body.panel-open[data-mode="inspect"] #bubble, body.panel-open[data-mode="focus"] #bubble { top: 100px; }
   #panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 78vh; border-radius: 16px 16px 0 0; animation-name: slideup; }
   @keyframes slideup { from { transform: translateY(30px); opacity: 0; } }
   /* phone: one slim bar (≤ 72 px tall) so the scene stays visible; Details opens the rest */
