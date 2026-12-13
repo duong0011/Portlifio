@@ -27,12 +27,16 @@
     </div>
   </div>
 
+  <button id="pan-left" class="pan" aria-label="Look left" hidden>‹</button>
+  <button id="pan-right" class="pan" aria-label="Look right" hidden>›</button>
+
   <header class="hud-top">
     <a class="brand" href="profile.html" title="Read the plain profile">
       <b>Truong Tan Duong</b><span>Unity Developer · Playable Ads</span>
     </a>
     <nav>
-      <button id="btn-labels" class="chip" aria-pressed="false" title="Show every clickable thing">Show labels</button>
+      <button id="btn-menu" class="chip menu-chip" title="Everything in this portfolio, one click away">☰ Menu</button>
+      <button id="btn-labels" class="chip" aria-pressed="true" title="Show or hide the name of every clickable object">Labels on</button>
       <a class="chip" href="profile.html">Profile</a>
       <a class="chip" id="cv-link" href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" target="_blank" rel="noopener">CV</a>
       <button id="btn-contact" class="chip">Contact</button>
@@ -43,7 +47,7 @@
   <div class="hud-bottom">
     <button id="btn-back" class="chip back" hidden>← Studio</button>
     <div id="inventory" role="group" aria-label="Inventory"></div>
-    <div id="progress" aria-live="polite"></div>
+    <button id="progress" aria-live="polite" title="Open the menu"></button>
   </div>
 
   <div id="bubble" role="status" aria-live="polite" hidden></div>
@@ -70,6 +74,24 @@
     <button class="close" aria-label="Close">✕</button>
     <div class="cab-frame"><video id="player-video" controls playsinline></video></div>
     <div class="player-info"><h3 id="player-title"></h3><p id="player-desc"></p></div>
+  </dialog>
+
+  <dialog id="intro" aria-labelledby="intro-title">
+    <div class="intro-card">
+      <p class="eyebrow">Interactive portfolio · Unity Developer</p>
+      <h2 id="intro-title">Hi, I'm Duong. Welcome to my studio.</h2>
+      <p class="intro-lead">This portfolio is a tiny point-and-click game. Everything on my CV is hidden in the room.</p>
+      <ol class="how">
+        <li><b>Click the labelled objects</b> to open my experience, skills, education and contact.</li>
+        <li><b>Walk into the Arcade</b> to play the 7 playable ads I built in Unity.</li>
+        <li><b>Optional quest:</b> find 3 items to fix my broken build and ship it.</li>
+      </ol>
+      <div class="ending-actions">
+        <button class="btn primary" id="intro-start">Start exploring</button>
+        <button class="btn" id="intro-menu">See everything at once</button>
+      </div>
+      <p class="intro-foot">In a hurry? <a href="profile.html">Read the plain profile</a> or <a href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" target="_blank" rel="noopener">open the CV (PDF)</a>. Duckie, bottom right, gives hints anytime.</p>
+    </div>
   </dialog>
 
   <dialog id="ending" aria-labelledby="ending-title">

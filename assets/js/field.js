@@ -17,9 +17,9 @@ export function createField(host, { onMode, onStats }) {
   let count = 20000, mode = "naive";
   let px, py, ph, pphase, pcol;          // flat typed arrays (the DOD data)
   let sky = null, chunks = [];
-  let raf = 0, last = 0, frames = [], statT = 0;
+  let raf = 0, last = 0, frames = [], costs = [], statT = 0;
 
-  const COLS = ["#3f8a4f", "#4f9a55", "#5aa84f", "#6db55a", "#8bbd5a", "#b8b860"];
+  const COLS = ["#2c5e3a", "#3a7445", "#4f9a55", "#5fa851", "#7db65a", "#b8b860"];
 
   function sizeTo() {
     const r = host.getBoundingClientRect();
@@ -70,11 +70,16 @@ export function createField(host, { onMode, onStats }) {
     let s = 4242;
     const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const tmp = [];
-    for (let i = 0; i < count; i++) {
-      const d = Math.pow(r(), 1.6);                 // more plants far away (they're smaller)
-      const y = hz + 6 + (1 - d) * (cssH - hz - 6);
-      const depth = (y - hz) / (cssH - hz);         // 0 far … 1 near
-      tmp.push([r() * cssW, y, (8 + depth * 46) * (0.8 + r() * 0.4), r() * Math.PI * 2, Math.floor(r() * COLS.length)]);
+    while (tmp.length < count) {
+      const d = Math.pow(r(), 1.6);                 // more clumps far away (they're smaller)
+      const cy = hz + 6 + (1 - d) * (cssH - hz - 6);
+      const depth = (cy - hz) / (cssH - hz);        // 0 far … 1 near
+      const cx = r() * cssW, n = 4 + Math.floor(r() * 6), spread = 4 + depth * 22;
+      for (let k = 0; k < n && tmp.length < count; k++) {
+        const y = Math.min(cssH, cy + (r() - 0.5) * spread * 0.4);
+        const col = Math.min(COLS.length - 1, Math.floor(depth * 3.2 + r() * 2.8));
+        tmp.push([cx + (r() - 0.5) * spread, y, (8 + depth * 46) * (0.8 + r() * 0.4), r() * Math.PI * 2, col]);
+      }
     }
     tmp.sort((a, b) => a[1] - b[1]);                // painter's order: far first
     tmp.forEach((t, i) => { px[i] = t[0]; py[i] = t[1]; ph[i] = t[2]; pphase[i] = t[3]; pcol[i] = t[4]; });
@@ -122,6 +127,7 @@ export function createField(host, { onMode, onStats }) {
       if (frames.length > 40) frames.shift();
     }
     last = now;
+    const c0 = performance.now();
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(sky, 0, 0);
@@ -146,10 +152,13 @@ export function createField(host, { onMode, onStats }) {
       }
     }
 
+    costs.push(performance.now() - c0);
+    if (costs.length > 40) costs.shift();
     if (now - statT > 250 && frames.length > 5) {
       statT = now;
       const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
-      onStats({ fps: Math.round(1000 / avg), draws: mode === "naive" ? count : chunks.length, count, mode });
+      const ms = costs.reduce((a, b) => a + b, 0) / costs.length;
+      onStats({ fps: Math.min(60, Math.round(1000 / avg)), ms, draws: mode === "naive" ? count : chunks.length, count, mode });
     }
   }
 
@@ -158,7 +167,7 @@ export function createField(host, { onMode, onStats }) {
   return {
     start() { sizeTo(); ro.observe(host); last = 0; frames = []; raf = requestAnimationFrame(frame); },
     stop() { cancelAnimationFrame(raf); ro.disconnect(); },
-    setMode(m) { mode = m; frames = []; last = 0; onMode(m); },
+    setMode(m) { mode = m; frames = []; costs = []; last = 0; onMode(m); },
     setCount(n) { count = n; frames = []; last = 0; if (cssW > 1) seed(); },
     get mode() { return mode; },
     get count() { return count; },

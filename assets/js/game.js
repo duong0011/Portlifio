@@ -49,7 +49,7 @@ const COFFEE = [
 /* ------------------------------------------------------------------ STATE */
 
 const KEY = "ttd-game-v1";
-const fresh = () => ({ seen: [], items: [], fixed: [], unlocked: false, watched: false, shipped: false, coffee: 0, intro: false, sound: false, greeted: [] });
+const fresh = () => ({ seen: [], items: [], fixed: [], unlocked: false, watched: false, shipped: false, coffee: 0, intro: false, sound: false, labels: true, greeted: [] });
 let state = (() => {
   try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return fresh(); }
 })();
@@ -62,7 +62,7 @@ let carrying = null;
 let currentPanel = null;
 let lastHotspot = null;
 let duongTalked = false;
-let labelsOn = false;
+let labelsOn = state.labels !== false;
 
 /* ------------------------------------------------------------------ STAGE */
 
@@ -84,7 +84,18 @@ function centerOn(xScene) {
   if (!viewport.classList.contains("scroll")) return;
   viewport.scrollLeft = (xScene / W) * stage.offsetWidth - innerWidth / 2;
 }
-addEventListener("resize", fit);
+addEventListener("resize", () => { fit(); paintPan(); });
+
+const panL = $("#pan-left"), panR = $("#pan-right");
+function paintPan() {
+  const on = viewport.classList.contains("scroll");
+  const max = viewport.scrollWidth - viewport.clientWidth;
+  panL.hidden = !on || viewport.scrollLeft < 8;
+  panR.hidden = !on || viewport.scrollLeft > max - 8;
+}
+viewport.addEventListener("scroll", paintPan, { passive: true });
+panL.addEventListener("click", () => viewport.scrollBy({ left: -innerWidth * 0.7, behavior: reduced ? "auto" : "smooth" }));
+panR.addEventListener("click", () => viewport.scrollBy({ left: innerWidth * 0.7, behavior: reduced ? "auto" : "smooth" }));
 
 /* ------------------------------------------------------------------ SCENES */
 
@@ -106,14 +117,16 @@ function render(name) {
   hideTooltip();
   sceneEl.innerHTML = name === "studio" ? studioSVG(state) : name === "arcade" ? arcadeSVG(state) : "";
   if (name === "field") buildField();
-  sceneEl.querySelectorAll(".hs").forEach((g) => {
+  sceneEl.querySelectorAll(".hs").forEach((g, i) => {
     const id = g.dataset.hs;
+    g.style.animationDelay = (i * 0.37) % 4 + "s";
     if (!has("seen", id) && id !== "exit") g.classList.add("pulse");
   });
   $("#btn-back").hidden = name === "studio";
   updateMonitor();
   renderLabels();
   centerOn(FOCUS_X[name]);
+  paintPan();
   greet(name);
 }
 
@@ -122,7 +135,7 @@ function greet(name) {
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to play."
-    : "Thousands of rice plants. Flip the renderer and watch the FPS counter."), 450);
+    : "Thousands of rice plants. Flip the renderer and watch the render time and draw calls drop."), 450);
 }
 
 /* ------------------------------------------------------------------ HOTSPOT INPUT */
@@ -166,15 +179,29 @@ function showTooltip(g) {
 }
 function hideTooltip() { tooltip.classList.remove("show"); }
 
+const SHORT = {
+  duong: "About", monitor: "Build console", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
+  bookshelf: "Skills", education: "Education", door: "Arcade", window: "Rice field", drawer: "Drawer", printer: "CV",
+  phone: "Contact", coffee: "Coffee", prize: "Prizes", exit: "Studio",
+};
+const BELOW = new Set(["badge-iit"]);
+
 function renderLabels() {
   labelsEl.innerHTML = "";
   if (!labelsOn) return;
   sceneEl.querySelectorAll(".hs").forEach((g) => {
-    const id = g.dataset.hs, p = bboxPct(g), d = document.createElement("div");
-    d.className = "lbl" + (EXPLORABLE.includes(id) && has("seen", id) ? " seen" : "");
-    d.textContent = HOTSPOTS[id];
+    const id = g.dataset.hs, p = bboxPct(g), d = document.createElement("button");
+    const fresh = !has("seen", id) && id !== "exit";
+    d.className = "lbl" + (EXPLORABLE.includes(id) && has("seen", id) ? " seen" : "") + (fresh ? " fresh" : "") + (BELOW.has(id) ? " below" : "");
+    d.textContent = SHORT[id] || HOTSPOTS[id];
+    d.tabIndex = -1;
+    d.title = HOTSPOTS[id];
+    d.addEventListener("click", () => activate(id, g));
+    d.addEventListener("pointerenter", () => g.classList.add("near"));
+    d.addEventListener("pointerleave", () => g.classList.remove("near"));
     d.style.left = p.x + "%";
-    d.style.top = Math.max(p.y, 7) + "%";
+    if (BELOW.has(id)) { const b = g.getBBox(); d.style.top = ((b.y + b.height) / H) * 100 + "%"; }
+    else d.style.top = Math.max(p.y, 7) + "%";
     labelsEl.appendChild(d);
   });
 }
@@ -283,23 +310,27 @@ dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
 function buildField() {
   layer.innerHTML = `
     <div class="field-ui">
-      <h2>Rice field: 30 → 60 FPS</h2>
-      <p class="sub">Thousands of rice plants. Flip the renderer and watch the counter.</p>
-      <div class="fps" id="fps-box"><b id="fps">--</b><span>FPS</span></div>
+      <h2>Rice field rendering demo</h2>
+      <p class="sub">In the Unity project: <b>30 → 60 FPS</b> on mid-range phones. Here: flip the renderer and compare.</p>
+      <div class="metrics">
+        <div class="fps" id="fps-box"><b id="ms">--</b><span>ms render / frame</span></div>
+        <div class="fps"><b id="draws">--</b><span>draw calls / frame</span></div>
+      </div>
       <div class="seg" role="group" aria-label="Renderer">
         <button data-mode="naive" aria-pressed="true">Per-plant objects</button>
         <button data-mode="dod" aria-pressed="false">DOD + chunked mesh + sway shader</button>
       </div>
       <label>Plants <input id="plants" type="range" min="2000" max="40000" step="2000" value="20000"><output id="plants-out">20,000</output></label>
-      <dl class="stats"><dt>Draw calls / frame</dt><dd id="draws">–</dd></dl>
-      <p class="note">Browser re-creation of the technique, not the shipped Unity build. FPS is measured live on your device.</p>
+      <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd></dl>
+      <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device; fast computers may hold 60 FPS in both modes, so watch the render time.</p>
     </div>`;
   const ui = layer.querySelector(".field-ui");
   field = createField(layer, {
     onMode: (m) => ui.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m))),
-    onStats: ({ fps, draws }) => {
-      $("#fps").textContent = fps;
-      $("#fps-box").className = "fps " + (fps < 35 ? "low" : fps < 52 ? "mid" : "high");
+    onStats: ({ fps, ms, draws }) => {
+      $("#fps").textContent = fps + " FPS";
+      $("#ms").textContent = ms < 10 ? ms.toFixed(1) : Math.round(ms);
+      $("#fps-box").className = "fps " + (ms > 16 ? "low" : ms > 8 ? "mid" : "high");
       $("#draws").textContent = draws.toLocaleString("en-US");
     },
   });
@@ -322,7 +353,7 @@ function buildField() {
 
 const inv = $("#inventory");
 function renderInventory(fresh) {
-  inv.innerHTML = ITEM_ORDER.map((k) => {
+  inv.innerHTML = `<span class="inv-cap">Items to fix the build</span>` + ITEM_ORDER.map((k) => {
     const held = has("items", k), used = has("fixed", k);
     const cls = ["slot", held && !used && "held", used && "used", carrying === k && "selected", fresh === k && "new"].filter(Boolean).join(" ");
     const label = held ? `${ITEMS[k].name}${used ? " (used)" : " — click, then click the monitor"}` : "Empty slot: an item is hidden somewhere";
@@ -382,7 +413,7 @@ function updateMonitor() {
 
 function renderProgress() {
   const n = EXPLORABLE.filter((id) => has("seen", id)).length;
-  $("#progress").innerHTML = `<b>Errors fixed ${state.fixed.length}/3</b><br>Explored ${n}/${EXPLORABLE.length}`;
+  $("#progress").innerHTML = `<b>Build fixes ${state.fixed.length}/3</b><br>Seen ${n}/${EXPLORABLE.length} pages · Menu ›`;
 }
 
 function hintText() {
@@ -466,7 +497,36 @@ const PANELS = {
     </div>
     <section class="comp" style="margin-top:16px"><h3>Based in</h3><p>${PROFILE.location} · works remote-friendly.</p></section>`],
   console: () => ["Build Console", consoleHTML()],
+  menu: () => ["What's in this portfolio", menuHTML()],
 };
+
+function row(attrs, title, sub, seenId) {
+  const done = seenId && has("seen", seenId);
+  return `<button class="dir-row" ${attrs}><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>${done ? "✓" : "›"}</i></button>`;
+}
+function menuHTML() {
+  const left = 3 - state.fixed.length;
+  return `<p class="dir-lead">Everything in the game, one click away. In the room, the labelled objects open the same pages.</p>
+    <section class="comp"><h3>About</h3>
+      ${row('data-open="about"', "About Duong", "Summary, location, languages", "duong")}
+      ${row('data-open="contact"', "Contact", PROFILE.email, "phone")}
+      ${row(`data-href="${PROFILE.cv}"`, "CV (PDF)", "Opens in a new tab")}
+    </section>
+    <section class="comp"><h3>Experience</h3>
+      ${EXPERIENCE.map((x) => row(`data-open="exp:${x.id}"`, x.company, `${x.role} · ${x.when}`, "badge-" + x.id)).join("")}
+    </section>
+    <section class="comp"><h3>Skills & education</h3>
+      ${row('data-open="skills"', "Skills", "Unity, C#, shaders, optimization, tools", "bookshelf")}
+      ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
+    </section>
+    <section class="comp"><h3>Playable ads <i>(7 videos)</i></h3>
+      ${PLAYABLES.map((p) => row(`data-play="${p.slug}"`, p.title, "Watch the video", "play-" + p.slug)).join("")}
+    </section>
+    <section class="comp"><h3>Demo & quest</h3>
+      ${row('data-go="field"', "Rice field rendering demo", "The 30 → 60 FPS optimization, live in your browser")}
+      ${row('data-open="console"', state.shipped ? "Build shipped ✓" : `Fix the build: ${left} error${left === 1 ? "" : "s"} left`, "Optional quest: find 3 items around the rooms")}
+    </section>`;
+}
 
 function openPanel(kind) {
   let title, html;
@@ -481,6 +541,11 @@ function openPanel(kind) {
   }
   if (currentPanel !== kind) sfx("open");
   currentPanel = kind;
+  document.body.classList.add("panel-open");
+  sceneEl.querySelectorAll(".hs.selected").forEach((g) => g.classList.remove("selected"));
+  const owner = { about: "duong", skills: "bookshelf", education: "education", contact: "phone", console: "monitor" }[kind]
+    || (kind.startsWith("exp:") ? "badge-" + kind.slice(4) : null);
+  if (owner) sceneEl.querySelector(`.hs[data-hs="${owner}"]`)?.classList.add("selected");
   $("#panel-title").textContent = title;
   panelBody.innerHTML = html;
   panelBody.scrollTop = 0;
@@ -492,12 +557,18 @@ function closePanel() {
   if (!currentPanel) return;
   panel.hidden = true;
   currentPanel = null;
+  document.body.classList.remove("panel-open");
+  sceneEl.querySelectorAll(".hs.selected").forEach((g) => g.classList.remove("selected"));
   if (lastHotspot && document.contains(lastHotspot)) lastHotspot.focus({ preventScroll: true });
 }
 panel.querySelector(".panel-close").addEventListener("click", closePanel);
 
 panelBody.addEventListener("click", (e) => {
   const t = e.target;
+  const r = t.closest(".dir-row");
+  if (r?.dataset.open) return openPanel(r.dataset.open);
+  if (r?.dataset.href) { window.open(r.dataset.href, "_blank", "noopener"); return; }
+  if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
   if (t.closest("[data-apply]")) return applyItem(t.closest("[data-apply]").dataset.apply);
   if (t.closest("[data-go]")) { const to = t.closest("[data-go]").dataset.go; closePanel(); return go(to); }
   if (t.id === "build-btn") return runBuild(t);
@@ -595,7 +666,7 @@ let idleTimer = 0;
 function poke() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (currentPanel || dlg.open || ending.open || !bubble.hidden) return;
+    if (currentPanel || dlg.open || ending.open || intro.open || !bubble.hidden) return;
     speak(hintText());
   }, 15000);
 }
@@ -605,9 +676,17 @@ function poke() {
 
 $("#btn-back").addEventListener("click", () => go("studio"));
 $("#btn-contact").addEventListener("click", () => openPanel("contact"));
-$("#btn-labels").addEventListener("click", (e) => {
+$("#btn-menu").addEventListener("click", () => openPanel("menu"));
+$("#progress").addEventListener("click", () => openPanel("menu"));
+function paintLabelsBtn() {
+  const b = $("#btn-labels");
+  b.setAttribute("aria-pressed", String(labelsOn));
+  b.textContent = labelsOn ? "Labels on" : "Labels off";
+}
+$("#btn-labels").addEventListener("click", () => {
   labelsOn = !labelsOn;
-  e.currentTarget.setAttribute("aria-pressed", String(labelsOn));
+  state.labels = labelsOn; save();
+  paintLabelsBtn();
   hideTooltip();
   renderLabels();
 });
@@ -632,16 +711,25 @@ addEventListener("keydown", (e) => {
 
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
+paintLabelsBtn();
 fit();
 renderInventory();
 renderProgress();
 render("studio");
 poke();
+const intro = $("#intro");
+function closeIntro(then) {
+  intro.close();
+  state.intro = true; save();
+  then?.();
+}
+$("#intro-start").addEventListener("click", () => closeIntro(() => setTimeout(() => speak(
+  "Quack! I'm Duckie, your guide. Start with Duong at his desk, or the monitor to see what's broken." +
+  (viewport.classList.contains("scroll") ? " Swipe sideways or use the arrows to see the whole room." : ""), { ms: 10000 }), 300)));
+$("#intro-menu").addEventListener("click", () => closeIntro(() => openPanel("menu")));
+intro.addEventListener("cancel", (e) => { e.preventDefault(); $("#intro-start").click(); });
+
 setTimeout(() => {
-  if (!state.intro) {
-    state.intro = true; save();
-    speak("Quack! I'm Duckie. Duong's build is failing with 3 errors. Click around the studio to help, and get to know him on the way. The monitor is a good start.", { ms: 12000 });
-  } else {
-    speak("Welcome back! " + hintText());
-  }
-}, 700);
+  if (!state.intro) intro.showModal();
+  else speak("Welcome back! " + hintText());
+}, 400);

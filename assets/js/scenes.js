@@ -76,16 +76,16 @@ function badge(exp, cx) {
 
 export function studioSVG(state) {
   const cls = [state.unlocked && "unlocked", state.items.includes("atlas") && "took-atlas"].filter(Boolean).join(" ");
-  const stars = Array.from({ length: 26 }, (_, i) => {
-    const r = rng(i + 31);
+  let r = rng(31);
+  const stars = Array.from({ length: 26 }, () => {
     return `<circle class="twinkle" cx="${1178 + r() * 364}" cy="${140 + r() * 170}" r="${1 + r() * 1.8}" fill="#fff"/>`;
   }).join("");
+  r = rng(90);
   const cityLights = Array.from({ length: 22 }, (_, i) => {
-    const r = rng(i + 90);
     return `<rect x="${1180 + i * 17}" y="${372 - r() * 26}" width="6" height="${4 + r() * 22}" fill="${r() > .5 ? "#ffcf7a" : "#5ad1ff"}" opacity=".75"/>`;
   }).join("");
-  const reflections = Array.from({ length: 12 }, (_, i) => {
-    const r = rng(i + 140);
+  r = rng(140);
+  const reflections = Array.from({ length: 12 }, () => {
     return `<rect x="${1190 + r() * 340}" y="${420 + r() * 70}" width="${16 + r() * 30}" height="2.5" rx="1" fill="#ffcf7a" opacity="${.25 + r() * .4}"/>`;
   }).join("");
   const rice = Array.from({ length: 70 }, (_, i) => {
@@ -127,21 +127,21 @@ export function studioSVG(state) {
 
   <!-- career corkboard -->
   <rect x="468" y="186" width="336" height="236" rx="10" fill="#4a3524" stroke="#2c1f15" stroke-width="9"/>
-  <g opacity=".25" fill="#2c1f15">${Array.from({ length: 30 }, (_, i) => { const r = rng(i + 5); return `<circle cx="${480 + r() * 312}" cy="${198 + r() * 212}" r="${1.5 + r() * 2}"/>`; }).join("")}</g>
+  <g opacity=".25" fill="#2c1f15">${((r) => Array.from({ length: 30 }, () => `<circle cx="${480 + r() * 312}" cy="${198 + r() * 212}" r="${1.5 + r() * 2}"/>`).join(""))(rng(5))}</g>
   <text x="636" y="408" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="15" letter-spacing="3" fill="#d9c7a5" opacity=".8">CAREER · 2024 → NOW</text>
   ${badge(EXPERIENCE[2], 530)}${badge(EXPERIENCE[1], 636)}${badge(EXPERIENCE[0], 742)}
 
   <!-- diploma + matryoshka -->
   ${hs("education", `
-    <rect x="842" y="196" width="176" height="134" rx="4" fill="#efe5cb" stroke="#6b5536" stroke-width="9"/>
-    <text x="930" y="236" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="17" fill="#3a2d1d">ITMO</text>
-    <rect x="874" y="248" width="112" height="4" fill="#9b8a69"/><rect x="884" y="260" width="92" height="4" fill="#9b8a69"/><rect x="874" y="272" width="112" height="4" fill="#9b8a69"/>
-    <circle cx="990" cy="304" r="13" fill="#c8433a"/><path d="M984 314 l-4 14 l10 -6 l10 6 l-4 -14" fill="#c8433a"/>
-    <rect x="852" y="372" width="160" height="10" rx="3" fill="#4a3a28"/>
-    <g><ellipse cx="884" cy="350" rx="16" ry="22" fill="#c8433a"/><circle cx="884" cy="324" r="12" fill="#c8433a"/><circle cx="884" cy="326" r="8" fill="#f3dcc2"/><ellipse cx="884" cy="354" rx="9" ry="10" fill="#ffd23f" opacity=".85"/></g>
-    <g><ellipse cx="926" cy="356" rx="12" ry="16" fill="#3a6fb0"/><circle cx="926" cy="337" r="9" fill="#3a6fb0"/><circle cx="926" cy="338" r="6" fill="#f3dcc2"/><ellipse cx="926" cy="359" rx="6" ry="7" fill="#ffd23f" opacity=".85"/></g>
-    <g><ellipse cx="960" cy="361" rx="9" ry="11" fill="#4a8f5a"/><circle cx="960" cy="348" r="7" fill="#4a8f5a"/><circle cx="960" cy="349" r="4.5" fill="#f3dcc2"/></g>
-    <g><ellipse cx="986" cy="365" rx="6" ry="7" fill="#e0a63a"/><circle cx="986" cy="356" r="5" fill="#e0a63a"/></g>`)}
+    <rect x="842" y="186" width="176" height="134" rx="4" fill="#efe5cb" stroke="#6b5536" stroke-width="9"/>
+    <text x="930" y="226" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="17" fill="#3a2d1d">ITMO</text>
+    <rect x="874" y="238" width="112" height="4" fill="#9b8a69"/><rect x="884" y="250" width="92" height="4" fill="#9b8a69"/><rect x="874" y="262" width="112" height="4" fill="#9b8a69"/>
+    <circle cx="990" cy="294" r="13" fill="#c8433a"/><path d="M984 304 l-4 14 l10 -6 l10 6 l-4 -14" fill="#c8433a"/>
+    <rect x="852" y="388" width="160" height="10" rx="3" fill="#4a3a28"/>
+    <g><ellipse cx="884" cy="366" rx="16" ry="22" fill="#c8433a"/><circle cx="884" cy="340" r="12" fill="#c8433a"/><circle cx="884" cy="342" r="8" fill="#f3dcc2"/><ellipse cx="884" cy="370" rx="9" ry="10" fill="#ffd23f" opacity=".85"/></g>
+    <g><ellipse cx="926" cy="372" rx="12" ry="16" fill="#3a6fb0"/><circle cx="926" cy="353" r="9" fill="#3a6fb0"/><circle cx="926" cy="354" r="6" fill="#f3dcc2"/><ellipse cx="926" cy="375" rx="6" ry="7" fill="#ffd23f" opacity=".85"/></g>
+    <g><ellipse cx="960" cy="377" rx="9" ry="11" fill="#4a8f5a"/><circle cx="960" cy="364" r="7" fill="#4a8f5a"/><circle cx="960" cy="365" r="4.5" fill="#f3dcc2"/></g>
+    <g><ellipse cx="986" cy="381" rx="6" ry="7" fill="#e0a63a"/><circle cx="986" cy="372" r="5" fill="#e0a63a"/></g>`)}
 
   <!-- window to the rice field -->
   ${hs("window", `
@@ -176,7 +176,7 @@ export function studioSVG(state) {
     <g transform="translate(1660 112)"><rect x="0" y="40" width="60" height="18" rx="4" fill="#3a6fb0"/><path d="M8 40 q22 -50 44 0" fill="#4a8f5a"/></g>`)}
 
   <!-- lamp -->
-  <polygon points="700,478 640,640 980,640 780,470" fill="url(#lampLight)"/>
+  <polygon points="722,490 640,640 980,640 750,452" fill="url(#lampLight)"/>
   <ellipse cx="612" cy="638" rx="40" ry="8" fill="#2a2f40"/>
   <path d="M612 634 L630 470 L716 448" stroke="#3a4158" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M690 430 L750 452 L722 490 Z" fill="#ffb547"/>
@@ -195,29 +195,6 @@ export function studioSVG(state) {
   <rect x="1314" y="758" width="192" height="68" rx="6" fill="#3a2d22" stroke="#241b14" stroke-width="4"/>
   <rect x="1384" y="786" width="52" height="10" rx="5" fill="#6b5536"/>
 
-  <!-- duong -->
-  ${hs("duong", `
-    <rect x="742" y="512" width="28" height="176" rx="12" fill="#232b40"/>
-    <rect x="742" y="674" width="148" height="20" rx="9" fill="#232b40"/>
-    <rect x="806" y="694" width="12" height="110" fill="#1a2030"/>
-    <path d="M752 820 L872 820 M812 804 L812 820" stroke="#1a2030" stroke-width="10" stroke-linecap="round"/>
-    <circle cx="756" cy="826" r="8" fill="#0f131d"/><circle cx="868" cy="826" r="8" fill="#0f131d"/>
-    <rect x="822" y="652" width="118" height="30" rx="14" fill="#232c44"/>
-    <rect x="910" y="660" width="28" height="150" rx="12" fill="#232c44"/>
-    <ellipse cx="934" cy="814" rx="26" ry="11" fill="#0f131d"/>
-    <path d="M776 676 L772 548 Q776 500 830 496 Q882 496 888 546 L884 676 Z" fill="#3a4f8a"/>
-    <path d="M790 540 Q830 520 872 540" stroke="#2c3e70" stroke-width="5" fill="none"/>
-    <path d="M858 530 Q894 576 896 602 L948 616" stroke="#3a4f8a" stroke-width="28" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="954" cy="616" r="12" fill="#e2b48a"/>
-    <rect x="818" y="476" width="26" height="28" fill="#d7a77c"/>
-    <circle cx="834" cy="452" r="40" fill="#e2b48a"/>
-    <path d="M794 458 Q790 408 836 406 Q880 408 876 440 Q858 426 836 438 Q816 446 810 478 Z" fill="#15161c"/>
-    <circle cx="818" cy="460" r="8" fill="#d7a77c"/>
-    <circle cx="862" cy="452" r="4" fill="#15161c"/>
-    <path d="M866 474 q-6 4 -12 2" stroke="#8a5a3a" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <path d="M806 446 Q812 398 852 402" stroke="#5ad1ff" stroke-width="8" fill="none" stroke-linecap="round"/>
-    <rect x="800" y="440" width="20" height="34" rx="8" fill="#5ad1ff"/>`)}
-
   <!-- monitor -->
   ${hs("monitor", `
     <rect x="1022" y="600" width="38" height="42" fill="#232a40"/>
@@ -233,10 +210,37 @@ export function studioSVG(state) {
     </g>
     <rect x="906" y="514" width="270" height="70" rx="4" fill="#090f19"/>
     <text id="mon-line1" x="916" y="540" font-family="JetBrains Mono, monospace" font-size="17" font-weight="600" fill="#ff5a6a">Build failed — 3 errors</text>
-    <text id="mon-line2" x="916" y="566" font-family="JetBrains Mono, monospace" font-size="14" fill="#8d95a8">&gt; click to open console<tspan class="blink">_</tspan></text>
+    <text id="mon-line2" x="916" y="566" font-family="JetBrains Mono, monospace" font-size="15" fill="#b9c8dc">&gt; click to open console<tspan class="blink">_</tspan></text>
     <g transform="translate(1148 380)"><ellipse cx="14" cy="22" rx="16" ry="11" fill="#ffd23f"/><circle cx="22" cy="10" r="9" fill="#ffd23f"/><path d="M30 10 l8 2 l-8 3z" fill="#ff8a3d"/><circle cx="24" cy="8" r="1.6" fill="#15161c"/></g>`)}
   <rect x="930" y="614" width="200" height="24" rx="5" fill="#1d2232"/>
   <g fill="#2c3348">${Array.from({ length: 12 }, (_, i) => `<rect x="${938 + i * 16}" y="619" width="12" height="6" rx="1.5"/><rect x="${938 + i * 16}" y="628" width="12" height="6" rx="1.5"/>`).join("")}</g>
+
+  <!-- duong (drawn after the desk props so his arm sits on the keyboard) -->
+  ${hs("duong", `
+    <rect x="742" y="512" width="28" height="176" rx="12" fill="#232b40"/>
+    <rect x="742" y="674" width="148" height="20" rx="9" fill="#232b40"/>
+    <rect x="806" y="694" width="12" height="112" fill="#1a2030"/>
+    <path d="M756 820 L868 820 M812 804 L812 820" stroke="#1a2030" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="756" cy="824" r="7" fill="#0f131d"/><circle cx="868" cy="824" r="7" fill="#0f131d"/><circle cx="812" cy="824" r="7" fill="#0f131d"/>
+    <rect x="884" y="662" width="24" height="148" rx="11" fill="#363e54"/>
+    <ellipse cx="904" cy="816" rx="22" ry="9" fill="#8d95a8"/>
+    <rect x="822" y="650" width="118" height="30" rx="14" fill="#4b5673"/>
+    <rect x="910" y="658" width="28" height="152" rx="12" fill="#4b5673"/>
+    <path d="M908 806 h48 a10 10 0 0 1 0 18 h-48 z" fill="#e8ebf2"/><rect x="908" y="820" width="56" height="5" rx="2" fill="#8d95a8"/>
+    <path d="M776 676 L772 548 Q776 500 830 496 Q882 496 888 546 L884 676 Z" fill="#3a4f8a"/>
+    <path d="M782 516 Q798 486 830 492" stroke="#2c3e70" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M800 560 L806 668" stroke="#2c3e70" stroke-width="4" fill="none"/>
+    <path d="M856 532 Q878 588 884 616 L936 626" stroke="#3a4f8a" stroke-width="26" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="922" y="614" width="16" height="22" rx="6" fill="#2c3e70"/>
+    <ellipse cx="948" cy="626" rx="13" ry="9" fill="#e2b48a"/>
+    <rect x="818" y="476" width="26" height="28" fill="#d7a77c"/>
+    <circle cx="834" cy="452" r="40" fill="#e2b48a"/>
+    <path d="M794 458 Q790 408 836 406 Q880 408 876 440 Q858 426 836 438 Q816 446 810 478 Z" fill="#15161c"/>
+    <circle cx="818" cy="460" r="8" fill="#d7a77c"/>
+    <circle cx="862" cy="452" r="4" fill="#15161c"/>
+    <path d="M866 474 q-6 4 -12 2" stroke="#8a5a3a" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M810 444 Q822 400 862 424" stroke="#5ad1ff" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <rect x="800" y="440" width="20" height="34" rx="8" fill="#5ad1ff"/>`)}
 
   <!-- coffee -->
   ${hs("coffee", `
@@ -247,11 +251,11 @@ export function studioSVG(state) {
 
   <!-- phone -->
   ${hs("phone", `
-    <path d="M1262 640 L1276 610 L1290 640 Z" fill="#2a2f40"/>
-    <rect x="1258" y="560" width="46" height="78" rx="8" fill="#0b0d12" stroke="#3a4158" stroke-width="3"/>
-    <rect x="1263" y="566" width="36" height="64" rx="4" fill="#12203a"/>
-    <rect x="1270" y="584" width="22" height="16" rx="2" fill="none" stroke="#5ad1ff" stroke-width="2.5"/><path d="M1270 586 l11 8 l11 -8" stroke="#5ad1ff" stroke-width="2.5" fill="none"/>
-    <circle cx="1298" cy="566" r="7" fill="#ffb547"/>`)}
+    <path d="M1280 640 L1294 610 L1308 640 Z" fill="#2a2f40"/>
+    <rect x="1276" y="560" width="46" height="78" rx="8" fill="#0b0d12" stroke="#3a4158" stroke-width="3"/>
+    <rect x="1281" y="566" width="36" height="64" rx="4" fill="#12203a"/>
+    <rect x="1288" y="584" width="22" height="16" rx="2" fill="none" stroke="#5ad1ff" stroke-width="2.5"/><path d="M1288 586 l11 8 l11 -8" stroke="#5ad1ff" stroke-width="2.5" fill="none"/>
+    <circle cx="1316" cy="566" r="7" fill="#ffb547"/>`)}
 
   <!-- printer -->
   ${hs("printer", `
@@ -297,7 +301,7 @@ function cabinet(p, i, screen) {
     <circle cx="${cx + (big ? 30 : 10)}" cy="${panelY + 30}" r="${big ? 10 : 8}" fill="${col}"/><circle cx="${cx + (big ? 62 : 34)}" cy="${panelY + 30}" r="${big ? 10 : 8}" fill="#5ad1ff"/>
     <rect x="${cx - 26}" y="${panelY + 92}" width="52" height="70" rx="6" fill="#120e22" stroke="${col}" stroke-opacity=".6"/>
     <rect x="${cx - 4}" y="${panelY + 104}" width="8" height="22" rx="3" fill="${col}" class="neon"/>
-    <text x="${cx}" y="${panelY + 150}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="${col}">PLAY</text>`);
+    <text x="${cx}" y="${panelY + 150}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="17" font-weight="600" fill="${col}">PLAY</text>`);
 }
 
 export function arcadeSVG(state) {
@@ -331,7 +335,7 @@ export function arcadeSVG(state) {
       ${[14, 32, 50, 66].map((d) => `<rect x="${d - 3}" y="-10" width="6" height="10" fill="#7be08a"/><rect x="${d - 3}" y="80" width="6" height="10" fill="#7be08a"/>`).join("")}
       <path d="M46 14 L26 44 L40 44 L32 68 L56 34 L42 34 Z" fill="#ffd23f"/>
     </g>
-    <text x="1600" y="1040" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="15" fill="#c9b8ff">1 play = 1 prize</text>`)}
+    <text x="1610" y="1000" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="22" fill="#fff4d6">Play any cabinet 5 s</text><text x="1610" y="1030" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="22" fill="#ffb547">= 1 prize</text>`)}
 
   ${hs("exit", `
     <rect x="40" y="904" width="280" height="96" rx="14" fill="#0b0d12" stroke="#5ad1ff" stroke-width="3"/>
