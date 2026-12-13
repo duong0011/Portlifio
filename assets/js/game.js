@@ -99,7 +99,7 @@ panR.addEventListener("click", () => viewport.scrollBy({ left: innerWidth * 0.7,
 
 /* ------------------------------------------------------------------ SCENES */
 
-const FOCUS_X = { studio: 900, arcade: 960, field: 0 };
+const FOCUS_X = { studio: 970, arcade: 960, field: 0 };
 
 function go(name) {
   if (name === sceneName && sceneEl.firstChild) return;
@@ -132,6 +132,7 @@ function render(name) {
 
 function greet(name) {
   if (name === "studio" || has("greeted", name)) return;
+  if (name === "field" && viewport.classList.contains("scroll")) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to play."
@@ -541,6 +542,7 @@ function openPanel(kind) {
   }
   if (currentPanel !== kind) sfx("open");
   currentPanel = kind;
+  clearTimeout(bubbleTimer); bubble.hidden = true;
   document.body.classList.add("panel-open");
   sceneEl.querySelectorAll(".hs.selected").forEach((g) => g.classList.remove("selected"));
   const owner = { about: "duong", skills: "bookshelf", education: "education", contact: "phone", console: "monitor" }[kind]

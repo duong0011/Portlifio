@@ -219,11 +219,11 @@ export function studioSVG(state) {
   ${hs("duong", `
     <rect x="742" y="512" width="28" height="176" rx="12" fill="#232b40"/>
     <rect x="742" y="674" width="148" height="20" rx="9" fill="#232b40"/>
-    <rect x="806" y="694" width="12" height="112" fill="#1a2030"/>
-    <path d="M756 820 L868 820 M812 804 L812 820" stroke="#1a2030" stroke-width="10" stroke-linecap="round"/>
+    <rect x="806" y="694" width="12" height="112" fill="#3a4560"/>
+    <path d="M756 820 L868 820 M812 804 L812 820" stroke="#3a4560" stroke-width="10" stroke-linecap="round"/>
     <circle cx="756" cy="824" r="7" fill="#0f131d"/><circle cx="868" cy="824" r="7" fill="#0f131d"/><circle cx="812" cy="824" r="7" fill="#0f131d"/>
     <rect x="884" y="662" width="24" height="148" rx="11" fill="#363e54"/>
-    <ellipse cx="904" cy="816" rx="22" ry="9" fill="#8d95a8"/>
+    <ellipse cx="890" cy="816" rx="22" ry="9" fill="#5c6478"/>
     <rect x="822" y="650" width="118" height="30" rx="14" fill="#4b5673"/>
     <rect x="910" y="658" width="28" height="152" rx="12" fill="#4b5673"/>
     <path d="M908 806 h48 a10 10 0 0 1 0 18 h-48 z" fill="#e8ebf2"/><rect x="908" y="820" width="56" height="5" rx="2" fill="#8d95a8"/>
@@ -330,12 +330,12 @@ export function arcadeSVG(state) {
     <text x="1700" y="868" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="30" letter-spacing="5" fill="#ffb547" filter="url(#aglow)">PRIZES</text>
     <rect x="1520" y="884" width="360" height="176" rx="12" fill="#241b3d" stroke="#ffb547" stroke-width="3"/>
     <rect x="1520" y="884" width="360" height="22" rx="10" fill="#ffb547"/>
-    <g class="burst-peek" transform="translate(1660 930)">
+    <g class="burst-peek" transform="translate(1552 936)">
       <rect width="80" height="80" rx="10" fill="#1b2a3a" stroke="#7be08a" stroke-width="3"/>
       ${[14, 32, 50, 66].map((d) => `<rect x="${d - 3}" y="-10" width="6" height="10" fill="#7be08a"/><rect x="${d - 3}" y="80" width="6" height="10" fill="#7be08a"/>`).join("")}
       <path d="M46 14 L26 44 L40 44 L32 68 L56 34 L42 34 Z" fill="#ffd23f"/>
     </g>
-    <text x="1610" y="1000" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="22" fill="#fff4d6">Play any cabinet 5 s</text><text x="1610" y="1030" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="22" fill="#ffb547">= 1 prize</text>`)}
+    <text x="1766" y="966" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#fff4d6">Play any cabinet</text><text x="1766" y="996" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#fff4d6">for 5 seconds</text><text x="1766" y="1030" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="21" fill="#ffb547">= 1 prize</text>`)}
 
   ${hs("exit", `
     <rect x="40" y="904" width="280" height="96" rx="14" fill="#0b0d12" stroke="#5ad1ff" stroke-width="3"/>

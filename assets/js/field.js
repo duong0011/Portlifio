@@ -52,7 +52,7 @@ export function createField(host, { onMode, onStats }) {
     g.beginPath(); g.moveTo(0, hz);
     for (let x = 0; x <= cssW; x += 18) g.lineTo(x, hz - 8 - Math.abs(Math.sin(x * 0.05)) * 14 - (x % 54 === 0 ? 10 : 0));
     g.lineTo(cssW, hz); g.closePath(); g.fill();
-    const bx = cssW * 0.22, by = hz - 70;
+    const bx = cssW * 0.6, by = hz - 70;
     g.fillRect(bx - 3, by, 6, 62);
     g.strokeStyle = "#0e1a2c"; g.lineWidth = 1.2;
     for (let k = 1; k <= 5; k++) { g.beginPath(); g.moveTo(bx, by + 4); g.lineTo(bx - k * 22, hz - 10); g.moveTo(bx, by + 4); g.lineTo(bx + k * 22, hz - 10); g.stroke(); }
