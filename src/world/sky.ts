@@ -55,10 +55,10 @@ const PLEIADES = new Set(["alcyone", "atlas", "electra", "maia", "merope", "tayg
 /** Where things sit in the sky, per screen shape (a portrait phone sees ±14° of sky, a desktop ±39°). Azimuth in degrees
  *  from −z toward +x, elevation in degrees above the horizon; scale = sky degrees per real degree of a constellation. */
 const LAYOUT = {
-  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 },
+  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: 0.75, el: 3.3, width: 6 },
     meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05] } },
   // phone: the band of sky under the field panel is only ~4° tall, so meteors start low and fly flatter
-  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 },
+  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 2.2, width: 3.8 },
     meteors: { az: [-8, 8], el: [3.4, 4.1], angle: [12, 22], speed: [16, 21], trail: [3.5, 5], dur: [0.55, 0.9] } },
 };
 
@@ -150,6 +150,47 @@ attribute vec2 uv;
 uniform mat4 viewProjection;
 varying vec2 vUV;
 void main() { vUV = uv * 2.0 - 1.0; gl_Position = viewProjection * vec4(position, 1.0); }`;
+
+// the heart between the two constellations: glowing particles on its outline and a few inside, beating gently,
+// and sparks that rise off it and fade. Positions are in the heart's own plane, in degrees of sky.
+const heartVertex = `
+precision highp float;
+attribute vec3 position;          // the heart's centre (same for every particle)
+attribute vec2 uv;                // quad corner
+attribute vec4 aData;             // x, y in degrees, size in degrees, kind (0 outline, 1 inside, 2 rising spark)
+attribute vec4 color;             // rgb, a = phase
+uniform mat4 viewProjection;
+uniform vec3 uRight;              // metres per degree along the heart's x
+uniform vec3 uUp;
+uniform float uTime;
+varying vec2 vUV;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  float p = mod(uTime, 1.6);
+  float beat = exp(-pow((p - 0.10) / 0.06, 2.0)) + 0.6 * exp(-pow((p - 0.34) / 0.07, 2.0));   // lub-dub, then rest
+  vec2 xy = aData.xy * (1.0 + 0.07 * beat);
+  float alpha = 0.75 + 0.25 * sin(uTime * (1.6 + fract(color.a * 5.3) * 1.5) + color.a * 6.2831853) + 0.35 * beat;
+  if (aData.w > 1.5) {            // spark: drifts up and sways over its lifetime, then starts again
+    float t = fract(uTime * (0.22 + 0.12 * fract(color.a * 3.7)) + color.a);
+    xy = aData.xy + vec2(sin(t * 6.0 + color.a * 10.0) * 0.25, t * 2.6);
+    alpha = sin(3.14159 * t) * 0.9;
+  }
+  vUV = uv * 2.0 - 1.0; vColor = color.rgb; vAlpha = alpha;
+  vec3 pos = position + uRight * (xy.x + (uv.x - 0.5) * aData.z) + uUp * (xy.y + (uv.y - 0.5) * aData.z);
+  gl_Position = viewProjection * vec4(pos, 1.0);
+}`;
+const heartFragment = `
+precision highp float;
+varying vec2 vUV;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  float r2 = dot(vUV, vUV);
+  float core = exp(-r2 * 16.0), halo = exp(-r2 * 3.5) * 0.4;
+  vec3 c = mix(vColor, vec3(1.0), core * 0.6);
+  gl_FragColor = vec4(c * (core + halo) * vAlpha, 1.0);
+}`;
 
 /** Unit direction for azimuth (degrees from −z toward +x) and elevation (degrees above the horizon). */
 function dir(az: number, el: number) {
@@ -248,6 +289,39 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   lines.color = new Color3(1, 1, 1);
   lines.isPickable = false; lines.applyFog = false; lines.alwaysSelectAsActiveMesh = true;
 
+  // ------------------------------------------------------------ heart
+  // floats in front of the bridge (55 m from the camera) so the tower does not cut through it
+  camera.getViewMatrix(true);
+  const eye = camera.globalPosition.clone(), Hh = L.heart, HD = 55;
+  const hc = eye.add(dir(Hh.az, Hh.el).scale(HD)), hf = frame(Hh.az, Hh.el, HD), hs = Hh.width / 32;   // curve spans x −16…16
+  const heartPoint = (t: number) => [16 * Math.sin(t) ** 3 * hs, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) * hs];
+  const hp: number[] = [], huv: number[] = [], hdata: number[] = [], hcol: number[] = [], hidx: number[] = [];
+  const addHeart = (x: number, y: number, size: number, kind: number, rgb: number[], phase: number) => {
+    const b = hp.length / 3;
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { hp.push(hc.x, hc.y, hc.z); huv.push(u, v); hdata.push(x, y, size, kind); hcol.push(rgb[0], rgb[1], rgb[2], phase); }
+    hidx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  const rose = [1.0, 0.42, 0.62], blush = [1.0, 0.62, 0.74];
+  const nOut = 70;
+  for (let i = 0; i < nOut; i++) {
+    const t = (i / nOut) * Math.PI * 2 + (rand() - 0.5) * 0.04, [x, y] = heartPoint(t);
+    addHeart(x, y, Hh.width * (0.07 + rand() * 0.05), 0, rand() < 0.3 ? blush : rose, rand());
+  }
+  for (let i = 0; i < 34; i++) {   // inside: dimmer, scattered toward the middle
+    const t = rand() * Math.PI * 2, k = Math.sqrt(rand()) * 0.85, [x, y] = heartPoint(t);
+    addHeart(x * k, y * k + (1 - k) * 1.2 * hs, Hh.width * (0.04 + rand() * 0.03), 1, [0.9, 0.38, 0.55].map((c) => c * 0.6), rand());
+  }
+  for (let i = 0; i < 14; i++) {   // sparks rise off the upper half
+    const [x, y] = heartPoint((rand() - 0.5) * Math.PI * 1.6);
+    addHeart(x, y, Hh.width * 0.06, 2, blush, rand());
+  }
+  const heartMat = additive(scene, "skyHeart", heartVertex, heartFragment, ["position", "uv", "aData", "color"], ["uRight", "uUp", "uTime"]);
+  heartMat.setVector3("uRight", hf.right); heartMat.setVector3("uUp", hf.up);
+  const heart = new Mesh("sky_heart", scene);
+  { const vd = new VertexData(); vd.positions = hp; vd.uvs = huv; vd.colors = hcol; vd.indices = hidx; vd.applyToMesh(heart); }
+  heart.setVerticesData("aData", hdata, false, 4);
+  heart.material = heartMat; heart.isPickable = false; heart.applyFog = false; heart.alwaysSelectAsActiveMesh = true;
+
   // ------------------------------------------------------------ moon, moonlight, glitter on the river
   const M = L.moon;
   const mq = { positions: [] as number[], uvs: [] as number[], indices: [0, 1, 2, 0, 2, 3] };
@@ -269,8 +343,9 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const glintMat = additive(scene, "skyGlint", quadVertex, glintFragment, ["position", "uv"], ["uTime"]);
   const river = scene.getMeshByName("field_river");
   if (river) {
-    // the GLB water is fairly glossy (roughness 0.34): under the moon that is a white hotspot that hides the glitter
-    if (river.material instanceof PBRMaterial) river.material.roughness = 0.54;
+    // no highlights from the scene lights on the water: seen this low, the dusk, sky and moon lights each spread into a
+    // pale band across the whole river. The moon's reflection is the glitter path below, drawn on its own.
+    if (river.material instanceof PBRMaterial) river.material.specularIntensity = 0;
     river.computeWorldMatrix(true);
     camera.getViewMatrix(true);   // the camera's position is only computed with its view matrix
     const bb = river.getBoundingInfo().boundingBox, cam = camera.globalPosition, moonAt = at(M.az, M.el, RADIUS + 5);
@@ -322,7 +397,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     for (let k = 0; k < 4; k++) mCol.set([1, 1, 1, life * m.bright], i * 16 + k * 4);
   };
 
-  for (const layer of scene.effectLayers) if (layer instanceof GlowLayer) for (const m of [stars, lines, moon, meteorMesh, glint]) if (m) layer.addExcludedMesh(m);
+  for (const layer of scene.effectLayers) if (layer instanceof GlowLayer) for (const m of [stars, lines, moon, meteorMesh, glint, heart]) if (m) layer.addExcludedMesh(m);
 
   let time = 0;
   const tick = scene.onBeforeRenderObservable.add(() => {
@@ -330,6 +405,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     time += dt;
     starMat.setFloat("uTime", time);
     glintMat.setFloat("uTime", time);
+    heartMat.setFloat("uTime", time);
     nextIn -= dt;
     if (nextIn <= 0) {
       const free = meteors.indexOf(null);
@@ -343,5 +419,5 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     });
     if (moving) { meteorMesh.updateVerticesData("position", mPos); meteorMesh.updateVerticesData("color", mCol); }
   });
-  return { dispose() { scene.onBeforeRenderObservable.remove(tick); for (const m of [stars, lines, moon, meteorMesh, glint]) m?.dispose(); moonLight.dispose(); } };
+  return { dispose() { scene.onBeforeRenderObservable.remove(tick); for (const m of [stars, lines, moon, meteorMesh, glint, heart]) m?.dispose(); moonLight.dispose(); } };
 }
