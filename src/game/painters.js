@@ -48,22 +48,26 @@ export const painters = {
   },
 };
 
-function monitor(ctx, w, h, state) {
-  ctx.fillStyle = "#08111c"; ctx.fillRect(0, 0, w, h);
-  const left = 3 - state.fixed.length;
-  const [line, col] = state.shipped ? ["Shipped ✓ 60 FPS", "#7be08a"] : !left ? ["Ready to build", "#ffb547"]
-    : [`Build failed — ${left} error${left > 1 ? "s" : ""}`, "#ff5a6a"];
-  ctx.font = FONT(400, 34, "JetBrains Mono"); ctx.fillStyle = "#5ad1ff";
-  ctx.fillText("> unity -buildTarget WebGL", 48, 90);
-  ["UI_DrawCalls", "FrameDrop", "FieldRenderer"].forEach((e, i) => {
-    const fixed = state.fixed.length > i;
-    ctx.fillStyle = fixed ? "#7be08a" : "#ff5a6a";
-    ctx.fillText(`${fixed ? "✔" : "✖"} ${e}`, 48, 170 + i * 56);
-  });
-  fitText(ctx, line, w - 96, 64, 700);
-  ctx.fillStyle = col; ctx.fillText(line, 48, h - 120);
-  ctx.font = FONT(400, 30, "JetBrains Mono"); ctx.fillStyle = "#8d95a8";
-  ctx.fillText("> click to open console", 48, h - 56);
+function monitor(ctx, w, h) {
+  // Duong's editor: a bit of the grass shader he is known for, and a green 60 FPS
+  ctx.fillStyle = "#0b1220"; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#121b2e"; ctx.fillRect(0, 0, w, 64);
+  ctx.font = FONT(500, 26, "JetBrains Mono"); ctx.fillStyle = "#8d95a8";
+  ctx.fillText("GrassChunk.compute  ·  Playable_v42", 32, 42);
+  const code = [
+    ["#5ad1ff", "[BurstCompile]"],
+    ["#c792ea", "struct WindJob : IJobParallelFor {"],
+    ["#dfe3ea", "  public NativeArray<float4> clumps;"],
+    ["#dfe3ea", "  public void Execute(int i) {"],
+    ["#ffb547", "    float w = sin(t + clumps[i].x * k);"],
+    ["#dfe3ea", "    clumps[i] = bend(clumps[i], w);"],
+    ["#dfe3ea", "  }"],
+    ["#dfe3ea", "}"],
+  ];
+  ctx.font = FONT(400, 30, "JetBrains Mono");
+  code.forEach(([c, t], i) => { ctx.fillStyle = "#4a5470"; ctx.fillText(String(i + 1).padStart(2), 28, 118 + i * 44); ctx.fillStyle = c; ctx.fillText(t, 92, 118 + i * 44); });
+  ctx.fillStyle = "#7be08a"; ctx.font = FONT(700, 34, "JetBrains Mono");
+  ctx.fillText("● 60 FPS", w - 220, h - 36);
   return true;
 }
 

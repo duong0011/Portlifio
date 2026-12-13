@@ -6,7 +6,7 @@
   <title>Truong Tan Duong — Unity Developer</title>
   <meta name="description" content="Portfolio of Truong Tan Duong, Unity Developer: a small 3D point-and-click game about playable ads, mobile game systems, shaders and performance optimization.">
   <meta property="og:title" content="Truong Tan Duong — Unity Developer">
-  <meta property="og:description" content="Fix the build, explore the studio: a point-and-click portfolio of a Unity developer.">
+  <meta property="og:description" content="Explore the studio, play the arcade: a 3D point-and-click portfolio of a Unity developer.">
   <meta property="og:image" content="assets/posters/pizza-ready-ocean-rescue.jpg">
   <meta name="theme-color" content="#0b0d12">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,7 +39,6 @@
 
   <div class="hud-bottom">
     <button id="btn-back" class="chip back" hidden>← Studio</button>
-    <div id="inventory" role="group" aria-label="Inventory"></div>
     <button id="progress" aria-live="polite" title="Open the menu"></button>
   </div>
 
@@ -86,19 +85,6 @@
     </div>
   </dialog>
 
-  <dialog id="ending" aria-labelledby="ending-title">
-    <canvas id="confetti" aria-hidden="true"></canvas>
-    <div class="ending-card">
-      <p class="mono ok">Build succeeded — 60 FPS, 0 errors</p>
-      <h2 id="ending-title">Let's build something fun.</h2>
-      <p>Thanks for helping Duong ship. He's open to Unity / gameplay / playable roles.</p>
-      <div class="ending-actions">
-        <a class="btn primary" id="end-mail" href="#">Email Duong</a>
-        <a class="btn" href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" target="_blank" rel="noopener">Open CV (PDF)</a>
-        <button class="btn" id="end-keep">Keep exploring</button>
-      </div>
-    </div>
-  </dialog>
 
   <noscript>
     <p class="noscript">This portfolio is a small game and needs JavaScript. <a href="profile.html">Read the plain profile instead</a>.</p>

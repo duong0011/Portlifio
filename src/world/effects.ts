@@ -6,15 +6,12 @@
 // An empty slot plays nothing.
 
 import type { Scene } from "@babylonjs/core/scene";
-import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { RoomName } from "./world";
 
 export const EFFECTS = {
-  pickup: "",     // one-shot, where an item is picked up
-  confetti: "",   // one-shot, when the build ships
   fireflies: "",  // loop in the field at dusk
   dust: "",       // loop in the studio (dust in the lamp light)
-  hologram: "",   // loop above the arcade prize counter
+  hologram: "",   // loop above the arcade prize case
 };
 type Role = keyof typeof EFFECTS;
 
@@ -32,16 +29,6 @@ async function load(role: Role, scene: Scene, autoplay: boolean) {
   const { loadUnityEffect } = await import("babylon-unity-particles");   // only downloaded when a slot is set
   try { return await loadUnityEffect(url(id), scene, { autoplay }); }
   catch (e) { console.warn(`effect ${role} (${id})`, e); return null; }
-}
-
-/** One-shot at a world position; disposed when finished. */
-export async function playEffect(role: Role, scene: Scene, at: Vector3) {
-  const fx = await load(role, scene, true);
-  if (!fx?.root) return;
-  fx.root.position.copyFrom(at);
-  const obs = scene.onBeforeRenderObservable.add(() => {
-    if (fx.finished) { scene.onBeforeRenderObservable.remove(obs); fx.dispose(); }
-  });
 }
 
 /** Ambient loops of a room; they go away with the scene. */

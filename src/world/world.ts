@@ -41,12 +41,12 @@ import "@babylonjs/core/Culling/ray";
 import "@babylonjs/core/Rendering/depthRendererSceneComponent";
 import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
-import { playEffect, startLoop } from "./effects";
+import { startLoop } from "./effects";
 
 export type RoomName = "studio" | "arcade" | "field";
 
 export interface WorldState {
-  seen: string[]; items: string[]; fixed: string[]; unlocked: boolean; shipped: boolean;
+  seen: string[];
 }
 export interface Painters {
   /** Draws a named plane's texture. Return false if the name is not handled. */
@@ -77,6 +77,8 @@ export class World {
   camera: Camera | null = null;
   grass: Grass | null = null;
   hotspots = new Map<string, { node: TransformNode; meshes: AbstractMesh[] }>();
+  /** Which hs_<id> nodes are clickable; other hs_ nodes in a GLB stay plain props. */
+  knows: (id: string) => boolean = () => true;
   onActivate: (id: string) => void = () => {};
   onHover: (id: string | null) => void = () => {};
   onMiss: () => void = () => {};
@@ -91,10 +93,6 @@ export class World {
   private seenColor = new Map<string, Color3>();
   private painted = new Map<string, DynamicTexture>();
   private video: { slug: string; tex: VideoTexture; prev: BaseTexture | null; mat: PBRMaterial | StandardMaterial } | null = null;
-  private drawerOpen = 0;
-  private drawerTarget = 0;
-  private drawerFront: TransformNode | null = null;
-  private drawerBaseY = 0;
   private headNode: TransformNode | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly painters: Painters) {
@@ -231,7 +229,7 @@ export class World {
     const scene = this.scene!;
     const node = (n: string) => scene.getTransformNodeByName(n) ?? scene.getMeshByName(n);
     const glow = new GlowLayer("glow", scene, { mainTextureSamples: mobile ? 1 : 4, blurKernelSize: 48 });
-    glow.intensity = room === "arcade" ? 0.9 : 0.55;
+    glow.intensity = room === "arcade" ? 0.45 : 0.55;
     let shadows: ShadowGenerator | null = null;
 
     if (room === "studio") {
@@ -252,7 +250,7 @@ export class World {
       const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0.2), scene);
       hemi.intensity = 0.35; hemi.diffuse = new Color3(0.6, 0.45, 0.95); hemi.groundColor = new Color3(0.12, 0.05, 0.18);
       for (const [x, col] of [[-3, new Color3(1, 0.42, 0.84)], [0, new Color3(0.35, 0.82, 1)], [3, new Color3(1, 0.42, 0.84)]] as const) {
-        const p = new PointLight("neon" + x, new Vector3(x, 2.6, -1), scene); p.diffuse = col; p.intensity = 14; p.range = 8;
+        const p = new PointLight("neon" + x, new Vector3(x, 2.6, -1), scene); p.diffuse = col; p.intensity = 9; p.range = 8;
       }
       const key = new DirectionalLight("key", new Vector3(0.2, -1, -0.6).normalize(), scene);
       key.position = new Vector3(0, 8, 6); key.intensity = 0.8; key.diffuse = new Color3(0.9, 0.85, 1);
@@ -284,7 +282,8 @@ export class World {
       for (const m of scene.meshes) { if (m.getTotalVertices() > 0) { shadows.addShadowCaster(m, false); m.receiveShadows = true; } }
     }
     // emissive materials (screens, neon, bulbs) glow; everything else gets a little more roughness under real lights
-    for (const mat of scene.materials) if (mat instanceof PBRMaterial && mat.emissiveColor.toLuminance() > 0.01) mat.emissiveIntensity = 1.4;
+    const emissive = room === "arcade" ? 1.0 : 1.4;   // the arcade is mostly neon: less, or it burns to white
+    for (const mat of scene.materials) if (mat instanceof PBRMaterial && !mat.unlit && mat.emissiveColor.toLuminance() > 0.01) mat.emissiveIntensity = emissive;
 
     const pipe = new DefaultRenderingPipeline("pipe", true, scene, [this.camera!]);
     pipe.samples = mobile ? 1 : 4;
@@ -297,7 +296,7 @@ export class World {
     pipe.imageProcessing.vignetteEnabled = true;
     pipe.imageProcessing.vignetteWeight = 1.6;
     pipe.bloomEnabled = !mobile;
-    pipe.bloomThreshold = 0.75; pipe.bloomWeight = 0.25; pipe.bloomKernel = 48;
+    pipe.bloomThreshold = room === "arcade" ? 0.9 : 0.75; pipe.bloomWeight = room === "arcade" ? 0.18 : 0.25; pipe.bloomKernel = 48;
 
     this.highlight = new HighlightLayer("hl", scene, { isStroke: true, blurHorizontalSize: 0.55, blurVerticalSize: 0.55, mainTextureRatio: mobile ? 0.5 : 1 });
     this.highlight.innerGlow = false;
@@ -309,14 +308,12 @@ export class World {
     const scene = this.scene!;
     for (const n of [...scene.transformNodes, ...scene.meshes]) {
       const id = hotspotId(n.name);
-      if (!id || this.hotspots.has(id)) continue;
+      if (!id || this.hotspots.has(id) || !this.knows(id)) continue;
       const meshes = (n instanceof Mesh ? [n as AbstractMesh] : []).concat(n.getChildMeshes(false)).filter((m) => m.getTotalVertices() > 0);
       for (const m of meshes) m.metadata = { ...(m.metadata ?? {}), hs: id };
       this.hotspots.set(id, { node: n as TransformNode, meshes });
     }
     this.headNode = scene.getTransformNodeByName("duong_head");
-    this.drawerFront = scene.getMeshByName("drawer_front") ?? scene.getTransformNodeByName("drawer_front");
-    this.drawerBaseY = this.drawerFront?.position.clone().z ?? 0;
   }
 
   private hsAt(x: number, y: number): string | null {
@@ -388,13 +385,8 @@ export class World {
         out.set(id, { x: p.x * scale, y: p.y * scale, visible: p.z > 0 && p.z < 1 && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h });
       }
       this.onLabels(out);
-      // small idle animation: Duong's head and the drawer
-      const t = performance.now() / 1000;
-      if (this.headNode) this.headNode.rotation.x = Math.sin(t * 1.3) * 0.03;
-      if (this.drawerFront) {
-        this.drawerOpen += (this.drawerTarget - this.drawerOpen) * 0.12;
-        this.drawerFront.position.z = this.drawerBaseY + this.drawerOpen * 0.32;
-      }
+      // small idle animation: Duong's head
+      if (this.headNode) this.headNode.rotation.x = Math.sin(performance.now() / 1000 * 1.3) * 0.03;
     });
   }
 
@@ -406,14 +398,14 @@ export class World {
       if (!size) continue;
       const tex = new DynamicTexture("dt_" + mesh.name, { width: size[0], height: size[1] }, scene, true, Texture.TRILINEAR_SAMPLINGMODE, undefined, false);
       this.painted.set(mesh.name, tex);
-      applyTexture(mesh, tex);
+      applyTexture(mesh, tex, LUMINOUS.test(mesh.name));
     }
     // arcade screens: poster now, video while hovered
     for (const mesh of scene.meshes) {
       if (!mesh.name.startsWith("screen_")) continue;
       const slug = mesh.name.slice(7);
       const tex = new Texture(this.painters.poster(slug), scene, { invertY: false });
-      applyTexture(mesh, tex);
+      applyTexture(mesh, tex, true);
     }
   }
   repaint() {
@@ -432,7 +424,7 @@ export class World {
     if (this.video && this.video.slug !== slug) {
       const v = this.video;
       v.tex.video.pause();
-      setTexture(v.mat, v.prev);
+      setTexture(v.mat, v.prev, true);
       v.tex.dispose();
       this.video = null;
     }
@@ -443,7 +435,7 @@ export class World {
     const tex = new VideoTexture("vid_" + slug, this.painters.video(slug), scene, false, false, Texture.BILINEAR_SAMPLINGMODE,
       { autoPlay: true, loop: true, muted: true, autoUpdateTexture: true });
     this.video = { slug, tex, prev: getTexture(mat), mat };
-    setTexture(mat, tex);
+    setTexture(mat, tex, true);
   }
 
   // ---------------------------------------------------------------- state → scene
@@ -455,26 +447,19 @@ export class World {
       const n = scene.getTransformNodeByName(name) ?? scene.getMeshByName(name);
       n?.setEnabled(on);
     };
-    show("item_atlas", state.unlocked && !state.items.includes("atlas"));
-    show("item_burst", !state.items.includes("burst"));
-    show("item_shader", !state.items.includes("shader"));
-    this.drawerTarget = state.unlocked && !state.items.includes("atlas") ? 1 : 0;
+    // leftovers of the old item quest in the GLBs: the chip in the arcade prize case stays as decoration
+    show("item_atlas", false);
+    show("item_shader", false);
     this.repaint();
     this.refreshHighlight();
-  }
-
-  /** World position of a node, as screen coordinates (CSS px) — for particle bursts or UI anchors. */
-  nodePosition(name: string) {
-    return (this.scene?.getTransformNodeByName(name) ?? this.scene?.getMeshByName(name))?.getAbsolutePosition() ?? null;
-  }
-  burst(role: "pickup" | "confetti", at: string) {
-    const p = this.nodePosition(at);
-    if (p && this.scene) void playEffect(role, this.scene, p);
   }
 }
 
 // ---------------------------------------------------------------- texture helpers
-function applyTexture(mesh: AbstractMesh, tex: BaseTexture) {
+/** Planes that are light sources themselves (screens, marquees, neon signs): drawn unlit and kept out of glow/bloom. */
+const LUMINOUS = /^(screen_|marquee_|arcade_sign$|monitor_screen$)/;
+
+function applyTexture(mesh: AbstractMesh, tex: BaseTexture, luminous = false) {
   let mat = mesh.material as Material | null;
   if (!(mat instanceof PBRMaterial) && !(mat instanceof StandardMaterial)) {
     const m = new PBRMaterial("pm_" + mesh.name, mesh.getScene());
@@ -484,13 +469,17 @@ function applyTexture(mesh: AbstractMesh, tex: BaseTexture) {
     mat = mat.clone(mat.name + "_" + mesh.name)!;   // planes may share a material: give each its own
     mesh.material = mat;
   }
-  setTexture(mat as PBRMaterial | StandardMaterial, tex);
+  setTexture(mat as PBRMaterial | StandardMaterial, tex, luminous);
+  if (luminous) (mesh.getScene().effectLayers.find((l) => l.getClassName() === "GlowLayer") as GlowLayer | undefined)?.addExcludedMesh(mesh as Mesh);
 }
-function setTexture(mat: PBRMaterial | StandardMaterial, tex: BaseTexture | null) {
+function setTexture(mat: PBRMaterial | StandardMaterial, tex: BaseTexture | null, luminous = false) {
   if (mat instanceof PBRMaterial) {
-    mat.albedoTexture = tex; mat.emissiveTexture = tex;
-    mat.albedoColor = Color3.White(); mat.emissiveColor = Color3.White(); mat.emissiveIntensity = 0.9;
-    mat.unlit = false;
+    mat.albedoTexture = tex; mat.albedoColor = Color3.White();
+    if (luminous) {   // the picture itself, at its own brightness
+      mat.unlit = true; mat.emissiveTexture = null; mat.emissiveColor = Color3.Black();
+    } else {
+      mat.unlit = false; mat.emissiveTexture = tex; mat.emissiveColor = Color3.White(); mat.emissiveIntensity = 0.9;
+    }
   } else {
     mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor = Color3.White();
   }

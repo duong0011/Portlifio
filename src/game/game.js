@@ -14,31 +14,6 @@ const canHover = matchMedia("(hover: hover)").matches;
 const EXPLORABLE = ["duong", "badge-supercent", "badge-iit", "badge-maru", "bookshelf", "education", "phone",
   ...PLAYABLES.map((p) => "play-" + p.slug)];
 
-const ITEMS = {
-  atlas: {
-    name: "Sprite Atlas",
-    error: "UI_DrawCalls: 47 (limit 10)",
-    where: "Locked in the desk drawer. The key is on one of the career badges.",
-    fixed: "Sprite Atlas packs the UI sprites into one texture, so the UI draws in a handful of calls instead of dozens. Duong does this at Supercent.",
-    icon: `<svg viewBox="0 0 44 44"><rect x="2" y="5" width="40" height="34" rx="4" fill="#1e2a40" stroke="#5ad1ff" stroke-width="2.5"/><rect x="7" y="10" width="14" height="11" fill="#ffb547"/><rect x="24" y="10" width="13" height="11" fill="#ff6ad5"/><rect x="7" y="24" width="14" height="10" fill="#7be08a"/><rect x="24" y="24" width="13" height="10" fill="#5ad1ff"/></svg>`,
-  },
-  burst: {
-    name: "Burst Chip",
-    error: "FrameDrop: combat spike 112 ms",
-    where: "The Arcade prize counter. Play any cabinet for 5 seconds first.",
-    fixed: "Burst Compiler + Job System + object pooling: that's how Duong removed the frame drops in heavy combat at IIT.",
-    icon: `<svg viewBox="0 0 44 44"><rect x="6" y="6" width="32" height="32" rx="5" fill="#1b2a3a" stroke="#7be08a" stroke-width="2.5"/><g fill="#7be08a"><rect x="11" y="1" width="3" height="5"/><rect x="20" y="1" width="3" height="5"/><rect x="29" y="1" width="3" height="5"/><rect x="11" y="38" width="3" height="5"/><rect x="20" y="38" width="3" height="5"/><rect x="29" y="38" width="3" height="5"/></g><path d="M25 11 L15 24 L21 24 L18 34 L29 20 L23 20 Z" fill="#ffd23f"/></svg>`,
-  },
-  shader: {
-    name: "Wind Shader",
-    error: "FieldRenderer: 30 FPS (target 60)",
-    where: "Out the window, in the grass field. Try the slow renderer, then switch back to the fast one.",
-    fixed: "Chunked instancing, culling and a wind shader instead of thousands of objects: the same idea took Duong's field from 30 to 60 FPS on mid-range phones.",
-    icon: `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="#10222c" stroke="#5ad1ff" stroke-width="2.5"/><path d="M8 24 q7 -8 14 0 t14 0" stroke="#7be08a" stroke-width="3" fill="none"/><path d="M10 17 q6 -6 12 0 t12 0" stroke="#ffb547" stroke-width="2.5" fill="none"/><path d="M11 31 q6 -6 11 0 t11 0" stroke="#5ad1ff" stroke-width="2.5" fill="none"/></svg>`,
-  },
-};
-const ITEM_ORDER = ["atlas", "burst", "shader"];
-
 const COFFEE = [
   "Coffee #1. Totally normal.",
   "Coffee #2. Still fine.",
@@ -50,14 +25,13 @@ const COFFEE = [
 /* ------------------------------------------------------------------ STATE */
 
 const KEY = "ttd-game-v1";
-const fresh = () => ({ seen: [], items: [], fixed: [], unlocked: false, watched: false, shipped: false, coffee: 0, intro: false, sound: false, labels: true, greeted: [] });
+const fresh = () => ({ seen: [], coffee: 0, intro: false, sound: false, labels: true, greeted: [] });
 let state = (() => {
   try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return fresh(); }
 })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
 const has = (arr, v) => state[arr].includes(v);
 
-let carrying = null;
 let currentPanel = null;
 let selectedId = null;
 
@@ -66,10 +40,11 @@ let selectedId = null;
 const canvas = $("#world"), labelsEl = $("#labels"), layer = $("#layer"), fade = $("#fade");
 const world = new World(canvas, painters);
 if (import.meta.env.DEV) window.__world = world;
-const worldState = () => ({ seen: state.seen, items: state.items, fixed: state.fixed, unlocked: state.unlocked, shipped: state.shipped });
+const worldState = () => ({ seen: state.seen });
 const syncWorld = () => world.sync(worldState());
 const mobileView = () => innerWidth < innerHeight;
 
+world.knows = (id) => id in HOTSPOTS;   // GLB nodes the portfolio no longer uses stay plain props
 world.onActivate = (id) => activate(id);
 world.onMiss = () => { if (currentPanel) closePanel(); };
 world.onHover = (id) => {
@@ -153,14 +128,14 @@ world.onLabels = (pos) => {
     const p = pos.get(id);
     if (!p || !p.visible) { d.style.visibility = "hidden"; continue; }
     const w = d.offsetWidth, h = d.offsetHeight;
-    let x = Math.round(p.x - w / 2), y = Math.round(BELOW.has(id) ? p.y + 8 : p.y - h - 8);
-    x = Math.max(6, Math.min(innerWidth - w - 6, x));
-    y = Math.max(64, y);
-    for (let tries = 0; tries < 6; tries++) {
-      const hit = boxes.find((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y);
-      if (!hit) break;
-      y = hit.y - h - 4;
-    }
+    // try spots close to the object first (above, below, beside), then stack upward; first free spot wins
+    const cx = p.x - w / 2, up = p.y - h - 8, down = p.y + 8, side = w * 0.6;
+    const spots = BELOW.has(id)
+      ? [[cx, down], [cx, up], [cx - side, down], [cx + side, down], [cx, down + h + 4]]
+      : [[cx, up], [cx - side, up], [cx + side, up], [cx, down], [cx, up - h - 4], [cx - side, down], [cx + side, down], [cx, up - 2 * (h + 4)]];
+    const fit = ([sx, sy]) => [Math.round(Math.max(6, Math.min(innerWidth - w - 6, sx))), Math.round(Math.max(64, sy))];
+    const free = ([x, y]) => !boxes.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y);
+    const [x, y] = spots.map(fit).find(free) ?? fit(spots[0]);
     boxes.push({ x, y, w, h });
     d.style.transform = `translate(${x}px, ${y}px)`;
     d.style.visibility = "visible";
@@ -178,22 +153,14 @@ function markSeen(id) {
 function activate(id) {
   sfx("click");
   if (!has("seen", id) && !EXPLORABLE.includes(id)) markSeen(id);
-  if (carrying && id === "monitor") return applyItem(carrying);
 
   if (id.startsWith("play-")) return openPlayer(PLAYABLES.find((p) => "play-" + p.slug === id));
   if (id.startsWith("badge-")) {
-    openPanel("exp:" + id.slice(6));
-    if (id === "badge-supercent" && !state.unlocked) {
-      state.unlocked = true; save();
-      syncWorld();
-      setTimeout(() => speak("A key card was clipped to the Supercent badge. The desk drawer is open now."), 500);
-    }
-    return;
+    return openPanel("exp:" + id.slice(6));
   }
   switch (id) {
     case "duong":
       return openPanel("about");
-    case "monitor": return openPanel("console");
     case "bookshelf": return openPanel("skills");
     case "education": return openPanel("education");
     case "phone": return openPanel("contact");
@@ -206,15 +173,6 @@ function activate(id) {
     case "coffee":
       state.coffee++; save();
       return speak(COFFEE[Math.min(state.coffee, COFFEE.length) - 1]);
-    case "drawer":
-      if (!state.unlocked) { sfx("deny"); return speak("Locked. Duong clips the key card to one of his career badges, on the corkboard."); }
-      if (!has("items", "atlas")) return giveItem("atlas");
-      return speak("Just cables and a spare USB stick in here now.");
-    case "prize":
-      if (has("items", "burst")) return speak("You already have the Burst Chip. Greedy duck.");
-      if (state.watched) return giveItem("burst");
-      sfx("deny");
-      return speak("1 play = 1 prize. Play any cabinet for 5 seconds, then come back.");
   }
 }
 
@@ -233,11 +191,6 @@ function openPlayer(p) {
   sfx("open");
   pv.play().catch(() => {});
 }
-pv.addEventListener("timeupdate", () => {
-  if (state.watched || pv.currentTime < 5) return;
-  state.watched = true; save();
-  if (!has("items", "burst")) speak("That counts as a play! The prize counter owes you something.");
-});
 function closePlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); }
 dlg.querySelector(".close").addEventListener("click", closePlayer);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
@@ -245,7 +198,6 @@ dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
 
 /* ------------------------------------------------------------------ FIELD */
 
-let triedNaive = false;
 function buildField() {
   const grass = world.grass;
   layer.innerHTML = `
@@ -292,121 +244,41 @@ function buildField() {
     sfx("click");
     grass.setMode(b.dataset.mode);
     paintMode();
-    // quest: compare the two renderers (try the slow one, then switch back) to earn the Wind Shader
-    if (b.dataset.mode === "naive" && !has("items", "shader")) {
-      triedNaive = true;
-      speak("That's one object per grass clump. Watch the draw calls, then switch back to Chunked.");
-    }
-    if (b.dataset.mode === "chunked" && triedNaive && !has("items", "shader")) {
-      setTimeout(() => { if (sceneName === "field") giveItem("shader"); }, 1200);
-    }
+    if (b.dataset.mode === "naive") speak("That's one object per grass clump. Watch the draw calls climb, then switch back to Chunked.");
   });
   const range = ui.querySelector("#plants");
   range.addEventListener("input", () => { ui.querySelector("#plants-out").textContent = Number(range.value).toLocaleString("en-US"); });
   range.addEventListener("change", () => grass.setCount(Number(range.value)));
 }
 
-/* ------------------------------------------------------------------ ITEMS + QUEST */
-
-const inv = $("#inventory");
-function renderInventory(fresh) {
-  inv.innerHTML = `<span class="inv-cap" title="Optional quest: find 3 items to fix the build">Build fixes<br><b>${state.fixed.length}/3</b></span>` + ITEM_ORDER.map((k) => {
-    const held = has("items", k), used = has("fixed", k);
-    const cls = ["slot", held && !used && "held", used && "used", carrying === k && "selected", fresh === k && "new"].filter(Boolean).join(" ");
-    const label = held ? `${ITEMS[k].name}${used ? " (used)" : " — click, then click the monitor"}` : "Empty slot: an item is hidden somewhere";
-    return `<button class="${cls}" data-item="${k}" aria-label="${esc(label)}" title="${esc(label)}" ${held && !used ? "" : "aria-disabled=\"true\""}>${held ? ITEMS[k].icon : '<span class="q">?</span>'}</button>`;
-  }).join("");
-}
-inv.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-item]");
-  if (!b) return;
-  const k = b.dataset.item;
-  if (!has("items", k) || has("fixed", k)) {
-    sfx("deny");
-    return speak(has("fixed", k) ? `${ITEMS[k].name} is already in the build.` : `Missing: ${ITEMS[k].name}. ${ITEMS[k].where}`);
-  }
-  if (currentPanel === "console") return applyItem(k);
-  carrying = carrying === k ? null : k;
-  document.body.classList.toggle("carrying", !!carrying);
-  sfx("click");
-  renderInventory();
-  if (carrying) speak(sceneName === "studio" ? `Holding the ${ITEMS[k].name}. Now click the monitor.` : `Holding the ${ITEMS[k].name}. Take it to the monitor in the studio.`);
-});
-
-function giveItem(k) {
-  if (has("items", k)) return;
-  state.items.push(k); save();
-  sfx("pickup");
-  renderInventory(k);
-  world.burst("pickup", "item_" + k);
-  syncWorld();
-  speak(`Got the <strong>${ITEMS[k].name}</strong>! Click it in your inventory, then click the monitor in the studio.`);
-}
-
-function applyItem(k) {
-  if (!has("items", k) || has("fixed", k)) return;
-  state.fixed.push(k); save();
-  carrying = null;
-  document.body.classList.remove("carrying");
-  sfx("fix");
-  renderInventory();
-  renderProgress();
-  updateMonitor();
-  if (currentPanel === "console") openPanel("console");
-  const left = 3 - state.fixed.length;
-  speak(`${ITEMS[k].fixed} ${left ? `${left} error${left > 1 ? "s" : ""} to go.` : "0 errors. Hit Build on the monitor!"}`, { ms: 11000 });
-}
-
-function updateMonitor() { syncWorld(); }
+/* ------------------------------------------------------------------ PROGRESS + HINTS */
 
 function renderProgress() {
   const n = EXPLORABLE.filter((id) => has("seen", id)).length;
   $("#progress").innerHTML = `<b>Explored ${n}/${EXPLORABLE.length}</b><br>Open menu ›`;
-  const cap = inv.querySelector(".inv-cap");
-  if (cap) cap.innerHTML = `Build fixes<br><b>${state.fixed.length}/3</b>`;
 }
 
+const HINTS = [
+  ["duong", "Click Duong at the desk to meet him."],
+  ["badge-supercent", "The badges on the corkboard are Duong's jobs. Start with Supercent."],
+  ["play-pizza-ready", "Go through the Arcade door: seven cabinets, seven playable ads Duong built."],
+  ["bookshelf", "The bookshelf holds Duong's skills."],
+  ["badge-iit", "Two more badges on the corkboard: IIT and Maru Studio."],
+  ["badge-maru", "One badge left on the corkboard: Maru Studio."],
+  ["education", "The diploma on the wall is Duong's degree."],
+  ["phone", "The phone on the desk has Duong's email."],
+];
 function hintText() {
-  if (state.shipped) return "Shipped! If you liked the tour, the phone on the desk has Duong's email.";
-  const held = state.items.filter((k) => !has("fixed", k));
-  if (held.length) return `You're holding the ${ITEMS[held[0]].name}. Click it in your inventory, then click the monitor.`;
-  if (state.fixed.length === 3) return "0 errors! Open the monitor and hit Build.";
-  if (!has("items", "atlas")) return state.unlocked
-    ? "The desk drawer is open now. Grab what's inside."
-    : "The desk drawer is locked. Duong keeps the key card on one of his career badges, on the corkboard.";
-  if (!has("items", "burst")) return state.watched
-    ? "You played a cabinet. Collect your prize at the Arcade prize counter."
-    : "Go through the ARCADE door and play any cabinet for 5 seconds. The prize counter pays in Burst Chips.";
-  if (!has("items", "shader")) return "Look out the window. In the grass field, try the slow renderer, then switch back to the fast one.";
-  return "Explore anything you haven't clicked yet: the glowing things are new.";
+  const next = HINTS.find(([id]) => !has("seen", id));
+  if (next) return next[1];
+  const play = PLAYABLES.find((p) => !has("seen", "play-" + p.slug));
+  if (play) return `Still unwatched in the Arcade: ${play.title}.`;
+  return "You've seen everything. Look out the window for the grass shader demo, or grab the CV from the printer.";
 }
 
-/* ------------------------------------------------------------------ BUILD CONSOLE + PANEL */
+/* ------------------------------------------------------------------ PANEL */
 
 const panel = $("#panel"), panelBody = $("#panel-body");
-
-function consoleHTML() {
-  const errs = ITEM_ORDER.map((k) => {
-    const fixed = has("fixed", k), held = has("items", k);
-    return `<div class="err ${fixed ? "fixed" : ""}">
-      <span class="msg">${fixed ? "✔" : "✖"} ${ITEMS[k].error}</span>
-      <span class="need">${fixed ? `Fixed with ${ITEMS[k].name}.` : held ? `You have the ${ITEMS[k].name}.` : `Needs: ${ITEMS[k].name}. ${ITEMS[k].where}`}</span>
-      ${!fixed && held ? `<button class="btn apply" data-apply="${k}">Apply ${ITEMS[k].name}</button>` : ""}
-    </div>`;
-  }).join("");
-  const ready = state.fixed.length === 3;
-  return `<div class="console">
-      <span class="ln">&gt; unity -batchmode -buildTarget WebGL Playable_v42</span>
-      ${errs}
-      <div class="buildbar"><i id="buildbar"></i></div>
-      <div id="buildlog"></div>
-    </div>
-    <div class="panel-actions">
-      <button class="btn primary" id="build-btn" ${ready ? "" : "disabled"}>${state.shipped ? "Build again" : "Build"}</button>
-    </div>
-    <p class="comp" style="border:0;padding:8px 0 0;color:#8d95a8;font-size:13px">Each error matches something Duong actually fixed on the job. Find the item, apply it here.</p>
-    <button class="reset" id="reset">Reset game progress</button>`;
-}
 
 function expHTML(x) {
   const extra = x.id === "supercent"
@@ -446,7 +318,6 @@ const PANELS = {
       <a class="btn" href="${PROFILE.cv}" target="_blank" rel="noopener">CV (PDF)</a>
     </div>
     <section class="comp" style="margin-top:16px"><h3>Based in</h3><p>${PROFILE.location} · works remote-friendly.</p></section>`],
-  console: () => ["Build Console", consoleHTML()],
   menu: () => ["What's in this portfolio", menuHTML()],
 };
 
@@ -455,7 +326,6 @@ function row(attrs, title, sub, seenId) {
   return `<button class="dir-row" ${attrs}><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>${done ? "✓" : "›"}</i></button>`;
 }
 function menuHTML() {
-  const left = 3 - state.fixed.length;
   return `<div class="dir-quick">
       <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>7 playable ad videos</small></button>
       <button class="dir-q" data-go="field"><b>⚡ Grass shader</b><small>Live 3D demo</small></button>
@@ -477,10 +347,10 @@ function menuHTML() {
       ${row('data-open="skills"', "Skills", "Unity, C#, shaders, optimization, tools", "bookshelf")}
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
     </section>
-    <section class="comp"><h3>Demo & quest</h3>
+    <section class="comp"><h3>Demo</h3>
       ${row('data-go="field"', "Grass shader demo", "Wind and player bend on the GPU, live in your browser")}
-      ${row('data-open="console"', state.shipped ? "Build shipped ✓" : `Fix the build: ${left} error${left === 1 ? "" : "s"} left`, "Optional quest: find 3 items around the rooms")}
-    </section>`;
+    </section>
+    <button class="reset" id="reset">Reset explored marks</button>`;
 }
 
 function openPanel(kind) {
@@ -498,7 +368,7 @@ function openPanel(kind) {
   currentPanel = kind;
   clearTimeout(bubbleTimer); bubble.hidden = true;
   document.body.classList.add("panel-open");
-  selectedId = { about: "duong", skills: "bookshelf", education: "education", contact: "phone", console: "monitor" }[kind]
+  selectedId = { about: "duong", skills: "bookshelf", education: "education", contact: "phone" }[kind]
     || (kind.startsWith("exp:") ? "badge-" + kind.slice(4) : null);
   world.setSelected(selectedId);
   refreshLabels();
@@ -526,77 +396,21 @@ panelBody.addEventListener("click", (e) => {
   if (r?.dataset.go) { closePanel(); return go(r.dataset.go); }
   if (r?.dataset.href) { window.open(r.dataset.href, "_blank", "noopener"); return; }
   if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
-  if (t.closest("[data-apply]")) return applyItem(t.closest("[data-apply]").dataset.apply);
   if (t.closest("[data-go]")) { const to = t.closest("[data-go]").dataset.go; closePanel(); return go(to); }
-  if (t.id === "build-btn") return runBuild(t);
   if (t.id === "copy-mail") {
     navigator.clipboard?.writeText(PROFILE.email).then(() => { t.textContent = "Copied ✓"; }, () => { t.textContent = PROFILE.email; });
     return;
   }
   if (t.id === "reset") {
-    if (!confirm("Reset your game progress? Items, fixes and explored marks will be cleared.")) return;
+    if (!confirm("Clear the explored marks?")) return;
     const sound = state.sound;
     state = { ...fresh(), intro: true, sound };
     save();
-    closePanel(); carrying = null; document.body.classList.remove("carrying");
-    renderInventory(); renderProgress(); syncWorld(); refreshLabels(); if (sceneName !== "studio") go("studio");
-    speak("Fresh start. The build is broken again. Sorry, Duong.");
+    closePanel();
+    renderProgress(); syncWorld(); refreshLabels();
+    speak("Fresh start. Everything glows amber again.");
   }
 });
-
-function runBuild(btn) {
-  btn.disabled = true;
-  const log = $("#buildlog"), bar = $("#buildbar");
-  const steps = ["Compiling scripts…", "Packing Sprite Atlas…", "Burst-compiling jobs…", "Chunking grass + culling + wind shader…", "Stripping build size…"];
-  log.innerHTML = "";
-  steps.forEach((s, i) => setTimeout(() => {
-    log.insertAdjacentHTML("beforeend", `<span class="ln">${s}</span>`);
-    bar.style.width = ((i + 1) / (steps.length + 1)) * 100 + "%";
-    sfx("click");
-  }, i * (reduced ? 60 : 380)));
-  setTimeout(() => {
-    bar.style.width = "100%";
-    log.insertAdjacentHTML("beforeend", `<span class="ln" style="color:#7be08a">Build succeeded — 60 FPS, 0 errors</span>`);
-    state.shipped = true; save();
-    updateMonitor();
-    sfx("success");
-    setTimeout(openEnding, reduced ? 100 : 600);
-  }, steps.length * (reduced ? 60 : 380) + 200);
-}
-
-/* ------------------------------------------------------------------ ENDING */
-
-const ending = $("#ending");
-$("#end-mail").href = "mailto:" + PROFILE.email;
-function openEnding() {
-  closePanel();
-  ending.showModal();
-  if (!reduced) confetti();
-}
-function closeEnding() { ending.close(); speak(hintText()); }
-$("#end-keep").addEventListener("click", closeEnding);
-ending.addEventListener("cancel", (e) => { e.preventDefault(); closeEnding(); });
-
-function confetti() {
-  const c = $("#confetti"), g = c.getContext("2d");
-  c.width = innerWidth; c.height = innerHeight;
-  const cols = ["#ffb547", "#5ad1ff", "#ff6ad5", "#7be08a", "#ffd23f"];
-  const bits = Array.from({ length: 160 }, () => ({
-    x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.5,
-    vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4, r: Math.random() * 6,
-    vr: (Math.random() - 0.5) * 0.3, s: 5 + Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)],
-  }));
-  const t0 = performance.now();
-  (function tick(now) {
-    g.clearRect(0, 0, c.width, c.height);
-    bits.forEach((b) => {
-      b.x += b.vx; b.y += b.vy; b.r += b.vr; b.vy += 0.03;
-      g.save(); g.translate(b.x, b.y); g.rotate(b.r); g.fillStyle = b.c; g.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); g.restore();
-    });
-    if (now - t0 < 4500 && ending.open) requestAnimationFrame(tick);
-    else g.clearRect(0, 0, c.width, c.height);
-  })(t0);
-}
 
 /* ------------------------------------------------------------------ DUCKIE */
 
@@ -623,7 +437,7 @@ let idleTimer = 0;
 function poke() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (currentPanel || dlg.open || ending.open || intro.open || !bubble.hidden || going) return;
+    if (currentPanel || dlg.open || intro.open || !bubble.hidden || going) return;
     speak(hintText());
   }, 15000);
 }
@@ -648,8 +462,7 @@ soundBtn.addEventListener("click", () => {
 });
 
 addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || dlg.open || ending.open) return;
-  if (carrying) { carrying = null; document.body.classList.remove("carrying"); renderInventory(); return; }
+  if (e.key !== "Escape" || dlg.open) return;
   closePanel();
 });
 
@@ -657,7 +470,6 @@ addEventListener("keydown", (e) => {
 
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
-renderInventory();
 renderProgress();
 go("studio");
 poke();
