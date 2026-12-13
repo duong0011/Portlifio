@@ -216,6 +216,7 @@ dialog#intro { padding: 0; border: 0; background: none; max-width: 94vw; }
 .fu-more { padding: 4px 10px; border-radius: 99px; border: 1px solid #343b50; background: #151925; font-size: 12px; font-weight: 600; cursor: pointer; }
 .fu-more[aria-expanded="true"] { border-color: var(--accent2); color: var(--accent2); }
 .fu-details { margin-top: 10px; }
+.seg .s { display: none; }
 .field-ui h2 { font-size: 17px; }
 .field-ui .sub { margin: 4px 0 10px; color: var(--muted); font-size: 13px; }
 .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 10px; }
@@ -279,16 +280,17 @@ dialog#ending[open] { display: grid; }
   #panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 78vh; border-radius: 16px 16px 0 0; animation-name: slideup; }
   @keyframes slideup { from { transform: translateY(30px); opacity: 0; } }
   /* phone: one slim bar (≤ 72 px tall) so the scene stays visible; Details opens the rest */
-  .field-ui { top: 56px; left: 8px; right: 8px; width: auto; max-width: 360px; padding: 6px 8px; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 4px 8px; max-height: calc(100vh - 230px); }
+  .field-ui { top: 52px; left: 8px; right: 8px; width: auto; max-width: 360px; padding: 5px 8px; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 4px 8px; max-height: calc(100vh - 230px); }
   .field-ui .fu-head { display: contents; }
   .field-ui h2 { display: none; }
   .field-ui .fu-more { grid-column: 4; grid-row: 1; padding: 4px 8px; font-size: 11px; }
   .field-ui .metrics { display: contents; }
   .field-ui .fps { grid-row: 1; }
-  .field-ui .fps b { font-size: 20px; }
+  .field-ui .fps b { font-size: 18px; }
   .field-ui .fps span { font-size: 10px; }
-  .field-ui .seg { grid-column: 3; grid-row: 1; grid-template-columns: 1fr; gap: 3px; }
-  .field-ui .seg button { padding: 4px 6px; font-size: 10.5px; border-radius: 7px; }
+  .field-ui .seg { grid-column: 3; grid-row: 1; grid-template-columns: 1fr 1fr; gap: 3px; }
+  .field-ui .seg button { padding: 6px 4px; font-size: 10.5px; border-radius: 7px; }
+  .field-ui .seg .l { display: none; } .field-ui .seg .s { display: inline; }
   .field-ui .fu-details { grid-column: 1 / -1; margin-top: 4px; }
 }
 

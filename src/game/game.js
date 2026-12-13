@@ -32,7 +32,7 @@ const ITEMS = {
   shader: {
     name: "Wind Shader",
     error: "FieldRenderer: 30 FPS (target 60)",
-    where: "Out the window, in the grass field. Fix its renderer.",
+    where: "Out the window, in the grass field. Try the slow renderer, then switch back to the fast one.",
     fixed: "Chunked instancing, culling and a wind shader instead of thousands of objects: the same idea took Duong's field from 30 to 60 FPS on mid-range phones.",
     icon: `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="#10222c" stroke="#5ad1ff" stroke-width="2.5"/><path d="M8 24 q7 -8 14 0 t14 0" stroke="#7be08a" stroke-width="3" fill="none"/><path d="M10 17 q6 -6 12 0 t12 0" stroke="#ffb547" stroke-width="2.5" fill="none"/><path d="M11 31 q6 -6 11 0 t11 0" stroke="#5ad1ff" stroke-width="2.5" fill="none"/></svg>`,
   },
@@ -106,7 +106,7 @@ function greet(name) {
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
-    : "Thousands of grass clumps. Move the pointer through the grass, then flip the renderer and watch the draw calls."), 450);
+    : "Thousands of grass clumps in a few dozen draw calls. Move the pointer through the grass, then try the slow renderer."), 450);
 }
 
 const hint = $(".drag-hint");
@@ -245,6 +245,7 @@ dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
 
 /* ------------------------------------------------------------------ FIELD */
 
+let triedNaive = false;
 function buildField() {
   const grass = world.grass;
   layer.innerHTML = `
@@ -258,8 +259,8 @@ function buildField() {
         <div class="fps"><b id="draws">--</b><span>draw calls</span></div>
       </div>
       <div class="seg" role="group" aria-label="Renderer">
-        <button data-mode="naive" aria-pressed="true">1 object per clump</button>
-        <button data-mode="chunked" aria-pressed="false">Chunked + culled</button>
+        <button data-mode="naive" aria-pressed="false"><span class="l">1 object per clump</span><span class="s">Per clump</span></button>
+        <button data-mode="chunked" aria-pressed="true"><span class="l">Chunked + culled</span><span class="s">Chunked</span></button>
       </div>
       <div class="fu-details" id="fu-details" hidden>
         <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js. Wind and player bend run in the vertex shader; the fast renderer splits the field into 5 m chunks, skips chunks outside the view and draws fewer clumps far away. <b>Move the pointer through the grass, drag to turn the camera.</b></p>
@@ -291,8 +292,13 @@ function buildField() {
     sfx("click");
     grass.setMode(b.dataset.mode);
     paintMode();
-    if (b.dataset.mode === "chunked" && !has("items", "shader")) {
-      setTimeout(() => { if (sceneName === "field") giveItem("shader"); }, 1800);
+    // quest: compare the two renderers (try the slow one, then switch back) to earn the Wind Shader
+    if (b.dataset.mode === "naive" && !has("items", "shader")) {
+      triedNaive = true;
+      speak("That's one object per grass clump. Watch the draw calls, then switch back to Chunked.");
+    }
+    if (b.dataset.mode === "chunked" && triedNaive && !has("items", "shader")) {
+      setTimeout(() => { if (sceneName === "field") giveItem("shader"); }, 1200);
     }
   });
   const range = ui.querySelector("#plants");
@@ -371,7 +377,7 @@ function hintText() {
   if (!has("items", "burst")) return state.watched
     ? "You played a cabinet. Collect your prize at the Arcade prize counter."
     : "Go through the ARCADE door and play any cabinet for 5 seconds. The prize counter pays in Burst Chips.";
-  if (!has("items", "shader")) return "Look out the window. The grass field has a performance problem.";
+  if (!has("items", "shader")) return "Look out the window. In the grass field, try the slow renderer, then switch back to the fast one.";
   return "Explore anything you haven't clicked yet: the glowing things are new.";
 }
 

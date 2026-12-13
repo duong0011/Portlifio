@@ -34,7 +34,7 @@ export interface GrassStats {
 }
 
 /** Field rectangle in world space (x, z), chunk size and soft edge, in metres. */
-export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-34, -42] as const };
+export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-32, -42] as const };
 
 export const GRASS = {
   rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), colorVariation: 0.16,
@@ -134,7 +134,7 @@ interface Chunk {
 export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStats) => void) {
   const engine = scene.getEngine();
   const P = PROFILES[innerWidth < innerHeight ? "phone" : "desktop"];
-  let mode: GrassMode = "naive";
+  let mode: GrassMode = "chunked";   // the fast renderer is the default; per-clump objects are the comparison
   let count = P.count;
   let time = 0;
   let foot: Vector2 | null = null;

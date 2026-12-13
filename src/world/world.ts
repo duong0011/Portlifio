@@ -202,7 +202,7 @@ export class World {
     if (profile === this.fieldProfile) return;
     this.fieldProfile = profile;
     const v = profile === "phone"
-      ? { target: [0, 0, -10], alpha: [1.35, 1.79], beta: 1.16, betaLim: [1.10, 1.22], radius: 14.5, radLim: [13.5, 16.5], fov: 1.06 }
+      ? { target: [0, 0, -10], alpha: [1.43, 1.71], beta: 1.16, betaLim: [1.10, 1.22], radius: 14.5, radLim: [14.0, 16.5], fov: 1.06 }
       : { target: [0, 0, -11.5], alpha: [1.19, 1.95], beta: 1.22, betaLim: [1.09, 1.25], radius: 14.5, radLim: [11.5, 17], fov: 0.95 };
     cam.fovMode = Camera.FOVMODE_VERTICAL_FIXED;
     cam.fov = v.fov;
@@ -266,14 +266,17 @@ export class World {
       // (river, bridge, trees, extended ground) into the dusk sky so no edge of the world shows
       const sky = Color3.FromHexString("#20283A").toLinearSpace();
       scene.clearColor = new Color4(sky.r, sky.g, sky.b, 1);
-      scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 42; scene.fogEnd = 105; scene.fogColor = sky;
+      scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 55; scene.fogEnd = 120; scene.fogColor = sky;
       const ground = scene.getMeshByName("field_ground");
       const gm = ground?.material as PBRMaterial | null;
       if (gm) gm.albedoColor = gm.albedoColor.scale(1.25);   // a little less black between the clumps
+      // the extension is unlit and sky-coloured: beyond the Blender ground it reads as dusk haze, never as a dark band
       const outer = CreateGround("field_outer", { width: 260, height: 300 }, scene);
       outer.position.set(0, -0.25, -130);
       outer.isPickable = false;
-      if (gm) outer.material = gm;
+      const om = new StandardMaterial("field_outer", scene);
+      om.disableLighting = true; om.emissiveColor = sky; om.specularColor = Color3.Black();
+      outer.material = om;
     }
     if (shadows) {
       shadows.usePercentageCloserFiltering = true;
