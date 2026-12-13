@@ -134,6 +134,8 @@ export class World {
     }
     this.setupCamera(room, cam);
     this.setupLights(room);
+    // Blender-only preview planes (what the runtime textures will look like) sit on top of the real faces
+    for (const n of [...scene.transformNodes, ...scene.meshes]) if (n.name.startsWith("preview_") || n.name.startsWith("Geo_preview_")) n.setEnabled(false);
     this.collectHotspots();
     this.paintAll();
     this.setupPicking();
@@ -434,6 +436,7 @@ export class World {
     if (!mesh || !mat) return;
     const tex = new VideoTexture("vid_" + slug, this.painters.video(slug), scene, false, false, Texture.BILINEAR_SAMPLINGMODE,
       { autoPlay: true, loop: true, muted: true, autoUpdateTexture: true });
+    tex.vScale = -1; tex.vOffset = 1;   // video frames upload flipped relative to the poster image
     this.video = { slug, tex, prev: getTexture(mat), mat };
     setTexture(mat, tex, true);
   }
