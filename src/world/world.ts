@@ -122,7 +122,7 @@ export class World {
     const scene = new Scene(this.engine);
     scene.useRightHandedSystem = true;               // glTF space: no handedness flip
     scene.skipPointerMovePicking = false;
-    scene.clearColor = room === "field" ? new Color4(0, 0, 0, 0) : new Color4(0.043, 0.051, 0.075, 1);
+    scene.clearColor = new Color4(0.043, 0.051, 0.075, 1);
     this.scene = scene;
     this.room = room;
 
@@ -158,22 +158,17 @@ export class World {
     const vfov = src?.fov ?? 0.8;
     src?.dispose();
     if (room === "field") {
-      // high three-quarter view over the grass: the whole 5 m chunk grid reads, and dragging left/right swings the
-      // view so chunks leave the frustum and get culled
-      const target = new Vector3(0, 0, -11);
-      const cam = new ArcRotateCamera("cam", Math.PI / 2, 1.08, 15, target, scene);
-      cam.fov = 0.9; cam.minZ = 0.1; cam.maxZ = 400;
-      cam.lowerAlphaLimit = Math.PI / 2 - 0.75; cam.upperAlphaLimit = Math.PI / 2 + 0.75;
-      cam.lowerBetaLimit = 0.85; cam.upperBetaLimit = 1.3;
-      cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 22;
+      // three-quarter view over the grass; desktop and portrait phones get their own framing (fieldView)
+      const cam = new ArcRotateCamera("cam", Math.PI / 2, 1.2, 14.5, Vector3.Zero(), scene);
+      cam.minZ = 0.1; cam.maxZ = 400;
       cam.wheelDeltaPercentage = 0.01;
       cam.panningSensibility = 0;
       cam.angularSensibilityX = cam.angularSensibilityY = 2200;
       cam.inertia = 0.85;
       cam.attachControl(this.canvas, true);
       this.camera = cam;
-      (cam as Camera & { baseFov?: number }).baseFov = cam.fov;
       scene.activeCamera = cam;
+      this.fieldProfile = null;
       this.fitCamera();
       return;
     } else {
@@ -200,7 +195,26 @@ export class World {
   }
 
   /** Keep the Blender framing's horizontal field of view on narrow screens (phones see the whole room, smaller). */
+  private fieldProfile: "desktop" | "phone" | null = null;
+  /** Field framing (from the Codex camera review): vertical-fixed FOV, limits that keep the props and the bridge in view. */
+  private fieldView(cam: ArcRotateCamera) {
+    const profile = this.engine.getRenderWidth() < this.engine.getRenderHeight() ? "phone" : "desktop";
+    if (profile === this.fieldProfile) return;
+    this.fieldProfile = profile;
+    const v = profile === "phone"
+      ? { target: [0, 0, -10], alpha: [1.35, 1.79], beta: 1.16, betaLim: [1.10, 1.22], radius: 14.5, radLim: [13.5, 16.5], fov: 1.06 }
+      : { target: [0, 0, -11.5], alpha: [1.19, 1.95], beta: 1.22, betaLim: [1.09, 1.25], radius: 14.5, radLim: [11.5, 17], fov: 0.95 };
+    cam.fovMode = Camera.FOVMODE_VERTICAL_FIXED;
+    cam.fov = v.fov;
+    cam.setTarget(Vector3.FromArray(v.target));
+    cam.lowerAlphaLimit = v.alpha[0]; cam.upperAlphaLimit = v.alpha[1];
+    cam.lowerBetaLimit = v.betaLim[0]; cam.upperBetaLimit = v.betaLim[1];
+    cam.lowerRadiusLimit = v.radLim[0]; cam.upperRadiusLimit = v.radLim[1];
+    cam.alpha = Math.PI / 2; cam.beta = v.beta; cam.radius = v.radius;
+  }
+
   private fitCamera() {
+    if (this.room === "field" && this.camera instanceof ArcRotateCamera) return this.fieldView(this.camera);
     const cam = this.camera as (Camera & { baseFov?: number }) | null;
     if (!cam?.baseFov) return;
     const aspect = this.engine.getRenderWidth() / Math.max(1, this.engine.getRenderHeight());
@@ -248,6 +262,18 @@ export class World {
       hemi.intensity = 0.9; hemi.diffuse = new Color3(1, 0.78, 0.62); hemi.groundColor = new Color3(0.15, 0.2, 0.1);
       const sun = new DirectionalLight("sun", new Vector3(0.4, -0.35, 0.85).normalize(), scene);
       sun.intensity = 1.4; sun.diffuse = new Color3(1, 0.7, 0.45);
+      // the Blender ground is 60 × 80 m: extend it under the edges of every camera angle, and fade the far scenery
+      // (river, bridge, trees, extended ground) into the dusk sky so no edge of the world shows
+      const sky = Color3.FromHexString("#20283A").toLinearSpace();
+      scene.clearColor = new Color4(sky.r, sky.g, sky.b, 1);
+      scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 42; scene.fogEnd = 105; scene.fogColor = sky;
+      const ground = scene.getMeshByName("field_ground");
+      const gm = ground?.material as PBRMaterial | null;
+      if (gm) gm.albedoColor = gm.albedoColor.scale(1.25);   // a little less black between the clumps
+      const outer = CreateGround("field_outer", { width: 260, height: 300 }, scene);
+      outer.position.set(0, -0.25, -130);
+      outer.isPickable = false;
+      if (gm) outer.material = gm;
     }
     if (shadows) {
       shadows.usePercentageCloserFiltering = true;

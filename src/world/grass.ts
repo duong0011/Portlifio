@@ -33,17 +33,21 @@ export interface GrassStats {
   chunks: number; chunksTotal: number; drawn: number;
 }
 
-/** Field rectangle in world space (x, z) and chunk size, in metres. */
-export const FIELD = { minX: -24, maxX: 24, minZ: -32, maxZ: -1, chunk: 5 };
+/** Field rectangle in world space (x, z), chunk size and soft edge, in metres. */
+export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-34, -42] as const };
 
 export const GRASS = {
-  rootColor: new Color3(0.08, 0.22, 0.035), tipColor: new Color3(0.36, 0.67, 0.12), colorVariation: 0.16,
+  rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), colorVariation: 0.16,
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
   scaleMin: 0.8, scaleMax: 1.2, rootOffset: 0.015,
   footRadius: 1.4, footPush: 0.38, footPressDown: 0.03, maxBend: 0.45, recoverySeconds: 3,
-  lodNear: 12, lodFar: 32, farDensity: 0.25,
-  fogNear: 20, fogFar: 40, cullDistance: 42,   // chunks whose nearest point is past cullDistance are not drawn
-  fogColor: new Color3(0.49, 0.42, 0.40),
+  fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
+};
+/** Distance settings per screen shape (portrait phones draw less). cullDistance: chunks whose nearest point is
+ *  farther than this are not drawn. */
+const PROFILES = {
+  desktop: { count: 11500, lodNear: 14, lodFar: 35, farDensity: 0.38, fogNear: 24, fogFar: 43, cullDistance: 46 },
+  phone: { count: 9000, lodNear: 12, lodFar: 31, farDensity: 0.33, fogNear: 21, fogFar: 37, cullDistance: 40 },
 };
 
 const vertex = (instanced: boolean) => `
@@ -116,7 +120,7 @@ float hash21(vec2 p) {
 void main() {
   float variation = (hash21(vRoot) - 0.5) * uColorVariation;
   vec3 color = mix(uRootColor, uTipColor, clamp(vH, 0.0, 1.0)) * (1.0 + variation);
-  gl_FragColor = vec4(mix(color, uFogColor, vFog * 0.85), 1.0);
+  gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
 }`;
 
 interface Chunk {
@@ -129,8 +133,9 @@ interface Chunk {
 
 export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStats) => void) {
   const engine = scene.getEngine();
+  const P = PROFILES[innerWidth < innerHeight ? "phone" : "desktop"];
   let mode: GrassMode = "naive";
-  let count = 8000;
+  let count = P.count;
   let time = 0;
   let foot: Vector2 | null = null;
 
@@ -159,8 +164,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     m.backFaceCulling = false;
     m.setVector3("uWindDir", GRASS.windDir);
     m.setVector3("uWind", new Vector3(GRASS.windAmplitude, GRASS.windAngularSpeed, GRASS.windSpatialFrequency));
-    m.setVector3("uLod", new Vector3(GRASS.lodNear, GRASS.lodFar, GRASS.farDensity));
-    m.setVector2("uFog", new Vector2(GRASS.fogNear, GRASS.fogFar));
+    m.setVector3("uLod", new Vector3(P.lodNear, P.lodFar, P.farDensity));
+    m.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
     m.setVector3("uBend", new Vector3(GRASS.maxBend, GRASS.footPressDown, GRASS.recoverySeconds));
     m.setColor3("uRootColor", GRASS.rootColor);
     m.setColor3("uTipColor", GRASS.tipColor);
@@ -169,6 +174,14 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     return m;
   };
   const matChunked = makeMaterial(true), matNaive = makeMaterial(false);
+  // per-clump data, set while the material binds for that mesh (so it always reaches the grass program)
+  matNaive.onBindObservable.add((mesh) => {
+    const d = mesh.metadata?.clump as [number, number] | undefined;
+    if (d) matNaive.getEffect()?.setFloat2("uClumpData", d[0], d[1]);
+  });
+  // grass never glows: keep it out of the glow layer's extra pass
+  const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: Mesh): void } | undefined;
+  const noGlow = (m: Mesh) => glow?.addExcludedMesh(m);
 
   // clump template: the GrassClump mesh from the Unity project
   const clump = new Mesh("grassClump", scene);
@@ -186,8 +199,15 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     rootX = new Float32Array(count); rootZ = new Float32Array(count); yaw = new Float32Array(count);
     scale = new Float32Array(count); lodKey = new Float32Array(count);
     const bins: number[][] = Array.from({ length: cols * rows }, () => []);
+    // soft edges: fewer clumps in the last few metres at the sides and towards the back, so the field has no hard rim
+    const keep = (x: number, z: number) => {
+      const side = Math.min(x - FIELD.minX, FIELD.maxX - x) / FIELD.edge;
+      const back = (z - FIELD.backFade[1]) / (FIELD.backFade[0] - FIELD.backFade[1]);
+      return Math.min(1, side) * Math.min(1, Math.max(0, back));
+    };
     for (let i = 0; i < count; i++) {
-      const x = FIELD.minX + rnd() * (FIELD.maxX - FIELD.minX), z = FIELD.minZ + rnd() * (FIELD.maxZ - FIELD.minZ);
+      let x = 0, z = 0;
+      do { x = FIELD.minX + rnd() * (FIELD.maxX - FIELD.minX); z = FIELD.minZ + rnd() * (FIELD.maxZ - FIELD.minZ); } while (rnd() > keep(x, z));
       rootX[i] = x; rootZ[i] = z; yaw[i] = rnd() * Math.PI * 2;
       scale[i] = GRASS.scaleMin + (GRASS.scaleMax - GRASS.scaleMin) * rnd(); lodKey[i] = rnd();
       const cx = Math.min(cols - 1, Math.floor((x - FIELD.minX) / FIELD.chunk));
@@ -229,9 +249,13 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       chunks.forEach((c, k) => {
         if (!c.ids.length) return;
         const mesh = clump.clone("grassChunk" + k, null, true, false) as Mesh;
+        // clones share the template's geometry, and thin-instance buffers live on the geometry: without this every
+        // chunk would bind the last chunk's instance buffers and WebGL would drop the draws
+        mesh.makeGeometryUnique();
         mesh.setEnabled(true);
         mesh.material = matChunked;
         mesh.metadata = { grass: true };
+        noGlow(mesh);
         const matrices = new Float32Array(c.ids.length * 16), inst = new Float32Array(c.ids.length * 2);
         c.ids.forEach((i, n) => { matrix(i, m); m.copyToArray(matrices, n * 16); inst[n * 2] = lodKey[i]; inst[n * 2 + 1] = i; });
         mesh.thinInstanceSetBuffer("matrix", matrices, 16, true);
@@ -252,9 +276,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
         const c = clump.clone("clump" + i, null, true, false) as Mesh;
         c.setEnabled(true);
         c.freezeWorldMatrix(matrix(i, Matrix.Identity()));
-        c.metadata = { grass: true };
-        const data = [lodKey[i], i] as const;
-        c.onBeforeDrawObservable.add(() => matNaive.getEffect()?.setFloat2("uClumpData", data[0], data[1]));
+        c.metadata = { grass: true, clump: [lodKey[i], i] };
+        noGlow(c);
         naive.push(c);
       }
     }
@@ -268,9 +291,9 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       if (!c.mesh) continue;
       const dx = Math.max(0, c.minX - cam.x, cam.x - c.maxX), dz = Math.max(0, c.minZ - cam.z, cam.z - c.maxZ);
       const near = Math.hypot(dx, dz);
-      if (near > GRASS.cullDistance) { c.mesh.isVisible = false; c.drawn = 0; continue; }
+      if (near > P.cullDistance) { c.mesh.isVisible = false; c.drawn = 0; continue; }
       // the nearest point of the chunk sets its density, so no clump the shader would keep is ever cut
-      const density = 1 + (GRASS.farDensity - 1) * smooth(GRASS.lodNear, GRASS.lodFar, near);
+      const density = 1 + (P.farDensity - 1) * smooth(P.lodNear, P.lodFar, near);
       let n = c.keys.length;
       if (density < 1) { let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (c.keys[mid] <= density) lo = mid + 1; else hi = mid; } n = lo; }
       if (n !== c.mesh.thinInstanceCount) c.mesh.thinInstanceCount = n;

@@ -249,21 +249,32 @@ function buildField() {
   const grass = world.grass;
   layer.innerHTML = `
     <div class="field-ui">
-      <h2>Grass shader demo</h2>
-      <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js: wind and player bend run in the vertex shader. <b>Move the pointer through the grass, drag to turn the camera.</b></p>
+      <div class="fu-head">
+        <h2>Grass shader</h2>
+        <button class="fu-more" aria-expanded="false" aria-controls="fu-details">Details</button>
+      </div>
       <div class="metrics">
-        <div class="fps" id="fps-box"><b id="ms">--</b><span>ms render / frame</span></div>
-        <div class="fps"><b id="draws">--</b><span>draw calls / frame</span></div>
+        <div class="fps" id="fps-box"><b id="ms">--</b><span>ms / frame</span></div>
+        <div class="fps"><b id="draws">--</b><span>draw calls</span></div>
       </div>
       <div class="seg" role="group" aria-label="Renderer">
-        <button data-mode="naive" aria-pressed="true">One object per clump</button>
-        <button data-mode="chunked" aria-pressed="false">5 m chunks: instancing + culling + LOD</button>
+        <button data-mode="naive" aria-pressed="true">1 object per clump</button>
+        <button data-mode="chunked" aria-pressed="false">Chunked + culled</button>
       </div>
-      <label>Clumps <input id="plants" type="range" min="2000" max="40000" step="2000" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
-      <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd><dt>Chunks drawn</dt><dd id="chunks">–</dd><dt>Clumps drawn</dt><dd id="drawn">–</dd></dl>
-      <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device; fast computers may hold 60 FPS in both modes, so watch the draw calls and render time. Turn the camera: chunks outside the view are skipped, far chunks draw fewer clumps.</p>
+      <div class="fu-details" id="fu-details" hidden>
+        <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js. Wind and player bend run in the vertex shader; the fast renderer splits the field into 5 m chunks, skips chunks outside the view and draws fewer clumps far away. <b>Move the pointer through the grass, drag to turn the camera.</b></p>
+        <label>Clumps <input id="plants" type="range" min="2000" max="40000" step="500" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
+        <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd><dt>Chunks drawn</dt><dd id="chunks">–</dd><dt>Clumps drawn</dt><dd id="drawn">–</dd></dl>
+        <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device.</p>
+      </div>
     </div>`;
   const ui = layer.querySelector(".field-ui");
+  const more = ui.querySelector(".fu-more"), details = ui.querySelector(".fu-details");
+  more.addEventListener("click", () => {
+    details.hidden = !details.hidden;
+    more.setAttribute("aria-expanded", String(!details.hidden));
+    more.textContent = details.hidden ? "Details" : "Hide";
+  });
   const paintMode = () => ui.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === grass.mode)));
   paintMode();
   world.onGrassStats = ({ fps, ms, draws, mode, chunks, chunksTotal, drawn, count }) => {

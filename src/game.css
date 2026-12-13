@@ -208,19 +208,23 @@ dialog#intro { padding: 0; border: 0; background: none; max-width: 94vw; }
 
 /* ---------- FIELD ---------- */
 .field-ui {
-  position: fixed; left: 16px; top: 76px; width: min(360px, 44%);
-  padding: 16px 18px; border-radius: var(--radius); background: rgba(11,13,18,.86); border: 1px solid #2c3448;
+  position: fixed; left: 16px; top: 76px; width: 304px; max-height: calc(100vh - 200px); overflow-y: auto;
+  padding: 12px 14px; border-radius: var(--radius); background: rgba(11,13,18,.86); border: 1px solid #2c3448;
   backdrop-filter: blur(6px);
 }
-.field-ui h2 { font-size: 19px; }
+.fu-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.fu-more { padding: 4px 10px; border-radius: 99px; border: 1px solid #343b50; background: #151925; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fu-more[aria-expanded="true"] { border-color: var(--accent2); color: var(--accent2); }
+.fu-details { margin-top: 10px; }
+.field-ui h2 { font-size: 17px; }
 .field-ui .sub { margin: 4px 0 10px; color: var(--muted); font-size: 13px; }
-.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 12px; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 10px; }
 .fps { display: flex; flex-direction: column; gap: 2px; }
-.fps b { font: 700 38px "Space Grotesk"; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent2); }
+.fps b { font: 700 30px "Space Grotesk"; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent2); }
 .fps.low b { color: var(--bad); } .fps.mid b { color: var(--accent); } .fps.high b { color: var(--good); }
 .fps span { color: var(--muted); font-weight: 600; font-size: 12px; }
 .field-ui .sub b { color: var(--accent); }
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .seg button { padding: 9px 8px; border-radius: 10px; border: 1px solid #343b50; background: #151925; font-size: 12.5px; font-weight: 600; cursor: pointer; line-height: 1.3; }
 .seg button[aria-pressed="true"] { border-color: var(--accent2); background: #10222c; color: var(--accent2); }
 .field-ui label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 13px; color: #c3c9d6; }
@@ -274,8 +278,18 @@ dialog#ending[open] { display: grid; }
   body.panel-open #bubble { right: 18px; bottom: auto; top: 60px; }
   #panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 78vh; border-radius: 16px 16px 0 0; animation-name: slideup; }
   @keyframes slideup { from { transform: translateY(30px); opacity: 0; } }
-  .field-ui { top: 60px; left: 8px; width: min(320px, calc(100vw - 16px)); padding: 12px 14px; }
-  .fps b { font-size: 30px; }
+  /* phone: one slim bar (≤ 72 px tall) so the scene stays visible; Details opens the rest */
+  .field-ui { top: 56px; left: 8px; right: 8px; width: auto; max-width: 360px; padding: 6px 8px; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 4px 8px; max-height: calc(100vh - 230px); }
+  .field-ui .fu-head { display: contents; }
+  .field-ui h2 { display: none; }
+  .field-ui .fu-more { grid-column: 4; grid-row: 1; padding: 4px 8px; font-size: 11px; }
+  .field-ui .metrics { display: contents; }
+  .field-ui .fps { grid-row: 1; }
+  .field-ui .fps b { font-size: 20px; }
+  .field-ui .fps span { font-size: 10px; }
+  .field-ui .seg { grid-column: 3; grid-row: 1; grid-template-columns: 1fr; gap: 3px; }
+  .field-ui .seg button { padding: 4px 6px; font-size: 10.5px; border-radius: 7px; }
+  .field-ui .fu-details { grid-column: 1 / -1; margin-top: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
