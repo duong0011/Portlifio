@@ -21,7 +21,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { Matrix, Quaternion, Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
@@ -37,8 +37,17 @@ export interface GrassStats {
 export const FIELD = { minX: -28, maxX: 28, minZ: -42, maxZ: 0, chunk: 5, edge: 4, backFade: [-32, -42] as const };
 
 export const GRASS = {
-  rootColor: new Color3(0.10, 0.23, 0.05), tipColor: new Color3(0.30, 0.54, 0.13), tipColor2: new Color3(0.39, 0.53, 0.14),
-  colorVariation: 0.18,
+  // Palette of the grass fix guide (§5.3) taken 10% darker for the night field and converted through the field's tone
+  // mapping, so the colours on screen land on it. The ground and the root end of every blade share groundDark/Light.
+  groundDark: new Color3(0.135, 0.223, 0.075), groundLight: new Color3(0.21, 0.332, 0.116),
+  rootColor: new Color3(0.16, 0.265, 0.096), midColor: new Color3(0.25, 0.40, 0.135),
+  tipColor: new Color3(0.391, 0.58, 0.188), tipColor2: new Color3(0.46, 0.56, 0.17),   // tipColor2: a few sun-dried clumps
+  rootBlend: 0.75, rootAO: 0.08, rootAOFade: 0.4,   // root colour pulled toward the ground under it; mild shade at the root
+  macroScale: 0.22, macroVariation: 0.12,           // shared ground/grass patches (per metre) and their tint on the blades
+  detailStrength: 0.16,                             // the low blades drawn into the ground
+  colorVariation: 0.1,                              // per clump
+  lowerBladeWidth: 1.2,                             // lower part of each blade wider; the tip keeps its width
+  distributionJitter: 0.35,                         // clumps on a jittered grid, offset up to this share of a cell
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
   scaleMin: 0.75, scaleMax: 1.3, rootOffset: 0.015,
   footRadius: 1.4, footPush: 0.38, footPressDown: 0.03, maxBend: 0.45, recoverySeconds: 3,
@@ -51,6 +60,19 @@ const PROFILES = {
   desktop: { count: 22000, spread: 1.3, lodNear: 14, lodFar: 35, farDensity: 0.42, fogNear: 24, fogFar: 43, cullDistance: 46 },
   phone: { count: 15000, spread: 1.4, lodNear: 12, lodFar: 31, farDensity: 0.36, fogNear: 21, fogFar: 37, cullDistance: 40 },
 };
+
+// Macro noise shared by the grass (sampled at each clump's root) and the ground: same function, scale and palette, so
+// the root of a clump matches the ground around it.
+const macroGLSL = `
+float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float mNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mHash(i), mHash(i + vec2(1, 0)), f.x), mix(mHash(i + vec2(0, 1)), mHash(i + vec2(1, 1)), f.x), f.y);
+}
+float macroNoise(vec2 xz, float scale) {
+  vec2 p = xz * scale;
+  return smoothstep(0.3, 0.7, 0.5 * mNoise(p) + 0.3 * mNoise(p * 2.07 + 1.7) + 0.2 * mNoise(p * 4.13 + 3.1));
+}`;
 
 const vertex = (instanced: boolean) => `
 precision highp float;
@@ -68,9 +90,12 @@ uniform vec2 uFog;                // near, far
 uniform sampler2D uState;         // rg = bend direction, b = amount, a = hit time
 uniform float uStateSize;
 uniform vec3 uBend;               // max bend, press down, recovery seconds
+uniform float uMacroScale;
 varying float vH;
 varying vec2 vRoot;
 varying float vFog;
+varying float vMacro;
+${macroGLSL}
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -84,7 +109,7 @@ void main() {
   float camDist = length(rootXZ - uCam.xz);
   float lodProgress = smoothstep(uLod.x, max(uLod.y, uLod.x + 0.1), camDist);
   if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress)) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vRoot = rootXZ; vFog = 0.0; return;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vRoot = rootXZ; vFog = 0.0; vMacro = 0.0; return;
   }
   vec2 suv = (vec2(mod(data.y, uStateSize), floor(data.y / uStateSize)) + 0.5) / uStateSize;
   vec4 state = texture2D(uState, suv);
@@ -103,29 +128,41 @@ void main() {
   pos.y -= min(pressDown * w, max(0.0, basePos.y) * 0.8);
   gl_Position = viewProjection * vec4(pos, 1.0);
   vH = h; vRoot = rootXZ; vFog = smoothstep(uFog.x, uFog.y, camDist);
+  vMacro = macroNoise(rootXZ, uMacroScale);   // at the root, before wind and bending: one value per clump
 }`;
 
 const fragment = `
 precision highp float;
+uniform vec3 uGroundDark;
+uniform vec3 uGroundLight;
 uniform vec3 uRootColor;
+uniform vec3 uMidColor;
 uniform vec3 uTipColor;
 uniform vec3 uTipColor2;
 uniform vec3 uFogColor;
 uniform vec3 uMoon;
 uniform float uColorVariation;
+uniform vec4 uRootShade;          // root blend, root AO, AO fade height, macro variation
 varying float vH;
 varying vec2 vRoot;
 varying float vFog;
+varying float vMacro;
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
 void main() {
-  float variation = (hash21(vRoot) - 0.5) * uColorVariation;
-  vec3 tip = mix(uTipColor, uTipColor2, hash21(vRoot.yx + 7.1) * hash21(vRoot + 3.7));   // a few sun-dried clumps
   float h = clamp(vH, 0.0, 1.0);
-  vec3 color = mix(uRootColor * 0.75, tip, h * (2.0 - h)) * (1.0 + variation);           // darker at the soil
+  float rootToMid = smoothstep(0.0, 0.55, h), midToTip = smoothstep(0.45, 1.0, h);
+  // the root takes most of the ground colour under the clump, so the blades grow out of it instead of a dark ring
+  vec3 ground = mix(uGroundDark, uGroundLight, vMacro);
+  vec3 root = mix(uRootColor, ground, clamp(uRootShade.x, 0.0, 1.0));
+  vec3 tip = mix(uTipColor, uTipColor2, hash21(vRoot.yx + 7.1) * hash21(vRoot + 3.7));
+  vec3 color = mix(mix(root, uMidColor, rootToMid), tip, midToTip);
+  color *= 1.0 - (1.0 - smoothstep(0.0, max(uRootShade.z, 0.001), h)) * clamp(uRootShade.y, 0.0, 1.0);   // mild root shade
+  // per-clump variation, and the shared patches tint the blade above the root the way they tint the ground
+  color *= 1.0 + (hash21(vRoot) - 0.5) * uColorVariation + (vMacro - 0.5) * 2.0 * uRootShade.w * rootToMid;
   color += uMoon * h * h;                                                                  // moonlight silvers the tips
   gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
 }`;
@@ -141,19 +178,16 @@ const soilFragment = `
 precision highp float;
 uniform vec3 uCam;
 uniform vec2 uFog;
-uniform vec3 uRoot;
-uniform vec3 uTip;
+uniform vec3 uGroundDark;
+uniform vec3 uGroundLight;
+uniform vec2 uMacro;              // scale, detail strength
 uniform vec3 uFogColor;
 uniform vec3 uSky;
 uniform vec2 uSkyFog;
 varying vec3 vPos;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+${macroGLSL}
+float hash(vec2 p) { return mHash(p); }
 vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) { return 0.5 * noise(p) + 0.3 * noise(p * 2.07 + 1.7) + 0.2 * noise(p * 4.13 + 3.1); }
 // short blades lying in the ground plane, one per cell, leaning away from the camera (-z) the way upright blades look
 // from above; returns coverage, and in t how far along the blade (0 root, 1 tip) and in k a per-blade random
 float blades(vec2 p, float cell, float turn, out float t, out float k) {
@@ -177,23 +211,18 @@ void main() {
   vec2 p = vPos.xz;
   float d = length(p - uCam.xz);
   float near = 1.0 - smoothstep(9.0, 20.0, d), close = 1.0 - smoothstep(5.0, 11.0, d);
-  vec3 mid = mix(uRoot, uTip, 0.35);
-  // ground: dark soil in shade, broad lighter and darker patches
-  float region = fbm(p * 0.22);
-  vec3 c = mix(uRoot * 0.5, uRoot * 0.85, region);
-  float dirt = smoothstep(0.58, 0.74, fbm(p * 0.9 + 9.3)) * (1.0 - region * 0.6);
-  c = mix(c, vec3(0.13, 0.10, 0.05), dirt * 0.55 * near);
-  // two sizes of low blades over it
+  // the same patches and palette as the root of the grass, so a gap between clumps reads as low grass, not a hole
+  vec3 c = mix(uGroundDark, uGroundLight, macroNoise(p, uMacro.x));
+  // fine detail: two sizes of low blades lying in the ground, the gaps between them a little darker, the blades lighter
+  // toward their tips
   float t, k;
-  float b1 = blades(p, 0.17, 1.4, t, k);
-  vec3 col1 = mix(uRoot * 0.9, mix(uRoot, uTip, 0.6), t) * (0.8 + 0.4 * k) * (0.85 + 0.3 * region);
-  c = mix(c, col1, b1 * near * 0.9);
-  float b2 = blades(p + 3.7, 0.09, 1.1, t, k);
-  vec3 col2 = mix(uRoot * 0.8, mid, t) * (0.8 + 0.4 * k);
-  c = mix(c, col2, b2 * close * 0.75);
-  // farther away the blades are finer than a pixel: their average colour instead of a shimmer
-  vec3 avg = mix(uRoot * 0.62, mid * 0.82, 0.45 + 0.4 * region);
-  c = mix(avg, c, near);
+  float b1 = blades(p, 0.17, 1.4, t, k) * near;
+  float detail = mix(0.3, 0.6 + 0.4 * t * (0.6 + 0.4 * k), b1);
+  float b2 = blades(p + 3.7, 0.09, 1.1, t, k) * close;
+  detail = mix(detail, 0.55 + 0.45 * t * (0.6 + 0.4 * k), b2 * 0.8);
+  // farther away the blades are finer than a pixel: the detail fades out to the plain shared colour, no shimmer
+  detail = mix(0.5, detail, near);
+  c *= 1.0 + (detail * 2.0 - 1.0) * uMacro.y;
   // a few wild flowers peeking out between the clumps
   vec2 fq = p / 0.55, fid = floor(fq), fr = hash2(fid + 41.0);
   if (hash(fid + 5.0) < 0.07) {
@@ -227,10 +256,14 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   let chunks: Chunk[] = [];
   let stateSize = 1, state = new Float32Array(4), stateTex: RawTexture | null = null, dirty = false;
 
+  // dev only, for A/B review: ?grassScatter=random (the old scatter) and ?grassWidth=1 (blades at their original width)
+  const ab = new URLSearchParams(import.meta.env.DEV ? location.search : "");
+  const gridScatter = ab.get("grassScatter") !== "random";
+  const positions = widenBlades(CLUMP_POSITIONS, CLUMP_HEIGHT, Number(ab.get("grassWidth") ?? GRASS.lowerBladeWidth));
   let clumpRadius = 0, clumpHeight = 0;
-  for (let i = 0; i < CLUMP_POSITIONS.length; i += 3) {
-    clumpRadius = Math.max(clumpRadius, Math.hypot(CLUMP_POSITIONS[i], CLUMP_POSITIONS[i + 2]));
-    clumpHeight = Math.max(clumpHeight, CLUMP_POSITIONS[i + 1]);
+  for (let i = 0; i < positions.length; i += 3) {
+    clumpRadius = Math.max(clumpRadius, Math.hypot(positions[i], positions[i + 2]));
+    clumpHeight = Math.max(clumpHeight, positions[i + 1]);
   }
   // how far a blade can move: wind + bend + clump size at max scale
   const pad = clumpRadius * GRASS.scaleMax * P.spread + GRASS.windAmplitude + GRASS.maxBend;
@@ -240,7 +273,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       { vertexSource: vertex(instanced), fragmentSource: fragment }, {
         attributes: instanced ? ["position", "aH", "aInst"] : ["position", "aH"],
         uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uFog", "uStateSize", "uBend",
-          "uRootColor", "uTipColor", "uTipColor2", "uFogColor", "uMoon", "uColorVariation", "uClumpData"],
+          "uMacroScale", "uGroundDark", "uGroundLight", "uRootColor", "uMidColor", "uTipColor", "uTipColor2", "uFogColor", "uMoon",
+          "uColorVariation", "uRootShade", "uClumpData"],
         samplers: ["uState"],
       });
     m.backFaceCulling = false;
@@ -249,7 +283,12 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     m.setVector3("uLod", new Vector3(P.lodNear, P.lodFar, P.farDensity));
     m.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
     m.setVector3("uBend", new Vector3(GRASS.maxBend, GRASS.footPressDown, GRASS.recoverySeconds));
+    m.setFloat("uMacroScale", GRASS.macroScale);
+    m.setColor3("uGroundDark", GRASS.groundDark);
+    m.setColor3("uGroundLight", GRASS.groundLight);
     m.setColor3("uRootColor", GRASS.rootColor);
+    m.setColor3("uMidColor", GRASS.midColor);
+    m.setVector4("uRootShade", new Vector4(GRASS.rootBlend, GRASS.rootAO, GRASS.rootAOFade, GRASS.macroVariation));
     m.setColor3("uTipColor", GRASS.tipColor);
     m.setColor3("uTipColor2", GRASS.tipColor2);
     m.setColor3("uFogColor", GRASS.fogColor);
@@ -259,17 +298,18 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   };
   const matChunked = makeMaterial(true), matNaive = makeMaterial(false);
 
-  // the ground between the clumps: low blades, soil patches and a few flowers in the grass root colours, with the same
-  // distance fog as the grass, so gaps read as undergrowth instead of a flat plane
+  // the ground between the clumps: the grass's ground palette and patches, low blades drawn in and a few flowers, with the
+  // same distance fog as the grass, so gaps read as low grass instead of a flat plane
   const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
-    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uRoot", "uTip", "uFogColor", "uSky", "uSkyFog"],
+    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uGroundDark", "uGroundLight", "uMacro", "uFogColor", "uSky", "uSkyFog"],
   });
   // farther out it follows the scene fog into the sky colour, like the river, trees and the ground extension
   soil.setColor3("uSky", scene.fogColor);
   soil.setVector2("uSkyFog", new Vector2(scene.fogStart, scene.fogEnd));
   soil.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
-  soil.setColor3("uRoot", GRASS.rootColor);
-  soil.setColor3("uTip", GRASS.tipColor);
+  soil.setColor3("uGroundDark", GRASS.groundDark);
+  soil.setColor3("uGroundLight", GRASS.groundLight);
+  soil.setVector2("uMacro", new Vector2(GRASS.macroScale, GRASS.detailStrength));
   soil.setColor3("uFogColor", GRASS.fogColor);
   const ground = scene.getMeshByName("field_ground");
   if (ground) ground.material = soil;
@@ -287,7 +327,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
 
   // clump template: the GrassClump mesh from the Unity project
   const clump = new Mesh("grassClump", scene);
-  clump.setVerticesData(VertexBuffer.PositionKind, CLUMP_POSITIONS, false, 3);
+  clump.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
   clump.setVerticesBuffer(new VertexBuffer(engine, CLUMP_HEIGHT, "aH", false, false, 1));
   clump.setIndices(CLUMP_INDICES);
   clump.isPickable = false;
@@ -307,9 +347,32 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       const back = (z - FIELD.backFade[1]) / (FIELD.backFade[0] - FIELD.backFade[1]);
       return Math.min(1, side) * Math.min(1, Math.max(0, back));
     };
-    for (let i = 0; i < count; i++) {
+    const W = FIELD.maxX - FIELD.minX, D = FIELD.maxZ - FIELD.minZ;
+    const pts: number[] = [];
+    if (gridScatter) {
+      // a jittered grid in world space (one seed, so chunk borders do not show): one candidate per cell, moved up to
+      // ±jitter of a cell and kept with the soft-edge probability. The cell size makes the expected number kept equal
+      // the clump count; extras are dropped at random and a shortfall is filled with random points below.
+      const J = GRASS.distributionJitter;
+      let expected = 0;
+      for (let z = FIELD.minZ + 0.25; z < FIELD.maxZ; z += 0.5) for (let x = FIELD.minX + 0.25; x < FIELD.maxX; x += 0.5) expected += keep(x, z) * 0.25;
+      const cell = Math.sqrt(expected / count);
+      for (let gz = 0; gz < Math.floor(D / cell); gz++) for (let gx = 0; gx < Math.floor(W / cell); gx++) {
+        const x = FIELD.minX + (gx + 0.5 + (rnd() * 2 - 1) * J) * cell, z = FIELD.minZ + (gz + 0.5 + (rnd() * 2 - 1) * J) * cell;
+        if (rnd() <= keep(x, z)) pts.push(x, z);
+      }
+      while (pts.length / 2 > count) {
+        const k = Math.floor(rnd() * (pts.length / 2)) * 2;
+        pts[k] = pts[pts.length - 2]; pts[k + 1] = pts[pts.length - 1]; pts.length -= 2;
+      }
+    }
+    while (pts.length / 2 < count) {
       let x = 0, z = 0;
-      do { x = FIELD.minX + rnd() * (FIELD.maxX - FIELD.minX); z = FIELD.minZ + rnd() * (FIELD.maxZ - FIELD.minZ); } while (rnd() > keep(x, z));
+      do { x = FIELD.minX + rnd() * W; z = FIELD.minZ + rnd() * D; } while (rnd() > keep(x, z));
+      pts.push(x, z);
+    }
+    for (let i = 0; i < count; i++) {
+      const x = pts[i * 2], z = pts[i * 2 + 1];
       rootX[i] = x; rootZ[i] = z; yaw[i] = rnd() * Math.PI * 2;
       scale[i] = GRASS.scaleMin + (GRASS.scaleMax - GRASS.scaleMin) * rnd(); lodKey[i] = rnd();
       const cx = Math.min(cols - 1, Math.floor((x - FIELD.minX) / FIELD.chunk));
@@ -492,3 +555,18 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   };
 }
 export type Grass = ReturnType<typeof createGrass>;
+
+/** Lower blades wider (§7.2 of the grass fix guide). The clump mesh stores each blade as pairs of vertices (left, right)
+ *  at the same height, so each pair moves apart about its midpoint: by `lower` at the root, easing to none at 65% of
+ *  the height; the tip and the blade's length stay as they were. Done once, before wind and bending. */
+function widenBlades(pos: Float32Array, height: Float32Array, lower: number) {
+  const out = new Float32Array(pos);
+  for (let v = 0; v + 1 < height.length; v += 2) {
+    const t = Math.min(1, Math.max(0, height[v] / 0.65)), grow = 1 + (lower - 1) * (1 - t * t * (3 - 2 * t));
+    for (let a = 0; a < 3; a++) {
+      const mid = (pos[v * 3 + a] + pos[v * 3 + 3 + a]) / 2, half = (pos[v * 3 + 3 + a] - pos[v * 3 + a]) / 2;
+      out[v * 3 + a] = mid - half * grow; out[v * 3 + 3 + a] = mid + half * grow;
+    }
+  }
+  return out;
+}

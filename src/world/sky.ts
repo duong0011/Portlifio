@@ -10,7 +10,7 @@ import { CreateLineSystem } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -56,10 +56,10 @@ const PLEIADES = new Set(["alcyone", "atlas", "electra", "maia", "merope", "tayg
  *  from −z toward +x, elevation in degrees above the horizon; scale = sky degrees per real degree of a constellation. */
 const LAYOUT = {
   desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: 0.75, el: 3.3, width: 6 },
-    meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05] } },
+    meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05], lowRight: [17, 7] } },
   // phone: the band of sky under the field panel is only ~4° tall, so meteors start low and fly flatter
   phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 2.2, width: 3.8 },
-    meteors: { az: [-8, 8], el: [3.4, 4.1], angle: [12, 22], speed: [16, 21], trail: [3.5, 5], dur: [0.55, 0.9] } },
+    meteors: { az: [-8, 8], el: [3.4, 4.1], angle: [12, 22], speed: [16, 21], trail: [3.5, 5], dur: [0.55, 0.9], lowRight: [90, 90] } },
 };
 
 const starVertex = `
@@ -86,6 +86,7 @@ void main() {
 // the moon: a lit disc with soft maria and a faint limb, inside a wide halo (the quad is 7 moon diameters across)
 const moonFragment = `
 precision highp float;
+uniform vec2 uFade;                         // below the moon: the halo is gone at uFade.x and whole from uFade.y (moon radii)
 varying vec2 vUV;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -93,12 +94,13 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 void main() {
-  vec2 p = vUV * 7.0;                       // moon radius = 1
+  vec2 p = vUV * 7.0;                       // moon radius = 1, y up the sky
   float r = length(p);
   float disc = 1.0 - smoothstep(0.96, 1.02, r);
   float maria = smoothstep(0.45, 0.75, 0.6 * noise(p * 1.7 + 3.0) + 0.4 * noise(p * 4.1));
   vec3 face = vec3(1.0, 0.97, 0.88) * (1.0 - 0.28 * maria) * (1.0 - 0.18 * r * r);
   float halo = (exp(-max(r - 1.0, 0.0) * 1.1) * 0.22 + exp(-max(r - 1.0, 0.0) * 0.35) * 0.06) * (1.0 - smoothstep(5.0, 6.8, r));
+  halo *= smoothstep(uFade.x, uFade.y, p.y);
   gl_FragColor = vec4(face * disc * 1.15 + vec3(0.75, 0.82, 1.0) * halo * (1.0 - disc), 1.0);
 }`;
 
@@ -332,7 +334,10 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
       mq.positions.push(p.x, p.y, p.z); mq.uvs.push(u, v);
     }
   }
-  const moonMat = additive(scene, "skyMoon", quadVertex, moonFragment, ["position", "uv"], []);
+  const moonMat = additive(scene, "skyMoon", quadVertex, moonFragment, ["position", "uv"], ["uFade"]);
+  // the far tree line and ground (about -0.3° from the camera) would cut the lower halo with an edge: fade it out over
+  // the 1.9° above that line instead
+  moonMat.setVector2("uFade", new Vector2((-0.3 - M.el) / (M.size / 2), (1.6 - M.el) / (M.size / 2)));
   const moon = skyMesh(scene, "sky_moon", mq, moonMat);
 
   // cool light from the moon's direction: rims on the trees, bridge and sign against the warm dusk light
@@ -376,7 +381,8 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const R = L.meteors, pick = ([a, b]: number[]) => a + Math.random() * (b - a);
   const spawn = (): Meteor => {
     const angle = pick(R.angle) * (Math.PI / 180), speed = pick(R.speed), dur = pick(R.dur);
-    const az = pick(R.az), el = pick(R.el);
+    // on the right of the desktop sky a high start would carry the trail into the menu: lower ceiling there
+    const az = pick(R.az), el = Math.min(pick(R.el), az > R.lowRight[0] ? R.lowRight[1] : 90);
     // fly toward the middle of the allowed range, so the head never leaves the frame before it fades
     const toRight = az + Math.cos(angle) * speed * dur * 0.65 <= R.az[1] && (az < (R.az[0] + R.az[1]) / 2 || Math.random() < 0.5);
     const dirX = toRight ? 1 : az - Math.cos(angle) * speed * dur * 0.65 >= R.az[0] ? -1 : 1;
