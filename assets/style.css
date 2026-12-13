@@ -52,14 +52,6 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
 .btn:hover { text-decoration: none; transform: translateY(-2px); border-color: #3a4358; }
 .btn.primary { background: var(--accent); color: #1a1205; border-color: var(--accent); }
 .btn.big { font-size: 18px; padding: 16px 30px; }
-.stats {
-  list-style: none; padding: 0; margin: 56px 0 0;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
-  background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
-}
-.stats li { background: var(--bg2); padding: 20px 22px; }
-.stats strong { display: block; font: 700 28px "Space Grotesk"; color: var(--text); }
-.stats span { color: var(--muted); font-size: 14px; }
 
 /* SECTIONS */
 .section { padding: 72px 0; border-top: 1px solid var(--line); }
@@ -120,10 +112,6 @@ main { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
 .edu h3 { font-size: 17px; margin-bottom: 6px; }
 .edu p { margin: 0; color: #c3c9d6; }
 
-/* CV */
-.cv-frame { width: 100%; height: 88vh; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
-.cv-fallback { padding: 40px; color: #222; text-align: center; }
-
 /* CONTACT */
 .contact { text-align: center; padding: 96px 0; }
 .contact h2 { font-size: clamp(32px, 5vw, 52px); }
@@ -149,11 +137,9 @@ dialog#player.is-wide .player-info { max-width: none; }
 @media (max-width: 760px) {
   .nav nav { gap: 14px; }
   .nav nav a:nth-child(n+4) { display: none; }
-  .stats { grid-template-columns: repeat(2, 1fr); }
   .card.wide { grid-template-columns: 1fr; }
   .timeline > li { grid-template-columns: 1fr; gap: 6px; }
   .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .meta { padding: 12px 12px 16px; }
   .meta p { display: none; }
-  .cv-frame { height: 70vh; }
 }

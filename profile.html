@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile — Truong Tan Duong, Unity Developer</title>
+  <meta name="description" content="Truong Tan Duong, Unity Developer: playable ads, mobile game systems, shaders and performance optimization. Experience, skills, education and playable ads.">
+  <meta property="og:title" content="Truong Tan Duong — Unity Developer">
+  <meta property="og:description" content="Playable ads, mobile game systems, shaders and performance optimization.">
+  <meta property="og:image" content="assets/posters/pizza-ready-ocean-rescue.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+  <script type="module" src="assets/js/profile.js"></script>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="index.html">TTD<span>.</span></a>
+    <nav>
+      <a href="index.html">▶ Play</a>
+      <a href="#work">Work</a>
+      <a href="#experience">Experience</a>
+      <a href="#skills">Skills</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <p class="eyebrow" id="eyebrow"></p>
+      <h1 id="name"></h1>
+      <p class="lead" id="lead"></p>
+      <div class="hero-actions">
+        <a class="btn primary" href="index.html">Play the portfolio game</a>
+        <a class="btn" id="cv" target="_blank" rel="noopener">Open CV (PDF)</a>
+      </div>
+    </section>
+
+    <section id="work" class="section">
+      <div class="section-head"><h2>Playable ads</h2><p>Playable ads I built in Unity. Click a card to play.</p></div>
+      <div id="featured"></div>
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <section id="experience" class="section">
+      <div class="section-head"><h2>Experience</h2></div>
+      <ol class="timeline" id="timeline"></ol>
+    </section>
+
+    <section id="skills" class="section">
+      <div class="section-head"><h2>Skills</h2></div>
+      <div class="skills" id="skill-cards"></div>
+      <div class="edu"><h3>Education</h3><p id="edu"></p></div>
+    </section>
+
+    <section id="contact" class="section contact">
+      <h2>Let's build something fun.</h2>
+      <p id="open-to"></p>
+      <a class="btn primary big" id="mail"></a>
+    </section>
+  </main>
+
+  <footer>© <span id="year"></span> Truong Tan Duong · <a href="index.html">Play the game version</a></footer>
+
+  <dialog id="player">
+    <button class="close" aria-label="Close">✕</button>
+    <video id="player-video" controls playsinline></video>
+    <div class="player-info"><h3 id="player-title"></h3><p id="player-desc"></p></div>
+  </dialog>
+</body>
+</html>
