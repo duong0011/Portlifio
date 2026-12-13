@@ -314,7 +314,6 @@ dialog#ending[open] { display: grid; }
   .hud-top nav { flex-wrap: nowrap; gap: 6px; }
   .hud-top nav a[href="profile.html"], #btn-contact { display: none; }
   .chip { padding: 6px 9px; font-size: 11.5px; }
-  #btn-labels { font-size: 0; } #btn-labels::before { content: "Labels"; font-size: 11.5px; }
   #btn-sound { font-size: 0; padding: 6px 10px; } #btn-sound::before { content: "♪"; font-size: 14px; }
   #btn-sound[aria-pressed="false"]::before { opacity: .45; }
   .hud-bottom { grid-template-columns: auto 1fr; }

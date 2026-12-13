@@ -61,7 +61,7 @@ let field = null;
 let carrying = null;
 let currentPanel = null;
 let lastHotspot = null;
-let labelsOn = state.labels !== false;
+const labelsOn = true; // names of clickable things are always shown
 
 /* ------------------------------------------------------------------ STAGE */
 
@@ -180,8 +180,8 @@ function showTooltip(g) {
 function hideTooltip() { tooltip.classList.remove("show"); }
 
 const SHORT = {
-  duong: "About", monitor: "Build console", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
-  bookshelf: "Skills", education: "Education", door: "Arcade", window: "Rice field", drawer: "Drawer", printer: "CV",
+  duong: "About me", monitor: "Build console", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
+  bookshelf: "Skills", education: "Education", door: "Arcade · 7 ads", window: "Rice field demo", drawer: "Drawer", printer: "CV (PDF)",
   phone: "Contact", coffee: "Coffee", prize: "Prizes", exit: "Studio",
 };
 PLAYABLES.forEach((p) => (SHORT["play-" + p.slug] = p.short.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())));
@@ -689,19 +689,7 @@ $("#btn-back").addEventListener("click", () => go("studio"));
 $("#btn-contact").addEventListener("click", () => openPanel("contact"));
 $("#btn-menu").addEventListener("click", () => openPanel("menu"));
 $("#progress").addEventListener("click", () => openPanel("menu"));
-function paintLabelsBtn() {
-  const b = $("#btn-labels");
-  b.setAttribute("aria-pressed", String(labelsOn));
-  b.textContent = labelsOn ? "Labels on" : "Labels off";
-  document.body.classList.toggle("show-hs", labelsOn);
-}
-$("#btn-labels").addEventListener("click", () => {
-  labelsOn = !labelsOn;
-  state.labels = labelsOn; save();
-  paintLabelsBtn();
-  hideTooltip();
-  renderLabels();
-});
+document.body.classList.add("show-hs");
 const soundBtn = $("#btn-sound");
 function paintSound() {
   soundBtn.setAttribute("aria-pressed", String(state.sound));
@@ -723,7 +711,6 @@ addEventListener("keydown", (e) => {
 
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
-paintLabelsBtn();
 fit();
 renderInventory();
 renderProgress();
