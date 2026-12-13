@@ -80,6 +80,20 @@ export function hotspotId(name: string): string | null {
   return rest;
 }
 
+/** The hotspot a room is left by for another one (and come back in by): null in the field, which has no door. */
+function portalTo(room: RoomName, other: RoomName): string | null {
+  if (room === "studio") return other === "field" ? "window" : "door";
+  if (room === "arcade") return "exit";
+  return null;
+}
+/**
+ * Direction (portal → camera) to fly up to a door: both doors are in a left wall (facing +X), so come at them almost
+ * head-on, a little from the front of the room, rather than slanting in from the room view. The window keeps the default.
+ */
+function portalView(id: string): Vector3 | null {
+  return id === "door" || id === "exit" ? new Vector3(1, 0.12, 0.3) : null;
+}
+
 export class World {
   readonly engine: Engine;
   scene: Scene | null = null;
@@ -414,15 +428,17 @@ export class World {
   hello(on: boolean) { this.duong?.hello(on); }
   /** Put the item back / bring the camera home. */
   settle() { return this.closeup?.settle() ?? Promise.resolve(); }
-  /** Window transition, first leg: the studio flies through the window, the field pushes toward it. */
-  leaveByWindow() {
+  /** Room change, first leg: fly up to the way out toward `to` (the field, with no door, pushes into the grass). */
+  leaveFor(to: RoomName) {
     const c = this.closeup;
     if (!c) return Promise.resolve();
-    return this.room === "studio" ? c.flyInto("window") : c.pushForward();
+    const id = this.room ? portalTo(this.room, to) : null;
+    return id && this.hotspots.has(id) ? c.flyInto(id, portalView(id)) : c.pushForward();
   }
-  /** Window transition, second leg: start close up and pull back to the room view. */
-  arriveByWindow() {
-    return this.closeup?.arrive(this.room === "studio" ? { windowId: "window" } : {}) ?? Promise.resolve();
+  /** Room change, second leg: start up close at the way in from `from` and pull back to the room view. */
+  arriveFrom(from: RoomName) {
+    const id = this.room ? portalTo(this.room, from) : null;
+    return this.closeup?.arrive(id && this.hotspots.has(id) ? { id, viewDir: portalView(id) } : {}) ?? Promise.resolve();
   }
 
   // ---------------------------------------------------------------- labels

@@ -92,18 +92,22 @@ const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the gras
 
 async function go(name) {
   if (name === sceneName || going) return;
-  // studio ↔ field goes through the window: fly into the glass, a dusk-coloured fade, arrive close up and pull back
-  const byWindow = (sceneName === "studio" && name === "field") || (sceneName === "field" && name === "studio");
-  if (sceneName) sfx(byWindow ? "whoosh" : "door");
+  // every room change after the first load is a trip: fly up to the way out (the studio's window to the field, its door
+  // to the arcade, the arcade's exit; the field pushes into the grass), a fade in that portal's colours (dusk sky for
+  // the field, the door's night purple between studio and arcade), then arrive close up at the way in and pull back.
+  // Menu and "go" buttons take the same trip as clicking the door. Reduced motion: no flight, a plain cut (game.css).
+  const from = sceneName, trip = !!from;
+  const sky = from === "field" || name === "field";
+  if (trip) sfx(sky ? "whoosh" : "door");
   closePanel();
   if (dlg.open) closePlayer();
   let slow = 0;
   going = (async () => {
-    if (byWindow) { await world.settle(); await world.leaveByWindow(); }
-    fade.className = byWindow ? "on sky" : "on";
-    fade.textContent = byWindow ? "" : `Loading ${ROOM_NAME[name]}…`;
-    if (byWindow) slow = setTimeout(() => { fade.textContent = `Loading ${ROOM_NAME[name]}…`; }, 900);
-    await new Promise((r) => setTimeout(r, reduced || !sceneName ? 0 : byWindow ? 420 : 300));
+    if (trip) { await world.settle(); await world.leaveFor(name); }
+    fade.className = !trip ? "on" : sky ? "on sky" : "on door";
+    fade.textContent = trip ? "" : `Loading ${ROOM_NAME[name]}…`;
+    if (trip) slow = setTimeout(() => { fade.textContent = `Loading ${ROOM_NAME[name]}…`; }, 900);
+    await new Promise((r) => setTimeout(r, reduced || !trip ? 0 : sky ? 420 : 360));
     await world.enter(name, worldState());
   })();
   try { await going; } finally { going = null; clearTimeout(slow); }
@@ -114,7 +118,7 @@ async function go(name) {
   $("#btn-back").hidden = name === "studio";
   renderLabels();
   fade.classList.remove("on");
-  if (byWindow) world.arriveByWindow();
+  if (from) world.arriveFrom(from);
   greet(name);
 }
 

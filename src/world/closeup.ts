@@ -2,7 +2,8 @@
 //  - inspect(id): Item Inspection for things you can pick up. The object flies off its spot to a point in front of
 //    the camera, the room dims behind it, drag turns it, the wheel brings it closer; putting it back flies it home.
 //  - focus(id):   zoom-in for things that stay put (furniture, people, cabinets). The camera glides to frame them.
-//  - flyInto / pushForward / arrive: the window transition between the studio and the grass field.
+//  - flyInto / pushForward / arrive: going from room to room, through the studio's window (grass field) or door
+//    (arcade) and the arcade's exit.
 //  - hover motion: the hovered object lifts and wiggles (pick-ups), hops (people) or breathes (everything else).
 
 import type { Scene } from "@babylonjs/core/scene";
@@ -61,6 +62,20 @@ class Tween {
     if (this.obs) { this.scene.onBeforeRenderObservable.remove(this.obs); this.obs = null; }
     const d = this.done; this.done = null; d?.();
   }
+}
+
+/** ArcRotateCamera pose that puts the camera at `pos` looking at `target`. */
+function poseAt(pos: Vector3, target: Vector3): Pose {
+  const o = pos.subtract(target);
+  const radius = o.length();
+  let alpha = Math.acos(o.x / Math.max(1e-6, Math.hypot(o.x, o.z)));
+  if (o.z < 0) alpha = 2 * Math.PI - alpha;
+  return { alpha, beta: Math.acos(Math.min(1, Math.max(-1, o.y / radius))), radius, target: target.clone() };
+}
+/** Where an ArcRotateCamera pose puts the camera. */
+function posOf(p: Pose): Vector3 {
+  const sb = Math.sin(p.beta);
+  return p.target.add(new Vector3(Math.cos(p.alpha) * sb, Math.cos(p.beta), Math.sin(p.alpha) * sb).scaleInPlace(p.radius));
 }
 
 export class CloseUp {
@@ -200,8 +215,8 @@ export class CloseUp {
   }
   private settling: Promise<void> | null = null;
 
-  /** Window transition, leg 1 in the studio: fly through the glass until it fills the screen. */
-  async flyInto(id: string) {
+  /** Room change, leg 1 by a window or door: fly up to it until it fills the screen (head-on along viewDir if given). */
+  async flyInto(id: string, viewDir: Vector3 | null = null) {
     const hs = this.hotspots.get(id);
     if (!hs) return;
     await this.settle();
@@ -209,10 +224,10 @@ export class CloseUp {
     this.current = id;
     this.setMode("travel");
     const { center, radius } = bounds(hs.meshes);
-    await this.glide(this.poseFor(center, radius, 3.2, 0.25, this.fullRect()), 950, easeIn);
+    await this.glideStraight(this.poseFor(center, radius, 3.2, 0.25, this.fullRect(), viewDir), 950, easeIn);
   }
 
-  /** Window transition, leg 1 in the field: push forward toward the window you came through. */
+  /** Room change, leg 1 in the field (no door): push forward into the grass. */
   async pushForward() {
     await this.settle();
     this.saveHome();
@@ -221,21 +236,21 @@ export class CloseUp {
     await this.glide({ ...p, radius: p.radius * 0.35, beta: Math.min(p.beta + 0.18, 1.5) }, 750, easeIn);
   }
 
-  /** Window transition, leg 2: start up close (at the window in the studio, low in the grass in the field) and pull back. */
-  async arrive(from: { windowId?: string }) {
+  /** Room change, leg 2: start up close (at the window or door you came through, low in the grass in the field) and pull back. */
+  async arrive(from: { id?: string; viewDir?: Vector3 | null }) {
     this.saveHome();
     const home = this.home!;
     let start: Pose;
-    const hs = from.windowId ? this.hotspots.get(from.windowId) : null;
+    const hs = from.id ? this.hotspots.get(from.id) : null;
     if (hs) {
       const { center, radius } = bounds(hs.meshes);
-      start = this.poseFor(center, radius, 3.2, 0.25, this.fullRect());
+      start = this.poseFor(center, radius, 3.2, 0.25, this.fullRect(), from.viewDir ?? null);
     } else {
       start = { ...home, radius: home.radius * 0.35, beta: Math.min(home.beta + 0.18, 1.5) };
     }
     this.setMode("travel");
     this.applyPose(start);
-    await this.glide(home, 1300, easeOut);
+    await this.glideStraight(home, 1300, easeOut);
     this.restoreRoom();
   }
 
@@ -354,11 +369,7 @@ export class CloseUp {
     const right = Vector3.Cross(fwd, UP).normalize(), up = Vector3.Cross(right, fwd).normalize();
     const nx = ((rect.left + rect.width / 2) / W) * 2 - 1, ny = 1 - ((rect.top + rect.height / 2) / H) * 2;
     const target = center.subtract(right.scale(nx * v.tanH * d)).subtractInPlace(up.scale(ny * v.tanV * d));
-    const o = pos.subtract(target);
-    const radiusOut = o.length();
-    let alpha = Math.acos(o.x / Math.max(1e-6, Math.hypot(o.x, o.z)));
-    if (o.z < 0) alpha = 2 * Math.PI - alpha;
-    return { alpha, beta: Math.acos(Math.min(1, Math.max(-1, o.y / radiusOut))), radius: radiusOut, target };
+    return poseAt(pos, target);
   }
 
   private glide(to: Pose, ms: number, ease: (t: number) => number) {
@@ -375,6 +386,22 @@ export class CloseUp {
         radius: Math.exp(Math.log(from.radius) + (Math.log(to.radius) - Math.log(from.radius)) * k),
         target,
       });
+    }, ease);
+  }
+
+  /**
+   * Like glide, but the camera moves along a straight line between the two positions: an orbit round a moving target
+   * swings wide on long trips (to the studio door it would sweep through Duong's head at his desk).
+   */
+  private glideStraight(to: Pose, ms: number, ease: (t: number) => number) {
+    const from = this.pose();
+    const p0 = posOf(from), p1 = posOf(to);
+    const pos = new Vector3(), target = new Vector3();
+    return this.camTween.run(ms, (k) => {
+      if (k >= 1) return this.applyPose(to);   // land on the exact pose: poseAt's α can be 2π off the room's orbit limits
+      Vector3.LerpToRef(p0, p1, k, pos);
+      Vector3.LerpToRef(from.target, to.target, k, target);
+      this.applyPose(poseAt(pos, target));
     }, ease);
   }
 

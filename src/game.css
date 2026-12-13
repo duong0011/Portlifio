@@ -30,6 +30,8 @@ button { font: inherit; color: inherit; }
 #fade.on { opacity: 1; pointer-events: auto; }
 /* window transition: the glass's dusk colours, a slower cross-fade */
 #fade.sky { background: radial-gradient(120% 90% at 50% 70%, #3b3570, #20283a 55%, #0d1640); transition-duration: .42s; color: #c9cfe6; }
+/* door transition (studio ↔ arcade): the door's navy and the arcade sign's neon violet, a little faster than the sky */
+#fade.door { background: radial-gradient(110% 85% at 50% 45%, #3a2a5a, #1a1830 55%, #0b0c16); transition-duration: .36s; color: #cfc6ea; }
 
 /* close-ups (Item Inspection, camera zoom, window travel): names and drag hint step aside */
 body[data-mode="inspect"] #labels, body[data-mode="focus"] #labels, body[data-mode="travel"] #labels,
