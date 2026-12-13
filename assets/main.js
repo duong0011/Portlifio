@@ -4,14 +4,14 @@ const PROJECTS = [
   {
     slug: "pizza-ready-ocean-rescue",
     title: "Pizza Ready — Ocean Rescue",
-    desc: "Playable ad for Pizza Ready: an ocean-rescue themed level built in Unity.",
-    tags: ["Playable Ad", "Unity", "16:9"],
+    desc: "Playable ad for Pizza Ready: ocean rescue theme.",
+    tags: ["Playable Ad", "Unity"],
     wide: true,
   },
   {
     slug: "pizza-ready-halloween",
     title: "Pizza Ready — Halloween",
-    desc: "Halloween-themed playable for Pizza Ready.",
+    desc: "Playable ad for Pizza Ready: Halloween theme.",
     tags: ["Playable Ad", "Unity"],
   },
   {
@@ -35,7 +35,7 @@ const PROJECTS = [
   {
     slug: "target-smash",
     title: "Target Smash",
-    desc: "Arcade smash-the-target playable.",
+    desc: "Playable ad for Target Smash.",
     tags: ["Playable Ad", "Unity"],
   },
   {
