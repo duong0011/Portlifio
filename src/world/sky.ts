@@ -56,9 +56,9 @@ const PLEIADES = new Set(["alcyone", "atlas", "electra", "maia", "merope", "tayg
  *  from −z toward +x, elevation in degrees above the horizon; scale = sky degrees per real degree of a constellation. */
 const LAYOUT = {
   desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: 0.75, el: 3.3, width: 6 },
-    meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05], lowRight: [17, 7] } },
+    meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05], lowRight: [18, 4.9] } },
   // phone: the band of sky under the field panel is only ~4° tall, so meteors start low and fly flatter
-  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 2.2, width: 3.8 },
+  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 1.7, width: 3.6 },
     meteors: { az: [-8, 8], el: [3.4, 4.1], angle: [12, 22], speed: [16, 21], trail: [3.5, 5], dur: [0.55, 0.9], lowRight: [90, 90] } },
 };
 
@@ -319,6 +319,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   }
   const heartMat = additive(scene, "skyHeart", heartVertex, heartFragment, ["position", "uv", "aData", "color"], ["uRight", "uUp", "uTime"]);
   heartMat.setVector3("uRight", hf.right); heartMat.setVector3("uUp", hf.up);
+  heartMat.depthFunction = Constants.ALWAYS;   // drawn over the bridge's stay cables that cross the sky behind it
   const heart = new Mesh("sky_heart", scene);
   { const vd = new VertexData(); vd.positions = hp; vd.uvs = huv; vd.colors = hcol; vd.indices = hidx; vd.applyToMesh(heart); }
   heart.setVerticesData("aData", hdata, false, 4);
@@ -381,11 +382,14 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const R = L.meteors, pick = ([a, b]: number[]) => a + Math.random() * (b - a);
   const spawn = (): Meteor => {
     const angle = pick(R.angle) * (Math.PI / 180), speed = pick(R.speed), dur = pick(R.dur);
-    // on the right of the desktop sky a high start would carry the trail into the menu: lower ceiling there
-    const az = pick(R.az), el = Math.min(pick(R.el), az > R.lowRight[0] ? R.lowRight[1] : 90);
+    const az = pick(R.az);
     // fly toward the middle of the allowed range, so the head never leaves the frame before it fades
     const toRight = az + Math.cos(angle) * speed * dur * 0.65 <= R.az[1] && (az < (R.az[0] + R.az[1]) / 2 || Math.random() < 0.5);
     const dirX = toRight ? 1 : az - Math.cos(angle) * speed * dur * 0.65 >= R.az[0] ? -1 : 1;
+    // a meteor only falls, so its start is its highest point (the trail never reaches above it). Any path that reaches
+    // under the desktop nav (from az lowRight[0] rightward) starts below the nav's bottom edge instead.
+    const reach = Math.max(az, az + Math.cos(angle) * speed * dur * dirX);
+    const el = reach > R.lowRight[0] ? R.lowRight[1] - Math.random() * 0.8 : pick(R.el);
     return { az, el, daz: Math.cos(angle) * speed * dirX, del: -Math.sin(angle) * speed, t: 0, dur, trail: pick(R.trail), bright: 0.7 + Math.random() * 0.5 };
   };
   const writeMeteor = (i: number, m: Meteor | null) => {
