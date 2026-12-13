@@ -64,6 +64,13 @@ export async function loadKit(url: string, scene: Scene): Promise<Kit> {
       ? (em && em.r + em.g + em.b > 0.05 ? [em.r, em.g, em.b] : [base.r, base.g, base.b]).map((v) => v * glowBoost(mat!.name))
       : [base.r, base.g, base.b];
     const VC = mesh.getVerticesData(VertexBuffer.ColorKind);
+    // a paper lantern glows brightest through its middle and dims toward its top and bottom (not one flat colour)
+    let lanternY: [number, number] | null = null;
+    if (glow && /paper_lantern/i.test(mat!.name)) {
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 1; k < P.length; k += 3) { lo = Math.min(lo, P[k]); hi = Math.max(hi, P[k]); }
+      lanternY = [(lo + hi) / 2, Math.max(1e-4, (hi - lo) / 2)];
+    }
 
     let model = kit.get(root.name);
     if (!model) kit.set(root.name, model = { name: root.name, parts: [], min: new Vector3(Infinity, Infinity, Infinity), max: new Vector3(-Infinity, -Infinity, -Infinity) });
@@ -77,6 +84,7 @@ export async function loadKit(url: string, scene: Scene): Promise<Kit> {
       part.p.push(tmp.x, tmp.y, tmp.z); part.n.push(nn.x, nn.y, nn.z);
       model.min.minimizeInPlace(tmp); model.max.maximizeInPlace(tmp);
       const vc = VC ? [VC[k * 4], VC[k * 4 + 1], VC[k * 4 + 2]] : [1, 1, 1];
+      if (lanternY) { const t = (P[k * 3 + 1] - lanternY[0]) / lanternY[1], f = 0.6 + 0.4 * (1 - t * t); vc[0] *= f; vc[1] *= f * f; vc[2] *= f * f * f; }
       part.c.push(rgb[0] * vc[0], rgb[1] * vc[1], rgb[2] * vc[2], glow ? 0 : 1);
     }
     // Geo meshes keep Babylon's default front face, which in this right-handed scene is the opposite of glTF's

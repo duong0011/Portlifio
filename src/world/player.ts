@@ -234,14 +234,15 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     }
     // walk cycle: legs and arms swing with the speed. Swinging about the hip lifts the feet by hip (1 - cos): the body
     // comes down by as much, so the standing foot stays on the ground (lowest where the legs are widest apart);
-    // running adds a little flight between the steps
+    // running adds a little flight between the steps; around each footfall (the widest swing) both feet stay down a moment,
+    // so the frame that prints the step in the grass has the foot on the ground
     const running = speed > WALK + 0.5;
     const amp = Math.min(1, speed / WALK) * (running ? 0.7 : 0.45);
     const sw = Math.sin(phase) * amp;
     legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
     const talkWave = talking ? Math.sin(performance.now() / 160) * 0.25 : 0;
     arms[0].rotation.x = -sw * 0.9; arms[1].rotation.x = sw * 0.9 - (talking ? 0.6 + talkWave : 0);
-    root.position.set(pos.x, -hip * (1 - Math.cos(sw)) + toe * Math.abs(Math.sin(sw)) + (running ? Math.abs(Math.cos(phase)) * 0.07 : 0), pos.z);
+    root.position.set(pos.x, -hip * (1 - Math.cos(sw)) + toe * Math.abs(Math.sin(sw)) + (running ? Math.max(0, Math.abs(Math.cos(phase)) - 0.4) / 0.6 * 0.08 : 0), pos.z);
     root.rotation.y = yaw;
 
     // the camera target follows, the same distance ahead of the player as at the start

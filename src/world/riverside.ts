@@ -203,6 +203,19 @@ export class Geo {
     for (let k = 0; k < part.c.length; k++) this.c.push(part.c[k]);
     for (const ix of part.i) this.i.push(base + ix);
   }
+  /** Adds a model bent along the quay: its length (x) stretched from x0 to x1 on the waterline, its height and depth
+   *  kept in the quay's frame at each point, so modules laid end to end meet without gaps or steps at the curve. */
+  bend(part: { p: number[]; n: number[]; c: number[]; i: number[] }, from: number, to: number, x0: number, x1: number, lateral: number) {
+    const base = this.p.length / 3, v = new Vector3(), nn = new Vector3(), P = part.p, N = part.n;
+    for (let k = 0; k < P.length; k += 3) {
+      const f = quay(x0 + ((P[k] - from) / (to - from)) * (x1 - x0), lateral);
+      Vector3.TransformCoordinatesFromFloatsToRef(0, P[k + 1], P[k + 2], f, v);
+      Vector3.TransformNormalFromFloatsToRef(N[k], N[k + 1], N[k + 2], f, nn);
+      this.p.push(v.x, v.y, v.z); this.n.push(nn.x, nn.y, nn.z);
+    }
+    for (let k = 0; k < part.c.length; k++) this.c.push(part.c[k]);
+    for (const ix of part.i) this.i.push(base + ix);
+  }
   /** Splits the triangles into pieces size metres wide along x (by their centre), so the camera can cull them. */
   split(size: number) {
     const out = new Map<number, { g: Geo; map: Map<number, number> }>();
@@ -320,7 +333,8 @@ function crowdGeo(model: Model) {
   let low = Infinity, toe = 0;
   for (let k = 1; k < P.length; k += 3) low = Math.min(low, P[k]);
   for (let k = 1; k < P.length; k += 3) if (P[k] < low + 0.04) toe = Math.max(toe, Math.abs(P[k + 1] - (legs[0]?.pivot.z ?? 0)));
-  const swing = SKIRTS.some((s) => model.name.endsWith(s)) ? 24 : 50;
+  // the grandma takes the shortest steps: her long skirt is the narrowest at the hem
+  const swing = model.name.endsWith("grandma") ? 16 : SKIRTS.some((s) => model.name.endsWith(s)) ? 24 : 50;
   for (const part of model.parts) g.add(part, FACE_X, [[PART_ID[part.role] ?? 0, part.pivot.z, part.pivot.y, swing + Math.min(0.99, toe)]]);
   return g;
 }
@@ -408,12 +422,20 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     for (const part of model.parts) (part.glow ? lights : props).add(part, m);
     return true;
   };
+  /** Lays kit model `name` (a 2 m module, x from -1 to 1) along the quay from x0 to x1, bent to the waterline's curve
+   *  (kerb and railing). Its 2 m, not its bounds: a railing's end posts stand out past the rails' ends. */
+  const lay = (name: string, x0: number, x1: number, lateral: number) => {
+    const model = kit.get(name);
+    if (!model) return false;
+    for (const part of model.parts) (part.glow ? lights : props).bend(part, -1, 1, x0, x1, lateral);
+    return true;
+  };
   const TURN = Matrix.RotationY(Math.PI);   // a model's front (+z) toward the water
   const IRON = lin("#16191C"), STONE = lin("#8C877C"), WOOD = lin("#6B4126"), POST = lin("#1C2621"), CREAM = lin("#EFE6D2");
 
   // quay: a stone kerb along the water, its face going down under the water (2 m modules)
   for (let x = -SPAN; x < SPAN; x += 2) {
-    if (place("env_kerb", quay(x + 1, 0.5))) continue;
+    if (lay("env_kerb", x, x + 2, 0.5)) continue;
     const x1 = x + 2, z0 = bankZ(x), z1 = bankZ(x1), len = Math.hypot(2, z1 - z0) + 0.06, a = Math.atan2(z1 - z0, 2);
     const mid = new Vector3((x + x1) / 2, 0, (z0 + z1) / 2), nrm = new Vector3(-Math.sin(a), 0, Math.cos(a));
     const c = mid.add(nrm.scale(0.22));
@@ -421,7 +443,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   }
   // railing: posts every 2 m, a top rail and a middle rail
   for (let x = -150; x < 150; x += 2) {
-    if (place("env_railing", quay(x + 1, 0.32))) continue;
+    if (lay("env_railing", x, x + 2, 0.32)) continue;
     props.box(0.07, 1.0, 0.07, quay(x, 0.32, 0.64), IRON);
     const len = Math.hypot(2, bankZ(x + 2) - bankZ(x)) + 0.02;
     for (const [y, t] of [[1.14, 0.06], [0.68, 0.035]] as const) props.box(len, t, t, quay(x + 1, 0.32, y), IRON);
