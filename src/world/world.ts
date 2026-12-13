@@ -43,6 +43,8 @@ import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
 import { createSky } from "./sky";
+import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
+export type { Kind, Mode, FreeRect };
 
 export type RoomName = "studio" | "arcade" | "field";
 
@@ -84,6 +86,15 @@ export class World {
   onHover: (id: string | null) => void = () => {};
   onMiss: () => void = () => {};
   onGrassStats: (s: GrassStats) => void = () => {};
+  /** How a hotspot reacts: picked up (Item Inspection), zoomed to, or a way out. */
+  kindOf: (id: string) => Kind = () => "zoom";
+  /** Part of the screen free of panels, where close-ups centre the object. */
+  freeRect: () => FreeRect = () => ({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+  /** Direction (object → camera) to zoom in from, for objects the default front view does not suit. */
+  viewOf: (id: string) => [number, number, number] | null = () => null;
+  /** room → inspect / focus / travel and back */
+  onMode: (m: Mode) => void = () => {};
+  closeup: CloseUp | null = null;
   /** Screen position of each hotspot's label anchor, refreshed every frame (CSS px). */
   onLabels: (pos: Map<string, { x: number; y: number; visible: boolean }>) => void = () => {};
 
@@ -137,11 +148,12 @@ export class World {
     this.setupLights(room);
     // Blender-only preview planes (what the runtime textures will look like) sit on top of the real faces
     for (const n of [...scene.transformNodes, ...scene.meshes]) if (n.name.startsWith("preview_") || n.name.startsWith("Geo_preview_")) n.setEnabled(false);
-    // studio.glb (Dec 13) puts the mug inside the monitor's corner and, from the camera, on top of the phone.
-    // Until the re-laid desk ships, move it to the free front-left spot between the lamp and the keyboard.
-    const mug = room === "studio" ? scene.getTransformNodeByName("hs_coffee") : null;
-    if (mug && Math.abs(mug.position.x - 0.997) < 0.05 && Math.abs(mug.position.z + 0.706) < 0.05) mug.position.set(-0.65, mug.position.y, -0.4);
     this.collectHotspots();
+    this.closeup = new CloseUp(scene, this.camera as ArcRotateCamera, this.canvas, this.hotspots, (id) => this.kindOf(id), {
+      freeRect: () => this.freeRect(),
+      onMode: (m) => { this.refreshHighlight(); this.onMode(m); },
+      viewOf: (id) => { const d = this.viewOf(id); return d ? Vector3.FromArray(d) : null; },
+    });
     this.paintAll();
     this.setupPicking();
     if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
@@ -331,22 +343,26 @@ export class World {
     const scene = this.scene!;
     let down: { x: number; y: number; t: number } | null = null;
     scene.onPointerObservable.add((pi) => {
+      const mode = this.closeup?.mode ?? "room";
       if (pi.type === PointerEventTypes.POINTERMOVE) {
-        const id = this.hsAt(scene.pointerX, scene.pointerY);
-        if (id !== this.hovered) { this.hovered = id; this.refreshHighlight(); this.onHover(id); }
-        this.canvas.style.cursor = id ? "pointer" : this.room === "field" ? "crosshair" : "grab";
+        const id = mode === "room" ? this.hsAt(scene.pointerX, scene.pointerY) : null;
+        if (id !== this.hovered) { this.hovered = id; this.closeup?.setHovered(id); this.refreshHighlight(); this.onHover(id); }
+        this.canvas.style.cursor = mode === "inspect" ? "grab" : mode !== "room" ? "default" : id ? "pointer" : this.room === "field" ? "crosshair" : "grab";
       } else if (pi.type === PointerEventTypes.POINTERDOWN) {
         down = { x: scene.pointerX, y: scene.pointerY, t: performance.now() };
       } else if (pi.type === PointerEventTypes.POINTERUP && down) {
         const moved = Math.hypot(scene.pointerX - down.x, scene.pointerY - down.y);
-        if (moved < 8 && performance.now() - down.t < 600) {
+        if (moved < 8 && performance.now() - down.t < 600 && mode !== "room") {
+          // in a close-up a click on the held item does nothing; anywhere else steps back out
+          if (mode !== "travel" && !this.closeup!.hitsItem(scene.pointerX, scene.pointerY)) this.onMiss();
+        } else if (moved < 8 && performance.now() - down.t < 600) {
           const id = this.hsAt(scene.pointerX, scene.pointerY);
           if (id) this.onActivate(id); else this.onMiss();
         }
         down = null;
       }
     });
-    this.canvas.addEventListener("pointerleave", () => { if (this.hovered) { this.hovered = null; this.refreshHighlight(); this.onHover(null); } });
+    this.canvas.addEventListener("pointerleave", () => { if (this.hovered) { this.hovered = null; this.closeup?.setHovered(null); this.refreshHighlight(); this.onHover(null); } });
   }
 
   /** Every clickable thing is outlined: amber = not opened yet, white = opened, cyan = open in the panel. */
@@ -354,6 +370,7 @@ export class World {
     const hl = this.highlight;
     if (!hl || !this.state) return;
     hl.removeAllMeshes();
+    if (this.closeup && this.closeup.mode !== "room") return;   // outlines would draw over the dimmed room
     for (const [id, h] of this.hotspots) {
       if (!h.node.isEnabled()) continue;
       const seen = this.state.seen.includes(id);
@@ -364,6 +381,24 @@ export class World {
     }
   }
   setSelected(id: string | null) { this.selected = id; this.refreshHighlight(); }
+
+  // ---------------------------------------------------------------- close-ups (closeup.ts)
+  /** Item Inspection: pick it up and hold it in front of the camera. */
+  inspect(id: string) { return this.closeup?.inspect(id) ?? Promise.resolve(); }
+  /** Zoom the camera in on something that stays in place. */
+  focus(id: string) { return this.closeup?.focus(id) ?? Promise.resolve(); }
+  /** Put the item back / bring the camera home. */
+  settle() { return this.closeup?.settle() ?? Promise.resolve(); }
+  /** Window transition, first leg: the studio flies through the window, the field pushes toward it. */
+  leaveByWindow() {
+    const c = this.closeup;
+    if (!c) return Promise.resolve();
+    return this.room === "studio" ? c.flyInto("window") : c.pushForward();
+  }
+  /** Window transition, second leg: start close up and pull back to the room view. */
+  arriveByWindow() {
+    return this.closeup?.arrive(this.room === "studio" ? { windowId: "window" } : {}) ?? Promise.resolve();
+  }
 
   // ---------------------------------------------------------------- labels
   private setupLabels() {
