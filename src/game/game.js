@@ -67,6 +67,7 @@ async function go(name) {
   going = world.enter(name, worldState());
   try { await going; } finally { going = null; }
   sceneName = name;
+  document.body.dataset.room = name;
   layer.innerHTML = "";
   if (name === "field") buildField();
   $("#btn-back").hidden = name === "studio";

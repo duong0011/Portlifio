@@ -13,6 +13,7 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 
 type Star = [name: string, raDeg: number, decDeg: number, mag: number];
 interface Constellation { stars: Star[]; lines: [string, string][]; tint?: Record<string, [number, number, number]> }
@@ -54,8 +55,11 @@ const PLEIADES = new Set(["alcyone", "atlas", "electra", "maia", "merope", "tayg
 /** Where things sit in the sky, per screen shape (a portrait phone sees ±14° of sky, a desktop ±39°). Azimuth in degrees
  *  from −z toward +x, elevation in degrees above the horizon; scale = sky degrees per real degree of a constellation. */
 const LAYOUT = {
-  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 16, moon: { az: 29, el: 3.7, size: 2.4 }, meteors: { az: [-34, 34], el: [5.5, 8] } },
-  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 8.7, moon: { az: -0.6, el: 10.2, size: 2.0 }, meteors: { az: [-12, 12], el: [6, 9] } },
+  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 },
+    meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05] } },
+  // phone: the band of sky under the field panel is only ~4° tall, so meteors start low and fly flatter
+  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 },
+    meteors: { az: [-8, 8], el: [3.4, 4.1], angle: [12, 22], speed: [16, 21], trail: [3.5, 5], dur: [0.55, 0.9] } },
 };
 
 const starVertex = `
@@ -94,7 +98,7 @@ void main() {
   float disc = 1.0 - smoothstep(0.96, 1.02, r);
   float maria = smoothstep(0.45, 0.75, 0.6 * noise(p * 1.7 + 3.0) + 0.4 * noise(p * 4.1));
   vec3 face = vec3(1.0, 0.97, 0.88) * (1.0 - 0.28 * maria) * (1.0 - 0.18 * r * r);
-  float halo = exp(-max(r - 1.0, 0.0) * 1.1) * 0.22 + exp(-max(r - 1.0, 0.0) * 0.35) * 0.06;
+  float halo = (exp(-max(r - 1.0, 0.0) * 1.1) * 0.22 + exp(-max(r - 1.0, 0.0) * 0.35) * 0.06) * (1.0 - smoothstep(5.0, 6.8, r));
   gl_FragColor = vec4(face * disc * 1.15 + vec3(0.75, 0.82, 1.0) * halo * (1.0 - disc), 1.0);
 }`;
 
@@ -208,7 +212,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   }
 
   const lineSets: Vector3[][] = [];
-  const place = (con: Constellation, azCenter: number) => {
+  const place = (con: Constellation, azCenter: number, elCenter: number) => {
     const ras = con.stars.map((s) => s[1]), decs = con.stars.map((s) => s[2]);
     const ra0 = (Math.min(...ras) + Math.max(...ras)) / 2, dec0 = (Math.min(...decs) + Math.max(...decs)) / 2;
     const cos0 = Math.cos((dec0 * Math.PI) / 180);
@@ -220,7 +224,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
       const inCluster = PLEIADES.has(name);
       const ra = inCluster ? clRa + (ra0Star - clRa) * 3.8 : ra0Star, dec = inCluster ? clDec + (dec0Star - clDec) * 3.8 : dec0Star;
       // seen from the ground facing the sky, east (higher right ascension) is on the left
-      const az = azCenter - (ra - ra0) * cos0 * L.scale, el = L.el + (dec - dec0) * L.scale;
+      const az = azCenter - (ra - ra0) * cos0 * L.scale, el = elCenter + (dec - dec0) * L.scale;
       pos.set(name, [az, el]);
       const bright = Math.min(1.6, 0.45 + (4.5 - mag) * 0.3) * (inCluster ? 0.75 : 1);
       const tint = con.tint?.[name] ?? [0.92, 0.94, 1];
@@ -234,8 +238,8 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
       lineSets.push([at(az1 + (az2 - az1) * t, el1 + (el2 - el1) * t, RADIUS - 1), at(az2 - (az2 - az1) * t, el2 - (el2 - el1) * t, RADIUS - 1)]);
     }
   };
-  place(TAURUS, L.taurus);
-  place(VIRGO, L.virgo);
+  place(TAURUS, L.taurus, L.el);
+  place(VIRGO, L.virgo, L.el + L.virgoEl);
 
   const starMat = additive(scene, "skyStars", starVertex, starFragment, ["position", "uv", "color"], ["uTime"]);
   const stars = skyMesh(scene, "sky_stars", { positions, uvs, colors, indices }, starMat);
@@ -259,12 +263,14 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
 
   // cool light from the moon's direction: rims on the trees, bridge and sign against the warm dusk light
   const moonLight = new DirectionalLight("moonLight", dir(M.az, M.el).scale(-1), scene);
-  moonLight.diffuse = new Color3(0.62, 0.72, 1); moonLight.specular = new Color3(0.4, 0.45, 0.6); moonLight.intensity = 0.9;
+  moonLight.diffuse = new Color3(0.62, 0.72, 1); moonLight.specular = new Color3(0.18, 0.22, 0.32); moonLight.intensity = 0.9;
 
   let glint: Mesh | null = null;
   const glintMat = additive(scene, "skyGlint", quadVertex, glintFragment, ["position", "uv"], ["uTime"]);
   const river = scene.getMeshByName("field_river");
   if (river) {
+    // the GLB water is fairly glossy (roughness 0.34): under the moon that is a white hotspot that hides the glitter
+    if (river.material instanceof PBRMaterial) river.material.roughness = 0.54;
     river.computeWorldMatrix(true);
     camera.getViewMatrix(true);   // the camera's position is only computed with its view matrix
     const bb = river.getBoundingInfo().boundingBox, cam = camera.globalPosition, moonAt = at(M.az, M.el, RADIUS + 5);
@@ -292,13 +298,14 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   interface Meteor { az: number; el: number; daz: number; del: number; t: number; dur: number; trail: number; bright: number }
   const meteors: (Meteor | null)[] = Array(SLOTS).fill(null);
   let nextIn = 1.5 + Math.random() * 2;
+  const R = L.meteors, pick = ([a, b]: number[]) => a + Math.random() * (b - a);
   const spawn = (): Meteor => {
-    const fromLeft = Math.random() < 0.5, angle = (18 + Math.random() * 22) * (Math.PI / 180), speed = 16 + Math.random() * 10;
-    return {
-      az: L.meteors.az[0] + Math.random() * (L.meteors.az[1] - L.meteors.az[0]), el: L.meteors.el[0] + Math.random() * (L.meteors.el[1] - L.meteors.el[0]),
-      daz: Math.cos(angle) * speed * (fromLeft ? 1 : -1), del: -Math.sin(angle) * speed,
-      t: 0, dur: 0.55 + Math.random() * 0.5, trail: 3.5 + Math.random() * 3, bright: 0.7 + Math.random() * 0.5,
-    };
+    const angle = pick(R.angle) * (Math.PI / 180), speed = pick(R.speed), dur = pick(R.dur);
+    const az = pick(R.az), el = pick(R.el);
+    // fly toward the middle of the allowed range, so the head never leaves the frame before it fades
+    const toRight = az + Math.cos(angle) * speed * dur * 0.65 <= R.az[1] && (az < (R.az[0] + R.az[1]) / 2 || Math.random() < 0.5);
+    const dirX = toRight ? 1 : az - Math.cos(angle) * speed * dur * 0.65 >= R.az[0] ? -1 : 1;
+    return { az, el, daz: Math.cos(angle) * speed * dirX, del: -Math.sin(angle) * speed, t: 0, dur, trail: pick(R.trail), bright: 0.7 + Math.random() * 0.5 };
   };
   const writeMeteor = (i: number, m: Meteor | null) => {
     if (!m) { mCol.fill(0, i * 16, i * 16 + 16); return; }
@@ -308,7 +315,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     const sp = Math.hypot(m.daz, m.del), ux = m.daz / sp, uy = m.del / sp;
     const tAz = hAz - ux * len, tEl = hEl - uy * len;
     const { right, up } = frame(hAz, hEl, RADIUS - 2);
-    const side = right.scale(-uy).add(up.scale(ux)).scale(0.09);   // perpendicular to the motion, 0.18° wide
+    const side = right.scale(-uy).add(up.scale(ux)).scale(0.115);  // perpendicular to the motion, 0.23° wide
     const head = at(hAz, hEl, RADIUS - 2), tail = at(tAz, tEl, RADIUS - 2);
     const corners = [tail.subtract(side), head.subtract(side), head.add(side), tail.add(side)];
     corners.forEach((p, k) => { mPos[i * 12 + k * 3] = p.x; mPos[i * 12 + k * 3 + 1] = p.y; mPos[i * 12 + k * 3 + 2] = p.z; });
