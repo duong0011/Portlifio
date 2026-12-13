@@ -44,7 +44,8 @@ export const GRASS = {
   tipColor: new Color3(0.391, 0.58, 0.188), tipColor2: new Color3(0.46, 0.56, 0.17),   // tipColor2: a few sun-dried clumps
   rootBlend: 0.75, rootAO: 0.08, rootAOFade: 0.4,   // root colour pulled toward the ground under it; mild shade at the root
   macroScale: 0.22, macroVariation: 0.12,           // shared ground/grass patches (per metre) and their tint on the blades
-  detailStrength: 0.16,                             // the low blades drawn into the ground
+  detailStrength: 0.16,
+  bumpStrength: 0.85,                               // soil relief (surface gradient bump) under the dusk light                             // the low blades drawn into the ground
   colorVariation: 0.1,                              // per clump
   lowerBladeWidth: 1.2,                             // lower part of each blade wider; the tip keeps its width
   distributionJitter: 0.35,                         // clumps on a jittered grid, offset up to this share of a cell
@@ -73,6 +74,21 @@ float mNoise(vec2 p) {
 float macroNoise(vec2 xz, float scale) {
   vec2 p = xz * scale;
   return smoothstep(0.3, 0.7, 0.5 * mNoise(p) + 0.3 * mNoise(p * 2.07 + 1.7) + 0.2 * mNoise(p * 4.13 + 3.1));
+}
+// relief of the soil (0…1): soft hummocks, clods and a fine grain. The ground shades it with a bumped normal; each grass
+// clump takes the relief under its root, so blades on a hummock are lighter and those in a hollow darker, like the soil
+float relief(vec2 p) {
+  return 0.5 * mNoise(p * 1.3 + 4.1) + 0.32 * mNoise(p * 3.7 + 9.3) + 0.18 * mNoise(p * 9.1 + 1.9);
+}
+// Surface Gradient bump mapping (Mikkelsen 2020): the height's volume gradient, projected into the surface's tangent
+// plane, is the surface gradient; the bumped normal is the surface normal minus it. The height is a function of the
+// world position, so its gradient is taken by finite differences in world space (no screen derivatives, no tangents).
+vec3 bumpedNormal(vec2 p, vec3 n, float amplitude) {
+  const float e = 0.025;
+  float h0 = relief(p);
+  vec3 grad = vec3(relief(p + vec2(e, 0.0)) - h0, 0.0, relief(p + vec2(0.0, e)) - h0) * (amplitude / e);
+  vec3 surfGrad = grad - n * dot(n, grad);
+  return normalize(n - surfGrad);
 }`;
 
 const vertex = (instanced: boolean) => `
@@ -151,6 +167,7 @@ varying vec2 vRoot;
 varying float vFog;
 varying float vMacro;
 varying float vPress;
+${macroGLSL}
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -167,6 +184,7 @@ void main() {
   color *= 1.0 - (1.0 - smoothstep(0.0, max(uRootShade.z, 0.001), h)) * clamp(uRootShade.y, 0.0, 1.0);   // mild root shade
   // per-clump variation, and the shared patches tint the blade above the root the way they tint the ground
   color *= 1.0 + (hash21(vRoot) - 0.5) * uColorVariation + (vMacro - 0.5) * 2.0 * uRootShade.w * rootToMid;
+  color *= 1.0 + (relief(vRoot) - 0.5) * uRootShade.w * 2.2;                              // the soil's relief under the clump
   color += uMoon * h * h;                                                                  // moonlight silvers the tips
   color *= 1.0 - 0.38 * vPress;
   gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
@@ -189,6 +207,7 @@ uniform vec2 uMacro;              // scale, detail strength
 uniform vec3 uFogColor;
 uniform vec3 uSky;
 uniform vec2 uSkyFog;
+uniform vec4 uBump;               // light direction (toward the light, xyz), shading strength
 varying vec3 vPos;
 ${macroGLSL}
 float hash(vec2 p) { return mHash(p); }
@@ -228,6 +247,15 @@ void main() {
   // farther away the blades are finer than a pixel: the detail fades out to the plain shared colour, no shimmer
   detail = mix(0.5, detail, near);
   c *= 1.0 + (detail * 2.0 - 1.0) * uMacro.y;
+  // relief: the bumped normal against the flat one under the dusk light, faded out before it gets finer than a pixel
+  float bumpFade = 1.0 - smoothstep(14.0, 32.0, d);
+  if (bumpFade > 0.0) {
+    vec3 n = vec3(0.0, 1.0, 0.0), L = normalize(uBump.xyz);
+    vec3 nb = bumpedNormal(p, n, 0.09);
+    float lit = clamp(dot(nb, L), 0.0, 1.0) / max(dot(n, L), 0.05);
+    c *= mix(1.0, clamp(lit, 0.45, 1.6), uBump.w * bumpFade);
+    c *= 1.0 + (relief(p) - 0.5) * 0.25 * bumpFade;   // hollows hold a little shade
+  }
   // a few wild flowers peeking out between the clumps
   vec2 fq = p / 0.55, fid = floor(fq), fr = hash2(fid + 41.0);
   if (hash(fid + 5.0) < 0.07) {
@@ -306,7 +334,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   // the ground between the clumps: the grass's ground palette and patches, low blades drawn in and a few flowers, with the
   // same distance fog as the grass, so gaps read as low grass instead of a flat plane
   const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
-    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uGroundDark", "uGroundLight", "uMacro", "uFogColor", "uSky", "uSkyFog"],
+    attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uGroundDark", "uGroundLight", "uMacro", "uFogColor", "uSky", "uSkyFog", "uBump"],
   });
   // farther out it follows the scene fog into the sky colour, like the river, trees and the ground extension
   soil.setColor3("uSky", scene.fogColor);
@@ -316,6 +344,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   soil.setColor3("uGroundLight", GRASS.groundLight);
   soil.setVector2("uMacro", new Vector2(GRASS.macroScale, GRASS.detailStrength));
   soil.setColor3("uFogColor", GRASS.fogColor);
+  // the field's dusk light comes from beyond the river, low: the relief shows as light fronts and shaded backs
+  soil.setVector4("uBump", new Vector4(-0.4, 0.42, -0.85, GRASS.bumpStrength));
   const ground = scene.getMeshByName("field_ground");
   if (ground) ground.material = soil;
   // the ground extension around the Blender ground too: no colour step where the field ends in front of the camera
