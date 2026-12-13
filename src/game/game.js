@@ -134,6 +134,8 @@ setTimeout(() => hint?.classList.add("gone"), 9000);
 /* ------------------------------------------------------------------ LABELS */
 
 const BELOW = new Set(["badge-iit"]);
+// no name tag on the window: it stays clickable (outline, hover) and the menu still lists the grass shader demo
+const NO_LABEL = new Set(["window"]);
 const labelEls = new Map();
 
 function labelClass(id, d) {
@@ -146,7 +148,7 @@ function renderLabels() {
   labelsEl.innerHTML = "";
   labelEls.clear();
   for (const id of world.hotspots.keys()) {
-    if (!HOTSPOTS[id]) continue;
+    if (!HOTSPOTS[id] || NO_LABEL.has(id)) continue;
     const d = document.createElement("button");
     d.className = "lbl";
     d.dataset.id = id;
