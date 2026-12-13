@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Truong Tan Duong — Unity Developer</title>
+  <meta name="description" content="Portfolio of Truong Tan Duong, Unity Developer: playable ads, mobile game systems, shaders and performance optimization.">
+  <meta property="og:title" content="Truong Tan Duong — Unity Developer">
+  <meta property="og:description" content="Playable ads, mobile game systems, shaders and performance optimization.">
+  <meta property="og:image" content="assets/posters/pizza-ready-ocean-rescue.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="#top">TTD<span>.</span></a>
+    <nav>
+      <a href="#work">Work</a>
+      <a href="#experience">Experience</a>
+      <a href="#skills">Skills</a>
+      <a href="#cv">CV</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <p class="eyebrow">Unity Developer · Playable Ads · Can Tho, Vietnam</p>
+      <h1>Truong Tan Duong</h1>
+      <p class="lead">
+        I build mobile game systems, playable ads and internal tools in Unity &amp; C#.
+        Nearly 3 years shipping gameplay — with a soft spot for custom shaders,
+        Data-Oriented Design and squeezing out frames on mid-range phones.
+      </p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#work">See my games</a>
+        <a class="btn" href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" target="_blank" rel="noopener">Open CV (PDF)</a>
+      </div>
+      <ul class="stats">
+        <li><strong>~3</strong><span>years in Unity</span></li>
+        <li><strong>30→60</strong><span>FPS on mid-range phones</span></li>
+        <li><strong>3</strong><span>studios</span></li>
+        <li><strong>EN · RU</strong><span>fluent</span></li>
+      </ul>
+    </section>
+
+    <!-- WORK -->
+    <section id="work" class="section">
+      <div class="section-head">
+        <h2>Selected work</h2>
+        <p>Gameplay captures of playables and games I built. Click a card to play.</p>
+      </div>
+      <div id="featured"></div>
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <!-- EXPERIENCE -->
+    <section id="experience" class="section">
+      <div class="section-head"><h2>Experience</h2></div>
+      <ol class="timeline">
+        <li>
+          <div class="when">Aug 2026 – Present</div>
+          <div class="what">
+            <h3>Unity Developer (Playable Ads) <span>@ Supercent Vietnam</span></h3>
+            <ul>
+              <li><b>Playable development</b> — build playable ads in Unity from game design specs, polished and engaging.</li>
+              <li><b>Large-scale field rendering</b> — rebuilt a 2D field of thousands of rice plants with Data-Oriented Design, chunked meshes and a sway shader instead of per-plant GameObjects: <em>30 → 60 FPS on mid-range phones</em>.</li>
+              <li><b>UI draw calls</b> — cut UI draw calls by packing sprites into Sprite Atlases.</li>
+              <li><b>Shaders &amp; build size</b> — custom lightweight mobile shaders; build size trimmed to strict playable-network limits.</li>
+              <li><b>Internal tools &amp; AI</b> — Unity tools that speed up the team, with AI integrated into the workflow.</li>
+            </ul>
+          </div>
+        </li>
+        <li>
+          <div class="when">Aug 2025 – Jul 2026</div>
+          <div class="what">
+            <h3>Unity Developer <span>@ IIT</span></h3>
+            <ul>
+              <li><b>Core architecture</b> — static data and asset management via Addressables; Zenject + Signal Bus for a decoupled codebase.</li>
+              <li><b>Combat &amp; attributes</b> — attribute system with Buff/Debuff, interchangeable Active/Passive skills with CC, DoT and stat effects.</li>
+              <li><b>AI</b> — unit behaviour with State Machines; movement/targeting via the Strategy pattern.</li>
+              <li><b>Progression &amp; economy</b> — equipment upgrade / merge / reforge, teammate star &amp; level-up, gacha.</li>
+              <li><b>Performance</b> — Burst Compiler, Job System and object pooling to remove frame drops in heavy combat.</li>
+            </ul>
+          </div>
+        </li>
+        <li>
+          <div class="when">Jan 2024 – May 2025</div>
+          <div class="what">
+            <h3>Unity Developer <span>@ Maru Studio</span></h3>
+            <ul>
+              <li>Core gameplay features: inventory, in-game shop, interactive tutorials.</li>
+              <li>Code optimization and bug fixing for efficiency and scalability.</li>
+            </ul>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- SKILLS -->
+    <section id="skills" class="section">
+      <div class="section-head"><h2>Skills</h2></div>
+      <div class="skills">
+        <div class="skill-card">
+          <h3>Game development</h3>
+          <p class="chips"><span>Unity</span><span>C#</span><span>Addressables</span><span>Burst</span><span>Job System</span><span>Zenject</span><span>Signal Bus</span><span>Playable Ads</span></p>
+        </div>
+        <div class="skill-card">
+          <h3>Graphics &amp; optimization</h3>
+          <p class="chips"><span>Custom shaders</span><span>Data-Oriented Design</span><span>Mesh chunking</span><span>Draw call reduction</span><span>Sprite Atlas</span><span>Build size</span><span>Object pooling</span></p>
+        </div>
+        <div class="skill-card">
+          <h3>Tools &amp; workflow</h3>
+          <p class="chips"><span>Unity editor tools</span><span>AI in tools</span><span>AI-assisted dev</span><span>Git</span></p>
+        </div>
+        <div class="skill-card">
+          <h3>Languages</h3>
+          <p class="chips"><span>C#</span><span>C++</span><span>English</span><span>Russian</span></p>
+        </div>
+      </div>
+      <div class="edu">
+        <h3>Education</h3>
+        <p><b>Bachelor's in Information Security</b> — ITMO University, Saint Petersburg, Russia · GPA 4.3 / 5.0</p>
+      </div>
+    </section>
+
+    <!-- CV -->
+    <section id="cv" class="section">
+      <div class="section-head">
+        <h2>Curriculum vitae</h2>
+        <p><a href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" download>Download PDF</a> ·
+           <a href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" target="_blank" rel="noopener">Open in new tab</a></p>
+      </div>
+      <object class="cv-frame" data="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf#view=FitH" type="application/pdf">
+        <p class="cv-fallback">Your browser can't show the PDF here —
+          <a href="assets/CV_Truong_Tan_Duong_Unity_Developer.pdf" target="_blank" rel="noopener">open the CV</a>.</p>
+      </object>
+    </section>
+
+    <!-- CONTACT -->
+    <section id="contact" class="section contact">
+      <h2>Let's build something fun.</h2>
+      <p>Open to Unity / gameplay / playable roles.</p>
+      <a class="btn primary big" href="mailto:duongtruong0011@gmail.com">duongtruong0011@gmail.com</a>
+    </section>
+  </main>
+
+  <footer>© <span id="year"></span> Truong Tan Duong · Built for GitHub Pages</footer>
+
+  <!-- Video player modal -->
+  <dialog id="player">
+    <button class="close" aria-label="Close">✕</button>
+    <video id="player-video" controls playsinline></video>
+    <div class="player-info"><h3 id="player-title"></h3><p id="player-desc"></p></div>
+  </dialog>
+
+  <script src="assets/main.js"></script>
+</body>
+</html>
