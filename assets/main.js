@@ -39,9 +39,9 @@ const PROJECTS = [
     tags: ["Playable Ad", "Unity"],
   },
   {
-    slug: "playable-showcase",
-    title: "Playable Showcase",
-    desc: "Gameplay capture of a Unity playable.",
+    slug: "pizza-ready",
+    title: "Pizza Ready",
+    desc: "Playable ad for Pizza Ready.",
     tags: ["Playable Ad", "Unity"],
   },
 ];
