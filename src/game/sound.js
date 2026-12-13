@@ -37,6 +37,7 @@ const SFX = {
   pickup: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.06, 0.12, { gain: 0.35 })),
   fix: () => { tone(784, 0, 0.1, { type: "triangle" }); tone(1175, 0.09, 0.2, { type: "triangle" }); },
   door: () => tone(220, 0, 0.25, { type: "triangle", gain: 0.35, slide: 120 }),
+  whoosh: () => { tone(160, 0, 0.5, { type: "sine", gain: 0.3, slide: 520 }); tone(90, 0.05, 0.45, { type: "triangle", gain: 0.2, slide: 260 }); },
   success: () => [523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.11, 0.2, { gain: 0.35 })),
 };
 

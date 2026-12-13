@@ -46,7 +46,40 @@ const mobileView = () => innerWidth < innerHeight;
 
 world.knows = (id) => id in HOTSPOTS;   // GLB nodes the portfolio no longer uses stay plain props
 world.onActivate = (id) => activate(id);
-world.onMiss = () => { if (currentPanel) closePanel(); };
+world.onMiss = () => { closePanel(); leaveCloseUp(); };
+
+// Small things you can pick up get the Item Inspection close-up; everything else that stays put gets a camera zoom.
+const PICK = new Set(["badge-supercent", "badge-iit", "badge-maru", "phone", "coffee"]);
+const PORTAL = new Set(["door", "window", "exit"]);
+// zoom-in directions (object → camera) where a straight front view fails: Duong sits with his back to the room, and
+// the printer cart stands in front of the bookshelf's lower-left shelves
+const VIEW = { duong: [1, 0.4, 0.35], bookshelf: [0.4, 0.35, 1] };
+world.viewOf = (id) => VIEW[id] ?? null;
+world.kindOf = (id) => PICK.has(id) ? "pick" : PORTAL.has(id) ? "portal" : id === "duong" ? "person" : "zoom";
+// close-ups centre the object in what the panel leaves free (right column on desktop, top part on phones)
+world.freeRect = () => {
+  // below the top HUD and the close-up pill, above the bottom HUD
+  const W = innerWidth, H = innerHeight, top = W <= 720 ? 92 : 104, bottom = 84;
+  if (panel.hidden) return { left: 0, top, width: W, height: H - top - bottom };
+  // the panel slides in: use its settled size (offset sizes ignore the slide-in transform)
+  if (W <= 720) return { left: 0, top, width: W, height: Math.max(140, H - panel.offsetHeight - top - 8) };
+  return { left: 0, top, width: Math.max(200, W - 14 - panel.offsetWidth - 12), height: H - top - bottom };
+};
+const inspectBar = document.createElement("div");
+inspectBar.id = "inspect-bar";
+inspectBar.hidden = true;
+inspectBar.innerHTML = `<span class="ib-tip"></span><button class="chip ib-back"></button>`;
+document.body.appendChild(inspectBar);
+world.onMode = (m) => {
+  document.body.dataset.mode = m;
+  inspectBar.hidden = m !== "inspect" && m !== "focus";
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  inspectBar.querySelector(".ib-tip").textContent = m === "inspect" ? (coarse ? "Drag to turn it" : "Drag to turn it · scroll to bring it closer") : "";
+  inspectBar.querySelector(".ib-back").textContent = m === "inspect" ? "Put it back" : "← Step back";
+};
+inspectBar.querySelector(".ib-back").addEventListener("click", () => { closePanel(); leaveCloseUp(); });
+/** Out of a close-up: the item goes back to its spot, the camera back to the room view. */
+function leaveCloseUp() { world.settle(); }
 world.onHover = (id) => {
   labelEls.forEach((d, k) => d.classList.toggle("near", k === id));
   if (canHover) world.preview(id?.startsWith("play-") ? id.slice(5) : null);
@@ -59,13 +92,21 @@ const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the gras
 
 async function go(name) {
   if (name === sceneName || going) return;
-  if (sceneName) sfx("door");
+  // studio ↔ field goes through the window: fly into the glass, a dusk-coloured fade, arrive close up and pull back
+  const byWindow = (sceneName === "studio" && name === "field") || (sceneName === "field" && name === "studio");
+  if (sceneName) sfx(byWindow ? "whoosh" : "door");
   closePanel();
-  fade.textContent = `Loading ${ROOM_NAME[name]}…`;
-  fade.classList.add("on");
-  await new Promise((r) => setTimeout(r, reduced || !sceneName ? 0 : 300));
-  going = world.enter(name, worldState());
-  try { await going; } finally { going = null; }
+  if (dlg.open) closePlayer();
+  let slow = 0;
+  going = (async () => {
+    if (byWindow) { await world.settle(); await world.leaveByWindow(); }
+    fade.className = byWindow ? "on sky" : "on";
+    fade.textContent = byWindow ? "" : `Loading ${ROOM_NAME[name]}…`;
+    if (byWindow) slow = setTimeout(() => { fade.textContent = `Loading ${ROOM_NAME[name]}…`; }, 900);
+    await new Promise((r) => setTimeout(r, reduced || !sceneName ? 0 : byWindow ? 420 : 300));
+    await world.enter(name, worldState());
+  })();
+  try { await going; } finally { going = null; clearTimeout(slow); }
   sceneName = name;
   document.body.dataset.room = name;
   layer.innerHTML = "";
@@ -73,6 +114,7 @@ async function go(name) {
   $("#btn-back").hidden = name === "studio";
   renderLabels();
   fade.classList.remove("on");
+  if (byWindow) world.arriveByWindow();
   greet(name);
 }
 
@@ -161,24 +203,35 @@ function activate(id) {
   sfx("click");
   if (!has("seen", id) && !EXPLORABLE.includes(id)) markSeen(id);
 
-  if (id.startsWith("play-")) return openPlayer(PLAYABLES.find((p) => "play-" + p.slug === id));
+  if (id.startsWith("play-")) {
+    // walk up to the cabinet, then the video
+    const p = PLAYABLES.find((x) => "play-" + x.slug === id);
+    world.preview(null);
+    // a beat at the cabinet before the video covers it
+    return world.focus(id).then(() => new Promise((r) => setTimeout(r, reduced ? 0 : 220)))
+      .then(() => { if (world.closeup?.current === id) openPlayer(p); });
+  }
   if (id.startsWith("badge-")) {
-    return openPanel("exp:" + id.slice(6));
+    openPanel("exp:" + id.slice(6));
+    return world.inspect(id);
   }
   switch (id) {
-    case "duong":
-      return openPanel("about");
-    case "bookshelf": return openPanel("skills");
-    case "education": return openPanel("education");
-    case "phone": return openPanel("contact");
+    case "duong": openPanel("about"); return world.focus(id);
+    case "bookshelf": openPanel("skills"); return world.focus(id);
+    case "education": openPanel("education"); return world.focus(id);
+    case "phone": openPanel("contact"); return world.inspect(id);
     case "door": return go("arcade");
     case "window": return go("field");
     case "exit": return go("studio");
     case "printer":
-      window.open(PROFILE.cv, "_blank", "noopener");
+      closePanel();
+      window.open(PROFILE.cv, "_blank", "noopener");   // inside the click, or popup blockers stop it
+      world.focus(id);
       return speak("Brrrr… printed. Duong's CV opened in a new tab.");
     case "coffee":
+      closePanel();
       state.coffee++; save();
+      world.inspect(id);
       return speak(COFFEE[Math.min(state.coffee, COFFEE.length) - 1]);
   }
 }
@@ -198,7 +251,7 @@ function openPlayer(p) {
   sfx("open");
   pv.play().catch(() => {});
 }
-function closePlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); }
+function closePlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); leaveCloseUp(); }
 dlg.querySelector(".close").addEventListener("click", closePlayer);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
@@ -373,6 +426,7 @@ function openPanel(kind) {
 }
 function closePanel() {
   if (!currentPanel) return;
+  leaveCloseUp();
   panel.hidden = true;
   currentPanel = null;
   document.body.classList.remove("panel-open");
@@ -385,7 +439,7 @@ panel.querySelector(".panel-close").addEventListener("click", closePanel);
 panelBody.addEventListener("click", (e) => {
   const t = e.target;
   const r = t.closest(".dir-row, .dir-q");
-  if (r?.dataset.open) return openPanel(r.dataset.open);
+  if (r?.dataset.open) { leaveCloseUp(); return openPanel(r.dataset.open); }
   if (r?.dataset.go) { closePanel(); return go(r.dataset.go); }
   if (r?.dataset.href) { window.open(r.dataset.href, "_blank", "noopener"); return; }
   if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
@@ -457,6 +511,7 @@ soundBtn.addEventListener("click", () => {
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || dlg.open) return;
   closePanel();
+  leaveCloseUp();
 });
 
 /* ------------------------------------------------------------------ BOOT */
