@@ -101,7 +101,13 @@ export class World {
     this.engine = new Engine(canvas, !mobile, { stencil: true, preserveDrawingBuffer: false, powerPreference: "high-performance" }, true);
     this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
     addEventListener("resize", () => { this.engine.resize(); this.fitCamera(); });
-    this.engine.runRenderLoop(() => this.scene?.render());
+    let failed = false;
+    this.engine.runRenderLoop(() => {
+      const scene = this.scene;
+      if (!scene?.activeCamera) return;   // a room is still loading
+      try { scene.render(); }
+      catch (e) { if (!failed) { failed = true; console.error(e); } }   // never let one bad frame stop the loop
+    });
   }
 
   // ---------------------------------------------------------------- rooms
