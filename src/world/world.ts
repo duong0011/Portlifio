@@ -45,8 +45,12 @@ import { startLoop } from "./effects";
 import { createSky } from "./sky";
 import { createRiverside } from "./riverside";
 import { createPlayer, type Player } from "./player";
+import { loadKits } from "./kit";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 export type { Kind, Mode, FreeRect };
+
+// the stylised field models (Blender, public/assets/models/kit): characters A-D, riverside props E1-E4
+const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "env_E1", "env_E2", "env_E3", "env_E4"];
 
 export type RoomName = "studio" | "arcade" | "field";
 
@@ -140,6 +144,8 @@ export class World {
     this.scene = scene;
     this.room = room;
 
+    // the field's stylised models (characters, riverside props) load alongside the room
+    const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => `assets/models/kit/${f}.glb`), scene) : null;
     let cam: Camera | null = null;
     try {
       const c = await LoadAssetContainerAsync(`assets/models/${room}.glb`, scene);
@@ -163,8 +169,9 @@ export class World {
     if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
     if (room === "field") {
       // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river); the player walks there
-      const river = createRiverside(scene, this.camera!);
-      this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river);
+      const kit = (await fieldKit) ?? new Map();
+      const river = createRiverside(scene, this.camera!, kit);
+      this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, kit.get("char_player"));
     }
     if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
     this.setupLabels();

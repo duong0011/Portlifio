@@ -9,13 +9,14 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Geo, T, lin, type Riverside } from "./riverside";
 import type { Grass } from "./grass";
+import type { Model } from "./kit";
 
 const WALK = 3.2, RUN = 6.2, TURN = 12, REACH = 2.2, KEEP_TALKING = 3.4;
 const BOUNDS = { minX: -80, maxX: 80, maxZ: 3 };
 const SIGNPOST = { x: -2.2, z: -4, r: 0.3 };
 
 export type Player = ReturnType<typeof createPlayer>;
-export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass | null, river: Riverside) {
+export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass | null, river: Riverside, model?: Model) {
   const engine = scene.getEngine();
   const canvas = engine.getRenderingCanvas()!;
   // the arrow keys walk now: the camera no longer turns with them
@@ -25,9 +26,10 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const mat = new StandardMaterial("player", scene);
   mat.diffuseColor = Color3.White();
   mat.specularColor = Color3.Black();
-  mat.emissiveColor = new Color3(0.06, 0.06, 0.08);   // never a black shape against the night grass
+  mat.emissiveColor = new Color3(0.15, 0.16, 0.2);    // never a dark shape against the night grass: its colours read
   const HOODIE = lin("#FFB547"), JEANS = lin("#2E3D5C"), SKIN = lin("#E2B48C"), CAP = lin("#2BB5C9"), SHOE = lin("#EDEAE2"), HAIR = lin("#1D1611"), PACK = lin("#3B4252");
   const root = new TransformNode("player", scene);
+  const legs: TransformNode[] = [], arms: TransformNode[] = [];
   const part = (name: string, pivot: Vector3, build: (g: Geo) => void) => {
     const node = new TransformNode(name, scene);
     node.parent = root; node.position.copyFrom(pivot);
@@ -38,26 +40,51 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     m.parent = node;
     return node;
   };
-  // the figure faces +z (local); boxes are placed relative to each pivot
-  part("player_body", Vector3.Zero(), (g) => {
-    g.box(0.36, 0.62, 0.24, T(0, 1.18, 0), HOODIE);
-    g.box(0.38, 0.12, 0.26, T(0, 0.86, 0), JEANS);
-    g.box(0.3, 0.38, 0.14, T(0, 1.2, -0.19), PACK);
-    g.box(0.24, 0.26, 0.24, T(0, 1.65, 0.0), SKIN);
-    g.box(0.26, 0.1, 0.26, T(0, 1.82, -0.01), CAP);
-    g.box(0.22, 0.03, 0.14, T(0, 1.78, 0.17), CAP);
-    g.box(0.26, 0.12, 0.06, T(0, 1.7, -0.13), HAIR);
-    g.box(0.05, 0.05, 0.02, T(-0.06, 1.67, 0.12), HAIR);
-    g.box(0.05, 0.05, 0.02, T(0.06, 1.67, 0.12), HAIR);
-  });
-  const legs = [-0.1, 0.1].map((x, k) => part("player_leg" + k, new Vector3(x, 0.86, 0), (g) => {
-    g.box(0.15, 0.78, 0.16, T(0, -0.4, 0), JEANS);
-    g.box(0.16, 0.1, 0.26, T(0, -0.81, 0.04), SHOE);
-  }));
-  const arms = [-0.24, 0.24].map((x, k) => part("player_arm" + k, new Vector3(x, 1.44, 0), (g) => {
-    g.box(0.12, 0.56, 0.13, T(0, -0.27, 0), HOODIE);
-    g.box(0.1, 0.1, 0.1, T(0, -0.6, 0), SKIN);
-  }));
+  // the figure faces +z (local). The kit's char_player: each part on its own pivot (body on the floor, legs at the hips,
+  // arms at the shoulders), its triangles relative to that pivot. Without it: the old box figure.
+  if (model) {
+    const of = (role: string) => model.parts.filter((p) => p.role === role);
+    const node = (role: string) => {
+      const parts = of(role);
+      return part("player_" + role, parts[0]?.pivot ?? Vector3.Zero(), (g) => { for (const p of parts) g.add(p, T(-p.pivot.x, -p.pivot.y, -p.pivot.z)); });
+    };
+    node("body");
+    // legs[0] / arms[0] on the -x side, [1] on +x: the same side swings in opposite phase
+    const sides = (a: string, b: string) => [a, b].sort((u, v) => (of(u)[0]?.pivot.x ?? 0) - (of(v)[0]?.pivot.x ?? 0));
+    legs.push(...sides("legL", "legR").map(node));
+    arms.push(...sides("armL", "armR").map(node));
+  } else boxes();
+  function boxes() {
+    part("player_body", Vector3.Zero(), (g) => {
+      g.box(0.36, 0.62, 0.24, T(0, 1.18, 0), HOODIE);
+      g.box(0.38, 0.12, 0.26, T(0, 0.86, 0), JEANS);
+      g.box(0.3, 0.38, 0.14, T(0, 1.2, -0.19), PACK);
+      g.box(0.24, 0.26, 0.24, T(0, 1.65, 0.0), SKIN);
+      g.box(0.26, 0.1, 0.26, T(0, 1.82, -0.01), CAP);
+      g.box(0.22, 0.03, 0.14, T(0, 1.78, 0.17), CAP);
+      g.box(0.26, 0.12, 0.06, T(0, 1.7, -0.13), HAIR);
+      g.box(0.05, 0.05, 0.02, T(-0.06, 1.67, 0.12), HAIR);
+      g.box(0.05, 0.05, 0.02, T(0.06, 1.67, 0.12), HAIR);
+    });
+    legs.push(...[-0.1, 0.1].map((x, k) => part("player_leg" + k, new Vector3(x, 0.86, 0), (g) => {
+      g.box(0.15, 0.78, 0.16, T(0, -0.4, 0), JEANS);
+      g.box(0.16, 0.1, 0.26, T(0, -0.81, 0.04), SHOE);
+    })));
+    arms.push(...[-0.24, 0.24].map((x, k) => part("player_arm" + k, new Vector3(x, 1.44, 0), (g) => {
+      g.box(0.12, 0.56, 0.13, T(0, -0.27, 0), HOODIE);
+      g.box(0.1, 0.1, 0.1, T(0, -0.6, 0), SKIN);
+    })));
+  }
+  const hip = legs[0]?.position.y ?? 0.86;
+  // how far the toe reaches out from under the hip: a swinging leg puts it (or the heel) lower than the hip's height
+  let toe = 0.17;
+  if (model) {
+    const P = model.parts.find((q) => q.role === "legL")!.p;
+    let low = Infinity;
+    for (let k = 1; k < P.length; k += 3) low = Math.min(low, P[k]);
+    toe = 0;
+    for (let k = 1; k < P.length; k += 3) if (P[k] < low + 0.04) toe = Math.max(toe, Math.abs(P[k + 1]));
+  }
   const meshes = root.getChildMeshes();
   for (const m of meshes) m.isPickable = false;
   const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: unknown): void } | undefined;
@@ -196,21 +223,25 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       pos.x += Math.sin(yaw) * speed * dt;
       pos.z += Math.cos(yaw) * speed * dt;
       collide();
-      const before = Math.floor(phase / Math.PI);
+      const step = () => Math.floor((phase - Math.PI / 2) / Math.PI);   // a foot lands where the swing is widest
+      const before = step();
       phase += (speed * dt * Math.PI) / (speed > WALK + 0.5 ? 1.05 : 0.7);   // one footfall per stride (0.7 m walking, 1.05 m running)
       // a footfall each half cycle, left and right in turn: the grass parts under that foot only
-      if (Math.floor(phase / Math.PI) !== before) {
-        const side = Math.floor(phase / Math.PI) % 2 ? 1 : -1, ahead = 0.18;
+      if (step() !== before) {
+        const side = step() % 2 ? 1 : -1, ahead = 0.3;
         grass?.footstep(pos.x + Math.cos(yaw) * 0.11 * side + Math.sin(yaw) * ahead, pos.z - Math.sin(yaw) * 0.11 * side + Math.cos(yaw) * ahead);
       }
     }
-    // walk cycle: legs and arms swing with the speed; a small bob
-    const amp = Math.min(1, speed / WALK) * (speed > WALK + 0.5 ? 0.75 : 0.55);
+    // walk cycle: legs and arms swing with the speed. Swinging about the hip lifts the feet by hip (1 - cos): the body
+    // comes down by as much, so the standing foot stays on the ground (lowest where the legs are widest apart);
+    // running adds a little flight between the steps
+    const running = speed > WALK + 0.5;
+    const amp = Math.min(1, speed / WALK) * (running ? 0.7 : 0.45);
     const sw = Math.sin(phase) * amp;
     legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
     const talkWave = talking ? Math.sin(performance.now() / 160) * 0.25 : 0;
     arms[0].rotation.x = -sw * 0.9; arms[1].rotation.x = sw * 0.9 - (talking ? 0.6 + talkWave : 0);
-    root.position.set(pos.x, Math.abs(Math.cos(phase)) * 0.05 * Math.min(1, speed / WALK), pos.z);
+    root.position.set(pos.x, -hip * (1 - Math.cos(sw)) + toe * Math.abs(Math.sin(sw)) + (running ? Math.abs(Math.cos(phase)) * 0.07 : 0), pos.z);
     root.rotation.y = yaw;
 
     // the camera target follows, the same distance ahead of the player as at the start
