@@ -267,11 +267,14 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     e.style.visibility = p.behind ? "hidden" : "";
   };
 
-  const floorAt = (x: number, z: number) => river.groundY(x, z);
+  // walkable ground with height (festival/ground.ts), when the festival sets one; else the bank is the edge
+  let ground: { constrain(x: number, z: number): [number, number]; y(x: number, z: number): number } | null = null;
+  const floorAt = (x: number, z: number) => river.groundY(x, z) + (ground?.y(x, z) ?? 0);
   const collide = () => {
     pos.x = Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, pos.x));
     pos.z = Math.min(BOUNDS.maxZ, pos.z);
-    pos.z = Math.max(river.bankZ(pos.x) + 0.7, pos.z);
+    if (ground) [pos.x, pos.z] = ground.constrain(pos.x, pos.z);
+    else pos.z = Math.max(river.bankZ(pos.x) + 0.7, pos.z);
     for (const o of [...river.obstacles, ...river.standing()]) {
       const dx = pos.x - o.x, dz = pos.z - o.z, d = Math.hypot(dx, dz), r = o.r + 0.28;
       if (d < r && d > 1e-4) { pos.x = o.x + (dx / d) * r; pos.z = o.z + (dz / d) * r; }
@@ -503,6 +506,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     teleport(x: number, z: number, faceYaw = yaw) { seat = null; glide = null; faceTo = null; pos.x = x; pos.z = z; yaw = lastYaw = faceYaw; follow = true; feet.reset(); },
     get state() { return { x: pos.x, z: pos.z, yaw, seated: !!seat, sitting: seat ? sitting.phase : null, food: food ? food.bites : null, action: act?.label ?? null, talking: talking?.i ?? null }; },
     act: () => action(),
+    /** Walkable ground with height (festival/ground.ts); null goes back to the flat field. */
+    setGround(g: typeof ground) { ground = g; },
     get gait() { return { cycle, speed, moveW, runW, sitW, talkW }; },
     /** For tests: the last frame of a bite (the lips, the food's bite point, the wrist). */
     get bite() { return probe; },

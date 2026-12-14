@@ -3,7 +3,7 @@ import { HOTSPOTS, SHORT } from "./hotspots.js";
 import { painters } from "./painters.js";
 import { sfx, setSound } from "./sound.js";
 import { World } from "../world/world";
-import { createFair } from "../world/fair";
+import { createFair, SPOTS } from "../world/fair";
 import { openMiniGame, closeMiniGame } from "./minigames.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -92,6 +92,19 @@ world.onHover = (id) => {
 let sceneName = null, going = null;
 /** The Tết fair's game booths on the field (world/fair.ts); null in the other rooms. */
 let fair = null;
+// The field is Tết Bên Sông (GDD v2, src/festival): the festival's map (festival/stage.ts) and its night, loaded as their
+// own chunk when the field opens. ?blockout shows the grey block-out with its measuring panel instead of the stage (a dev
+// tool); ?nofestival leaves the field as it was (the fair alone).
+const QUERY = new URLSearchParams(location.search);
+const BLOCKOUT = QUERY.has("blockout");
+const FESTIVAL = !QUERY.has("nofestival");
+let blockout = null, stage = null, festival = null;
+// with the festival the fishing spot gives way to the lantern pier (GDD v2: "chỗ câu cá chuyển thành bến hoa đăng"), and
+// the fair's darts and ring toss booths play the festival's A03 and A04
+if (FESTIVAL) { const i = SPOTS.findIndex((s) => s.id === "fishing"); if (i >= 0) SPOTS.splice(i, 1); }
+const FESTIVAL_BOOTH = { darts: "A03", rings: "A04" };
+/** Where the player stands at a fair booth (fair.ts's frame on the quay, near enough for the festival's markers). */
+const boothAt = (id) => { const s = SPOTS.find((q) => q.id === id); return s && world.river ? [s.x + s.px, world.river.bankZ(s.x) + s.lateral + s.pz] : null; };
 const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the grass field" };
 
 async function go(name) {
@@ -107,6 +120,9 @@ async function go(name) {
   if (dlg.open) closePlayer();
   closeMiniGame();
   fair?.dispose(); fair = null;
+  festival?.dispose(); festival = null;
+  stage?.dispose(); stage = null;
+  blockout?.dispose(); blockout = null;
   let slow = 0;
   going = (async () => {
     if (trip) { await world.settle(); await world.leaveFor(name); }
@@ -122,8 +138,24 @@ async function go(name) {
   layer.innerHTML = "";
   if (name === "field") {
     buildField();
-    if (world.player && world.river && world.kit) fair = createFair(world.scene, world.camera, world.player, world.river, world.kit, (id) => { sfx("open"); openMiniGame(id); });
+    if (world.player && world.river && world.kit) fair = createFair(world.scene, world.camera, world.player, world.river, world.kit, (id) => {
+      if (festival && FESTIVAL_BOOTH[id] && festival.play(FESTIVAL_BOOTH[id])) return;   // the festival's darts and ring toss
+      sfx("open"); openMiniGame(id);
+    });
     if (import.meta.env.DEV) window.__fair = fair;
+    if ((FESTIVAL || BLOCKOUT) && world.player && world.river) {
+      const at = sceneName, here = () => sceneName === at && world.room === "field";
+      const look = BLOCKOUT
+        ? import("../world/blockout").then(({ createBlockout }) => { if (here()) blockout = createBlockout(world.scene, world.camera, world.river, world.player, world.grass); })
+        : import("../festival/stage").then(({ createStage }) => { if (here()) stage = createStage(world.scene, world.river, { ownBooths: false }); });
+      look.then(() => import("../festival/festival")).then(({ createFestival }) => {
+        if (!here()) return;
+        const booths = {};
+        for (const [id, act] of Object.entries(FESTIVAL_BOOTH)) { const b = boothAt(id); if (b) booths[act] = b; }
+        festival = createFestival(world.scene, world.river, world.player, { say: (t) => speak(esc(t)), booths });
+        if (import.meta.env.DEV) window.__festival = festival;
+      });
+    }
   }
   $("#btn-back").hidden = name === "studio";
   renderLabels();
@@ -138,7 +170,7 @@ function greet(name) {
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
-    : "Hundreds of thousands of grass blades in a few dozen draw calls, thickest around you. Walk through it with W A S D, and try the Tết fair games along the river!"), 450);
+    : "Hundreds of thousands of grass blades in a few dozen draw calls, thickest around you. Walk through it with W A S D. Tonight is Tết Bên Sông: make a paper lantern at the fair and set it on the river at midnight!"), 450);
 }
 
 const hint = $(".drag-hint");
@@ -335,6 +367,7 @@ const HINTS = [
   ["phone", "The phone on the desk has Duong's email."],
 ];
 function hintText() {
+  if (festival) return esc(festival.hint());   // in the festival, Vịt helps with the lantern
   const next = HINTS.find(([id]) => !has("seen", id));
   if (next) return next[1];
   const play = PLAYABLES.find((p) => !has("seen", "play-" + p.slug));
@@ -539,7 +572,7 @@ addEventListener("keydown", (e) => {
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
 renderProgress();
-go("studio");
+go(BLOCKOUT ? "field" : "studio");
 poke();
 const intro = $("#intro");
 function closeIntro(then) {

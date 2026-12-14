@@ -1,0 +1,303 @@
+// The festival's look in the main game (GDD v2 map): what the grey block-out (world/blockout.ts, ?blockout) stands for,
+// built for the night scene: earth paths and lantern posts along the ring, Sân Đình's plaza with Cây Nêu, the lantern
+// table, the scholar's desk and the wish tree; the gate; the pier with its ramp; the canal with water, walls, the
+// promenade bridge, the arched footbridge and the food boats; the market's stalls, the bánh chưng stove and the flower
+// market; the games square's lion yard and lô tô stage (and darts and ring toss booths when the fair's are not used);
+// the star hill and the firefly pond. Static: meshes are merged per material; obstacles go into river.obstacles.
+// The riverside's railing, kerb and bench where the pier meets the promenade are hidden (their triangles collapsed,
+// restored on dispose), so the way onto the pier is open. Low poly and flat-coloured: the art pass replaces it.
+import type { Scene } from "@babylonjs/core/scene";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Riverside } from "../world/riverside";
+import { ANCHOR, AXIS, CANAL, GATE, HILL, HUB, PIER, POND, RING, pathGraph, type XZ } from "./layout.ts";
+import { DISHES } from "./slice.ts";
+import { FOOTBRIDGE_RISE } from "./ground.ts";
+
+export interface StageOpts {
+  /** Build the darts and ring toss booths in Sân Hội (false when the fair's booths are used). */
+  ownBooths?: boolean;
+}
+
+const PALETTE = {
+  earth: "#4e4032", stone: "#8c877c", plaza: "#6d5f52", wood: "#8a6440", darkwood: "#4f3522", red: "#9e2a22", gold: "#d9a441",
+  cream: "#efe6d2", water: "#16404e", leaf: "#2f5a2c", mound: "#2c4626", pot: "#26221f", brick: "#7a3b2a", cloth: "#b5352b",
+  mai: "#f6c945", dao: "#f28fb0", bamboo: "#c9b27a", paper: "#c9302c",
+};
+/** Lantern colours by zone (GDD v2: each zone its own light colour). */
+const ZONE_LIGHT = { market: "#ffcc4d", games: "#ff5a3c", garden: "#9be37a", hub: "#ffd86b", river: "#fff0c8" };
+
+export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}) {
+  const bank = river.bankZ, bank0 = bank(AXIS.x);
+  const mats = new Map<string, StandardMaterial>();
+  const mat = (hex: string, opt: { glow?: boolean; alpha?: number; spec?: number } = {}) => {
+    const key = hex + (opt.glow ? "g" : "") + (opt.alpha ?? 1);
+    let m = mats.get(key);
+    if (!m) {
+      m = new StandardMaterial("stage_" + key, scene);
+      const c = Color3.FromHexString(hex);
+      if (opt.glow) { m.disableLighting = true; m.emissiveColor = c.scale(0.75); }
+      else { m.diffuseColor = c; m.emissiveColor = c.scale(0.22); m.specularColor = new Color3(opt.spec ?? 0.05, opt.spec ?? 0.05, opt.spec ?? 0.05); }
+      if (opt.alpha !== undefined) m.alpha = opt.alpha;
+      mats.set(key, m);
+    }
+    return m;
+  };
+  const parts = new Map<StandardMaterial, Mesh[]>();
+  const add = (m: Mesh, material: StandardMaterial) => { m.isPickable = false; const l = parts.get(material) ?? []; l.push(m); parts.set(material, l); return m; };
+  const obstacles: { x: number; z: number; r: number }[] = [];
+  const block = (x: number, z: number, r: number) => obstacles.push({ x, z, r });
+  const box = (c: XZ, w: number, d: number, h: number, hex: string, y0 = 0, rotY = 0, o: { glow?: boolean } = {}) => {
+    const m = CreateBox("stage_box", { width: w, height: h, depth: d }, scene);
+    m.position.set(c[0], y0 + h / 2, c[1]); m.rotation.y = rotY;
+    return add(m, mat(hex, o));
+  };
+  const cyl = (c: XZ, dTop: number, dBot: number, h: number, hex: string, y0 = 0, tess = 12, o: { glow?: boolean } = {}) => {
+    const m = CreateCylinder("stage_cyl", { diameterTop: dTop, diameterBottom: dBot, height: h, tessellation: tess }, scene);
+    m.position.set(c[0], y0 + h / 2, c[1]);
+    return add(m, mat(hex, o));
+  };
+  const ball = (c: XZ, d: number, hex: string, y: number, o: { glow?: boolean } = {}) => {
+    const m = CreateSphere("stage_ball", { diameter: d, segments: 4 }, scene); m.position.set(c[0], y, c[1]);
+    return add(m, mat(hex, o));
+  };
+  /** A flat strip on the ground from a to b. */
+  const strip = (a: XZ, b: XZ, w: number, hex: string, y = 0.03) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w, len + w * 0.5, 0.03, hex, y - 0.015, Math.atan2(b[0] - a[0], b[1] - a[1]));
+  };
+  /** A post with a hanging lantern (zone colour). */
+  const lanternPost = (c: XZ, hex: string) => {
+    cyl(c, 0.08, 0.1, 2.3, PALETTE.darkwood);
+    box([c[0], c[1]], 0.05, 0.05, 0.05, PALETTE.darkwood, 2.3);
+    ball(c, 0.42, hex, 2.0, { glow: true });
+  };
+
+  // ------------------------------------------------------------ paths, and lanterns along them
+  const g = pathGraph(bank);
+  strip([AXIS.x, AXIS.from], [AXIS.x, bank0 + 5.8], AXIS.width, PALETTE.earth);
+  const skip = new Set(["S-G", "G-RS", "RS-H", "H-HN", "HN-PM", "PM-Q", "Q-PIER", "RNW-PM", "RNE-PM"]);
+  for (const [a, b] of g.e) {
+    const k = `${a}-${b}`; if (skip.has(k)) continue;
+    const w = ["G-T", "G-F", "W-FB0", "FB1-A15", "RW-W", "RE-E"].includes(k) ? 2.5 : ["H-XW", "XW-W", "H-XE", "XE-E"].includes(k) ? 3 : RING.width;
+    if (k === "FB0-FB1") continue;   // the footbridge
+    strip(g.n[a], g.n[b], w, PALETTE.earth);
+    // lanterns every 12 m on the ring's inner side
+    const len = Math.hypot(g.n[b][0] - g.n[a][0], g.n[b][1] - g.n[a][1]);
+    if (w !== RING.width || len < 6) continue;
+    const zone = Math.max(g.n[a][0], g.n[b][0]) > 30 ? ZONE_LIGHT.market : Math.min(g.n[a][0], g.n[b][0]) < -30 ? ZONE_LIGHT.games : ZONE_LIGHT.garden;
+    for (let s = 6; s < len; s += 12) {
+      const u = s / len, x = g.n[a][0] + (g.n[b][0] - g.n[a][0]) * u, z = g.n[a][1] + (g.n[b][1] - g.n[a][1]) * u;
+      const nx = -(g.n[b][1] - g.n[a][1]) / len, nz = (g.n[b][0] - g.n[a][0]) / len, side = Math.sign((HUB.c[0] - x) * nx + (HUB.c[1] - z) * nz) || 1;
+      const p: XZ = [x + nx * side * (RING.width / 2 + 0.5), z + nz * side * (RING.width / 2 + 0.5)];
+      lanternPost(p, zone); block(p[0], p[1], 0.2);
+    }
+  }
+  // along the axis: apricot pots and lanterns (GDD: "hai bên chậu mai")
+  for (let z = -6; z > bank0 + 8; z -= 6) for (const s of [-1, 1]) {
+    if (Math.abs(z - HUB.c[1]) < HUB.r + 1) continue;
+    const c: XZ = [AXIS.x + s * (AXIS.width / 2 + 0.7), z];
+    cyl(c, 0.5, 0.36, 0.42, PALETTE.brick); ball([c[0], c[1]], 0.85, PALETTE.mai, 0.85); block(c[0], c[1], 0.3);
+  }
+
+  // ------------------------------------------------------------ Sân Đình: plaza, Cây Nêu, table, scholar, wish tree
+  cyl(HUB.c, HUB.r * 2, HUB.r * 2, 0.04, PALETTE.plaza, 0.02, 48);
+  cyl(HUB.c, (HUB.r - 1.5) * 2, (HUB.r - 1.5) * 2, 0.04, PALETTE.stone, 0.03, 48);
+  cyl(HUB.c, 0.22, 0.34, HUB.neu, PALETTE.bamboo, 0, 10);
+  box([HUB.c[0] + 0.8, HUB.c[1]], 1.4, 0.06, 3.6, PALETTE.cloth, HUB.neu - 6);
+  ball(HUB.c, 0.9, PALETTE.gold, HUB.neu + 0.2, { glow: true });
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; ball([HUB.c[0] + Math.cos(a) * 0.7, HUB.c[1] + Math.sin(a) * 0.7], 0.3, ZONE_LIGHT.hub, HUB.neu - 1.2, { glow: true }); }
+  cyl(HUB.c, 1.4, 1.6, 0.4, PALETTE.stone);
+  block(HUB.c[0], HUB.c[1], 0.8);
+  // the lantern table
+  box([-6, -23], 2.4, 1.4, 0.1, PALETTE.wood, 0.8);
+  for (const [dx, dz] of [[-1, -0.55], [1, -0.55], [-1, 0.55], [1, 0.55]]) box([-6 + dx, -23 + dz], 0.1, 0.1, 0.8, PALETTE.darkwood);
+  block(-6, -23, 1.3);
+  // the scholar's desk (A09): a low table on a mat, red paper, the scholar sitting behind it
+  const [sx, sz] = ANCHOR.A09;
+  box([sx, sz], 3, 2.2, 0.02, PALETTE.leaf, 0.03);
+  box([sx, sz], 2.0, 0.9, 0.35, PALETTE.darkwood, 0.05);
+  box([sx, sz + 0.1], 0.7, 0.5, 0.01, PALETTE.paper, 0.4);
+  box([sx - 0.2, sz - 0.9], 0.5, 0.45, 0.55, PALETTE.cream, 0.05);
+  ball([sx - 0.2, sz - 0.9], 0.3, "#c99a72", 0.82);
+  cyl([sx - 0.2, sz - 0.9], 0.18, 0.18, 0.12, PALETTE.darkwood, 0.94, 8);
+  block(sx, sz, 1.2);
+  // the wish tree (A10): trunk, canopy, red tags
+  const [wx, wz] = ANCHOR.A10;
+  cyl([wx, wz], 0.35, 0.55, 2.6, PALETTE.darkwood);
+  for (const [dx, dy, dz, d] of [[0, 3.1, 0, 2.6], [0.9, 2.7, 0.4, 1.8], [-0.8, 2.8, -0.3, 1.9], [0.2, 3.6, -0.5, 1.6]]) ball([wx + dx, wz + dz], d, PALETTE.leaf, dy);
+  for (let k = 0; k < 14; k++) { const a = k * 2.4, r = 1.0 + (k % 3) * 0.3; box([wx + Math.cos(a) * r, wz + Math.sin(a) * r], 0.12, 0.02, 0.26, PALETTE.cloth, 1.9 + (k % 4) * 0.25); }
+  block(wx, wz, 1.2);
+
+  // ------------------------------------------------------------ the gate
+  for (const s of [-1, 1]) { box([s * GATE.half, GATE.z], 0.5, 0.5, GATE.height, PALETTE.red); box([s * GATE.half, GATE.z], 0.7, 0.7, 0.3, PALETTE.gold, GATE.height); block(s * GATE.half, GATE.z, 0.45); }
+  box([0, GATE.z], GATE.half * 2 + 1.4, 0.5, 0.35, PALETTE.red, GATE.height - 0.5);
+  {
+    const W = 1024, H = 160, tex = new DynamicTexture("stage_gate", { width: W, height: H }, scene, true);
+    const c = tex.getContext() as unknown as CanvasRenderingContext2D;
+    c.fillStyle = "#9e2a22"; c.fillRect(0, 0, W, H); c.strokeStyle = "#d9a441"; c.lineWidth = 10; c.strokeRect(8, 8, W - 16, H - 16);
+    c.fillStyle = "#ffd86b"; c.font = "800 92px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CHÚC MỪNG NĂM MỚI", W / 2, H / 2 + 6, W - 60);
+    tex.update();
+    const m = new StandardMaterial("stage_gate", scene); m.emissiveTexture = tex; m.diffuseTexture = tex; m.disableLighting = true; m.backFaceCulling = false;
+    mats.set("gate-sign", m);
+    for (const s of [-1, 1]) {
+      const p = CreatePlane("stage_gate_sign", { width: GATE.half * 2 - 0.4, height: 1.0 }, scene);
+      p.position.set(0, GATE.height - 1.15, GATE.z + s * 0.27); p.rotation.y = s > 0 ? 0 : Math.PI;
+      add(p, m);
+    }
+  }
+
+  // ------------------------------------------------------------ the pier and its ramp, lanterns at its end
+  const pz1 = bank0 - PIER.length;
+  box([AXIS.x, (bank0 + pz1) / 2], PIER.half * 2, bank0 - pz1, 0.25, PALETTE.wood, PIER.top - 0.25);
+  for (let k = 0; k < Math.floor(PIER.length / 0.6); k++) box([AXIS.x, bank0 - 0.3 - k * 0.6], PIER.half * 2 - 0.1, 0.04, 0.012, PALETTE.darkwood, PIER.top);
+  for (const s of [-1, 1]) {
+    box([AXIS.x + s * (PIER.half - 0.1), (bank0 + pz1) / 2], 0.1, bank0 - pz1, 0.08, PALETTE.darkwood, PIER.top + 0.85);
+    for (let z = bank0 - 1; z >= pz1; z -= 3) { box([AXIS.x + s * (PIER.half - 0.1), z], 0.14, 0.14, 0.9, PALETTE.darkwood, PIER.top); cyl([AXIS.x + s * (PIER.half - 0.4), z], 0.3, 0.3, 2.4, PALETTE.darkwood, -2.1, 8); }
+    lanternPost([AXIS.x + s * (PIER.half - 0.2), pz1 + 0.4], ZONE_LIGHT.river);
+  }
+  box([AXIS.x, pz1 + 0.07], PIER.half * 2, 0.14, 0.9, PALETTE.darkwood, PIER.top);   // the end rail
+  box([AXIS.x, bank0 + 0.6], PIER.half * 2, 1.2, 0.04, PALETTE.wood, PIER.top / 2 - 0.02);   // the ramp (ground.ts raises the player over it)
+
+  // ------------------------------------------------------------ the canal: water, walls, bridges, boats
+  const cx = (CANAL.x0 + CANAL.x1) / 2, cw = CANAL.x1 - CANAL.x0, cz0 = bank(cx) + 0.5;
+  box([cx, (cz0 + CANAL.south) / 2], cw, cz0 - CANAL.south, 0.02, PALETTE.water, -0.08).material = mat(PALETTE.water, { spec: 0.6 });
+  for (const wx of [CANAL.x0, CANAL.x1]) box([wx, (cz0 + CANAL.south) / 2], 0.35, cz0 - CANAL.south, 0.75, PALETTE.stone, -0.6);
+  box([cx, CANAL.south], cw + 0.35, 0.35, 0.75, PALETTE.stone, -0.6);
+  box([cx, bank(cx) + 3], cw + 2, 5.6, 0.12, PALETTE.stone, 0.0);   // the promenade's bridge over the mouth
+  // the footbridge: an arch of planks and two curved rails (ground.ts: its top FOOTBRIDGE_RISE)
+  const span = cw + 2, n = 9;
+  for (let k = 0; k < n; k++) {
+    const x0 = CANAL.x0 - 1 + (k * span) / n, w = span / n, u = (k + 0.5) / n, y = FOOTBRIDGE_RISE * Math.sin(Math.PI * u * u * (3 - 2 * u));
+    box([x0 + w / 2, CANAL.bridgeZ], w + 0.05, CANAL.bridgeHalf * 2, 0.12, PALETTE.wood, y - 0.1);
+    for (const s of [-1, 1]) box([x0 + w / 2, CANAL.bridgeZ + s * (CANAL.bridgeHalf - 0.05)], w + 0.05, 0.08, 0.08, PALETTE.red, y + 0.8);
+    if (k % 2 === 0) for (const s of [-1, 1]) box([x0 + w / 2, CANAL.bridgeZ + s * (CANAL.bridgeHalf - 0.05)], 0.08, 0.08, 0.8, PALETTE.red, y);
+  }
+  // the food boats: hull, awning, a lantern each (one per dish, moored by its stand)
+  for (const d of DISHES) {
+    const c: XZ = [cx - 2.2, d.at[1]];
+    box(c, 2.0, 4.4, 0.45, PALETTE.darkwood, -0.1);
+    box([c[0], c[1]], 1.7, 1.6, 0.06, PALETTE.cloth, 1.35);
+    for (const [dx, dz] of [[-0.75, -0.7], [0.75, -0.7], [-0.75, 0.7], [0.75, 0.7]]) box([c[0] + dx, c[1] + dz], 0.06, 0.06, 1.0, PALETTE.darkwood, 0.35);
+    ball([c[0], c[1] + 1.6], 0.35, ZONE_LIGHT.market, 1.1, { glow: true });
+    box([c[0], c[1] - 0.4], 0.5, 0.5, 0.3, PALETTE.pot, 0.35);
+  }
+
+  // ------------------------------------------------------------ Chợ Bến: stalls, the bánh chưng stove, the flower market
+  const stall = (c: XZ, roof: string, faceX: number) => {
+    box(c, 3.2, 2.6, 0.9, PALETTE.wood, 0);                       // counter
+    for (const [dx, dz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2]]) box([c[0] + dx, c[1] + dz], 0.1, 0.1, 2.5, PALETTE.darkwood);
+    box(c, 3.6, 3.0, 0.15, roof, 2.5);
+    ball([c[0] + faceX * 1.7, c[1]], 0.35, ZONE_LIGHT.market, 2.2, { glow: true });
+  };
+  for (const z of [-46, -40, -30]) { stall([49, z], PALETTE.cloth, 1); block(49, z, 1.6); }
+  const [px, pz] = ANCHOR.A08;
+  box([px, pz], 4, 3, 0.6, PALETTE.brick);                          // the stove
+  cyl([px, pz], 1.5, 1.3, 1.0, PALETTE.pot, 0.6, 16);                // the pot
+  box([px, pz], 1.6, 0.12, 0.08, PALETTE.wood, 1.62);                 // its lid's handle
+  block(px, pz, 1.8);
+  for (const z of [-44, -40, -32, -28]) {
+    box([75, z], 3, 2.4, 0.8, PALETTE.wood);
+    const hex = z < -36 ? PALETTE.mai : PALETTE.dao;
+    for (let k = 0; k < 5; k++) { const c: XZ = [74 + (k % 3) * 0.9, z - 0.7 + Math.floor(k / 3) * 1.2]; cyl(c, 0.35, 0.26, 0.3, PALETTE.brick, 0.8, 8); ball(c, 0.7, hex, 1.5); }
+    block(75, z, 1.3);
+  }
+
+  // ------------------------------------------------------------ Sân Hội: lion yard and drum, the lô tô stage, booths
+  const [lx, lz] = ANCHOR.A11;
+  cyl([lx, lz], 14, 14, 0.04, "#4f3a30", 0.02, 40);
+  cyl([lx, lz], 1.2, 1.2, 0.9, PALETTE.red, 0.5, 18);                // the drum on its stand
+  cyl([lx, lz], 1.25, 1.25, 0.05, PALETTE.cream, 1.4, 18);
+  box([lx, lz], 0.9, 0.9, 0.5, PALETTE.darkwood);
+  block(lx, lz, 0.8);
+  const [ox, oz] = ANCHOR.A06;
+  box([ox, oz], 10, 6, 0.8, PALETTE.red);
+  box([ox, oz - 2.6], 10, 0.3, 2.6, PALETTE.darkwood, 0.8);
+  box([ox, oz - 2.4], 6, 0.1, 1.0, PALETTE.gold, 2.6);
+  box([ox, oz], 1.6, 0.8, 0.75, PALETTE.wood, 0.8);
+  for (const s of [-1, 1]) lanternPost([ox + s * 5.4, oz + 3.2], ZONE_LIGHT.games);
+  block(ox, oz, 3.5); block(ox - 3.5, oz, 2.6); block(ox + 3.5, oz, 2.6);
+  if (opts.ownBooths) for (const id of ["A03", "A04"] as const) {
+    const c = ANCHOR[id];
+    box([c[0], c[1] - 0.6], 4, 1.2, 1.0, PALETTE.wood);
+    box([c[0], c[1] - 1.4], 4, 0.2, 2.6, PALETTE.red);
+    box([c[0], c[1] - 0.6], 4.4, 1.8, 0.12, PALETTE.cloth, 2.6);
+    block(c[0], c[1] - 0.8, 1.8);
+  }
+
+  // ------------------------------------------------------------ Vườn Xuân: the star hill and the firefly pond
+  const hill = CreateCylinder("stage_hill", { diameterTop: 2.4, diameterBottom: HILL.r * 2, height: HILL.top, tessellation: 40 }, scene);
+  hill.position.set(HILL.c[0], HILL.top / 2 - 0.12, HILL.c[1]); add(hill, mat(PALETTE.mound));
+  cyl([HILL.c[0] - 0.6, HILL.c[1] + 0.4], 0.6, 0.7, 0.4, PALETTE.stone, HILL.top - 0.15);   // a stone seat at the top
+  cyl(POND.c, POND.r * 2, POND.r * 2, 0.02, PALETTE.water, -0.02, 32).material = mat(PALETTE.water, { spec: 0.6 });
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; ball([POND.c[0] + Math.cos(a) * POND.r, POND.c[1] + Math.sin(a) * POND.r], 0.55, PALETTE.stone, 0.1); }
+  block(POND.c[0], POND.c[1], POND.r - 0.6);
+
+  // ------------------------------------------------------------ merge per material (static)
+  const merged: Mesh[] = [];
+  for (const [m, list] of parts) {
+    const one = Mesh.MergeMeshes(list, true, true, undefined, false, false);
+    if (!one) continue;
+    one.name = "stage_" + m.name; one.material = m; one.isPickable = false; one.freezeWorldMatrix();
+    merged.push(one);
+  }
+  const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: Mesh): void } | undefined;
+  if (glow) for (const m of merged) if (!(m.material as StandardMaterial).disableLighting) glow.addExcludedMesh(m);
+
+  river.obstacles.push(...obstacles);
+
+  // ------------------------------------------------------------ the way onto the pier: hide the railing, kerb and bench there
+  const restore = clearArea(scene, (p) => Math.abs(p.x - AXIS.x) <= PIER.half - 0.3 && p.z > bank0 - 0.9 && p.z < bank0 + 6.4 && p.y < 3,
+    (name) => name.startsWith("riverside_props") || name.startsWith("riverside_lights") || name === "fair_booths" || name === "fair_bulbs");
+
+  return {
+    meshes: merged,
+    dispose() {
+      restore();
+      for (const o of obstacles) { const i = river.obstacles.indexOf(o); if (i >= 0) river.obstacles.splice(i, 1); }
+      for (const m of merged) m.dispose();
+      for (const m of mats.values()) { (m.emissiveTexture as DynamicTexture | null)?.dispose(); m.dispose(); }
+    },
+  };
+}
+export type Stage = ReturnType<typeof createStage>;
+
+/**
+ * Drop the triangles of static meshes that lie wholly inside a region (their three corners pass `inside`), so a merged
+ * mesh loses one piece (a railing's modules, a bench) without being rebuilt: their indices are made degenerate, the
+ * vertices stay. Returns a function that restores them.
+ */
+function clearArea(scene: Scene, inside: (p: Vector3) => boolean, pick: (name: string) => boolean) {
+  const saved: { mesh: Mesh; idx: number[] }[] = [];
+  const v = new Vector3(), w = new Vector3();
+  for (const m of scene.meshes) {
+    if (!(m instanceof Mesh) || !pick(m.name) || m.hasThinInstances || m.skeleton) continue;
+    const pos = m.getVerticesData(VertexBuffer.PositionKind), idx = m.getIndices();
+    if (!pos || !idx) continue;
+    const wm = m.computeWorldMatrix(true), memo = new Map<number, boolean>();
+    const inAt = (i: number) => {
+      let r = memo.get(i);
+      if (r === undefined) { v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); Vector3.TransformCoordinatesToRef(v, wm, w); r = inside(w); memo.set(i, r); }
+      return r;
+    };
+    const out = Array.from(idx);
+    let changed = false;
+    for (let t = 0; t < out.length; t += 3) {
+      if (!inAt(out[t]) || !inAt(out[t + 1]) || !inAt(out[t + 2])) continue;
+      out[t + 1] = out[t + 2] = out[t];
+      changed = true;
+    }
+    if (!changed) continue;
+    saved.push({ mesh: m, idx: Array.from(idx) });
+    m.setIndices(out);
+  }
+  return () => { for (const s of saved) if (!s.mesh.isDisposed()) s.mesh.setIndices(s.idx); };
+}
