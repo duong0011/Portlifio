@@ -569,7 +569,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     if (place(k % 2 ? "env_tet_apricot_tree" : "env_tet_peach_tree", along(Matrix.RotationY(k * 1.3), quay(x, FURNITURE))) || place("env_planter", quay(x, FURNITURE)))
       furniture.push({ x, z: bankZ(x) + FURNITURE, r: 0.5 });
   });
-  for (const x of BENCHES) if (place("env_tet_kumquat", along(Matrix.RotationY(x * 0.07), quay(x + 1.6, FURNITURE)))) furniture.push({ x: x + 1.6, z: bankZ(x + 1.6) + FURNITURE, r: 0.45 });
+  for (const x of BENCHES) if (place("env_tet_kumquat", along(Matrix.RotationY(x * 0.07), quay(x + 2.9, FURNITURE)))) furniture.push({ x: x + 2.9, z: bankZ(x + 2.9) + FURNITURE, r: 0.45 });   // clear of the walk down at x = 1
   // the way down from the meadow: a flower gate over the path, banners and couplets along the lawn's edge, goat mascots
   const TET = { gate: 1.4, gateLat: 7.6 };
   if (place("env_tet_gate", quay(TET.gate, TET.gateLat)))
@@ -785,6 +785,11 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     lines: (i: number) => lineSets[i],
     /** What person i sells (a vendor), else null. */
     sells: (i: number) => people[i].kind === "vendor" ? kindOf[people[i].stall!] : null,
+    /** The ground's height: the promenade's paving stands a little proud of the grass. */
+    groundY(x: number, z: number) {
+      const lat = z - bankZ(x), f = (v: number) => Math.min(1, Math.max(0, v / 0.1));
+      return 0.035 * f(lat - PROM.from + 0.05) * f(PROM.to + 0.05 - lat);
+    },
     /** Bench seats: where the hips go, and the way the sitter faces. */
     seats,
     /** The kit's model of the food a stall sells (env_food_<name>), if the kit has it. */

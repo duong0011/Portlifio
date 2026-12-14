@@ -55,7 +55,7 @@ const PLEIADES = new Set(["alcyone", "atlas", "electra", "maia", "merope", "tayg
 /** Where things sit in the sky, per screen shape (a portrait phone sees ±14° of sky, a desktop ±39°). Azimuth in degrees
  *  from −z toward +x, elevation in degrees above the horizon; scale = sky degrees per real degree of a constellation. */
 const LAYOUT = {
-  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: 0.75, el: 0.6, width: 7.5 },
+  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: -4.25, el: -0.35, width: 6.5 },
     meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05], lowRight: [18, 4.9] } },
   // phone: the band of sky under the field panel is only ~4° tall, so meteors start low and fly flatter
   phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 0.5, width: 4.4 },
@@ -452,8 +452,8 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const wide = L === LAYOUT.desktop;
   heartShell(0, Hh.el + Hh.width * 0.53, Hh.width, 9, 0);   // its bottom tip at Hh.el
   const SHELLS: [number, number, number, number, number, number][] = wide
-    ? [[1, -24, 4.4, 2.4, 6.2, 1.1], [7, 21, 4.8, 2.6, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
-       [4, -32, 3.8, 2.0, 7.7, 5.9], [5, 31, 4.2, 2.3, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
+    ? [[4, -20, 4.4, 2.2, 6.2, 1.1], [5, 20, 4.8, 2.4, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
+       [1, -32, 3.8, 2.2, 7.7, 5.9], [7, 31, 4.2, 2.4, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
     : [[1, -6, 3.0, 1.4, 6.2, 1.1], [7, 6, 3.2, 1.5, 7.1, 3.3], [3, -3, 3.4, 1.3, 8.3, 4.6], [4, 4, 2.8, 1.2, 7.7, 5.9], [6, 0, 3.6, 1.2, 6.5, 2.6]];
   for (const [type, x, y, R, period, offset] of SHELLS) shell(type, x, y, R, period, offset);
   const heartMat = additive(scene, "skyFireworks", heartVertex, heartFragment, ["position", "uv", "aData", "color", "aShell", "aAt"], ["uRight", "uUp", "uTime"]);
