@@ -592,6 +592,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     // the body comes down onto the standing foot (what is left after the IK: the sole's own tilt), or onto the seat
     root.position.set(pos.x + Math.cos(yaw) * sway, 0, pos.z - Math.sin(yaw) * sway);
     root.rotation.y = yaw;
+    grass?.setCenter(pos.x, pos.z);   // the grass is densest around the player
     root.position.y = seat ? seat.y + SIT_LIFT - hip : floor + hipH - hip;
 
     // the camera target follows, the same distance ahead of the player as at the start

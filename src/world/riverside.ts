@@ -350,7 +350,7 @@ export const FOOD: Record<StallKind, { model: string; name: string; vendor: stri
 const LINES: Record<Exclude<Person["kind"], "vendor">, string[][]> = {
   customer: [["Can't decide what to get...", "Everything smells so good here."], ["I come here every night.", "The string lights make it, don't they?"], ["Mm, try the corn!"], ["Waiting for my order.", "Have you seen the cars on the bridge? Never stops."]],
   watcher: [["The moon on the water... I could stay all night."], ["Shh, I'm counting shooting stars.", "Four so far!"], ["The bridge goes on forever from here."], ["Quiet river, busy promenade. Perfect."]],
-  walker: [["Lovely night for a walk!"], ["Hi there! Push through the grass, it bends around you.", "22,000 clumps of it, apparently."], ["Race you to the bridge!"], ["Sorry, can't stop, the night market closes soon!"], ["Have you met Duckie? Great guide.", "Very loud quacks though."], ["Evening! Try the stalls by the lamps."]],
+  walker: [["Lovely night for a walk!"], ["Hi there! Push through the grass, it bends around you.", "200,000 blades of it, apparently."], ["Race you to the bridge!"], ["Sorry, can't stop, the night market closes soon!"], ["Have you met Duckie? Great guide.", "Very loud quacks though."], ["Evening! Try the stalls by the lamps."]],
 };
 
 // the crowd's character models (kit.ts)

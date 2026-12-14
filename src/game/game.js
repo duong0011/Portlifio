@@ -138,7 +138,7 @@ function greet(name) {
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
-    : "Thousands of grass clumps in a few dozen draw calls, only around you. Walk through it with W A S D, and try the Tết fair games along the river!"), 450);
+    : "Hundreds of thousands of grass blades in a few dozen draw calls, thickest around you. Walk through it with W A S D, and try the Tết fair games along the river!"), 450);
 }
 
 const hint = $(".drag-hint");
@@ -291,9 +291,9 @@ function buildField() {
         <div class="fps"><b id="draws">--</b><span>draw calls</span></div>
       </div>
       <div class="fu-details" id="fu-details" hidden>
-        <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js. Wind and player bend run in the vertex shader; the fast renderer keeps one tile of grass around the player in 5 m chunks that wrap ahead as you walk, skips chunks outside the view and draws fewer clumps far away. <b>Walk with W A S D and watch the footprints; drag to turn the camera.</b></p>
-        <label>Clumps <input id="plants" type="range" min="2000" max="40000" step="500" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
-        <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd><dt>Chunks drawn</dt><dd id="chunks">–</dd><dt>Clumps drawn</dt><dd id="drawn">–</dd></dl>
+        <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js. Wind and player bend run in the vertex shader; the fast renderer keeps one tile of grass around the player in 5 m chunks that wrap ahead as you walk, skips chunks outside the view and thins the blades out away from you. <b>Walk with W A S D and watch the footprints; drag to turn the camera.</b></p>
+        <label>Blades <input id="plants" type="range" min="20000" max="320000" step="5000" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
+        <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd><dt>Chunks drawn</dt><dd id="chunks">–</dd><dt>Blades drawn</dt><dd id="drawn">–</dd></dl>
         <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device.</p>
       </div>
     </div>`;
