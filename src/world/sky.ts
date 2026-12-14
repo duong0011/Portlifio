@@ -203,7 +203,7 @@ vec3 feel(float t) {
 void main() {
   float T = uTime + aShell.y, n = floor(T / aShell.x), c = T - n * aShell.x, e = c - RISE;
   float type = aShell.z, kind = aData.w, ph = color.a, seed = n * 7.31 + aAt.z;
-  vec2 centre = aAt.xy + (vec2(hash(seed), hash(seed + 1.7)) - 0.5) * (type < 0.5 ? vec2(1.0, 0.4) : vec2(5.0, 1.6));
+  vec2 centre = aAt.xy + (vec2(hash(seed), hash(seed + 1.7)) - 0.5) * (type < 0.5 ? vec2(1.0, 0.4) : vec2(2.0, 1.0));
   vec3 c1 = palette(hash(seed + 3.1)), c2 = palette(hash(seed + 5.9));
   float launch = centre.y - aShell.w;
   vec2 xy = aData.xy;
@@ -452,7 +452,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const wide = L === LAYOUT.desktop;
   heartShell(0, Hh.el + Hh.width * 0.53, Hh.width, 9, 0);   // its bottom tip at Hh.el
   const SHELLS: [number, number, number, number, number, number][] = wide
-    ? [[4, -20, 4.4, 2.2, 6.2, 1.1], [5, 20, 4.8, 2.4, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
+    ? [[4, -20, 5.4, 2.2, 6.2, 1.1], [5, 20, 5.7, 2.4, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
        [1, -32, 3.8, 2.2, 7.7, 5.9], [7, 31, 4.2, 2.4, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
     : [[1, -6, 3.0, 1.4, 6.2, 1.1], [7, 6, 3.2, 1.5, 7.1, 3.3], [3, -3, 3.4, 1.3, 8.3, 4.6], [4, 4, 2.8, 1.2, 7.7, 5.9], [6, 0, 3.6, 1.2, 6.5, 2.6]];
   for (const [type, x, y, R, period, offset] of SHELLS) shell(type, x, y, R, period, offset);

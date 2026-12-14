@@ -13,9 +13,9 @@ import { Geo, T, lin, type Riverside, type StallKind } from "./riverside";
 import type { Grass } from "./grass";
 import type { Model } from "./kit";
 
-const WALK = 3.2, RUN = 6.2, TURN = 12, REACH = 2.2, KEEP_TALKING = 3.4;
+const WALK = 2.0, RUN = 5.0, TURN = 9, REACH = 2.2, KEEP_TALKING = 3.4;
 const BOUNDS = { minX: -94, maxX: 84, maxZ: 3 };   // the riverside from the first stall to past the last bench
-const SIT_LIFT = 0.07, BITE_TILT = 0.35;   // the hip over the seat (a thigh's half thickness); the food tipped for a bite
+const SIT_LIFT = 0.09, SIT_FORWARD = 0.07, BITE_TILT = 0.35;   // the hip over the seat (a thigh's half thickness); the food tipped for a bite
 
 export type Player = ReturnType<typeof createPlayer>;
 export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass | null, river: Riverside, model?: Model) {
@@ -28,7 +28,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const mat = new StandardMaterial("player", scene);
   mat.diffuseColor = Color3.White();
   mat.specularColor = Color3.Black();
-  mat.emissiveColor = new Color3(0.16, 0.17, 0.24);    // never a dark shape against the night grass: its colours read
+  mat.emissiveColor = new Color3(0.19, 0.2, 0.28);    // never a dark shape against the night grass: its colours read
   const HOODIE = lin("#FFB547"), JEANS = lin("#2E3D5C"), SKIN = lin("#E2B48C"), CAP = lin("#2BB5C9"), SHOE = lin("#EDEAE2"), HAIR = lin("#1D1611"), PACK = lin("#3B4252");
   const root = new TransformNode("player", scene);
   const legs: TransformNode[] = [], arms: TransformNode[] = [];
@@ -86,24 +86,11 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const lowOf = (m: Mesh) => { const P = m.getVerticesData(VertexBuffer.PositionKind)!; let lo = Infinity; for (let k = 1; k < P.length; k += 3) lo = Math.min(lo, P[k]); return lo; };
   const sole0 = model ? lowOf(meshOf.get(legs[0])!) : -hip;          // the sole, below the hip
   const KNEE = -0.45 * hip, ANKLE = sole0 + 0.15;
-  const legLimbs = model ? legs.map((l) => limb(meshOf.get(l)!, [KNEE, ANKLE], [0.14, 0.06])) : [];
+  const legLimbs = model ? legs.map((l) => limb(meshOf.get(l)!, [KNEE, ANKLE], [0.14, 0.11])) : [];
   const elbows = model ? arms.map((a) => limb(meshOf.get(a)!, [-0.3 * hip], [0.14])) : [];
   const elbowSet = (i: number, a: number) => elbows[i]?.set([a]);
   for (const a of arms) a.parent = body!;
   body!.setPivotPoint(new Vector3(0, hip, 0));
-  // the lowest point of the posed legs, above the root (the swing about the hip and the knees lift the feet: the body
-  // comes down by as much, so the standing foot stays on the ground)
-  const legMeshes = legs.map((l) => meshOf.get(l)!);
-  const sole = () => {
-    root.computeWorldMatrix(true);
-    let lo = Infinity;
-    for (const m of legMeshes) {
-      (m.parent as TransformNode).computeWorldMatrix(true);
-      const W = m.computeWorldMatrix(true).m, P = m.getVerticesData(VertexBuffer.PositionKind)!;
-      for (let k = 0; k < P.length; k += 3) lo = Math.min(lo, P[k] * W[1] + P[k + 1] * W[5] + P[k + 2] * W[9] + W[13]);
-    }
-    return lo - root.position.y;
-  };
   const meshes = root.getChildMeshes();
   const glow0 = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: unknown): void } | undefined;
   for (const m of meshes) m.isPickable = false;
@@ -253,8 +240,10 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   function give(kind: StallKind) {
     food?.mesh.dispose();
     const g = new Geo(), m = river.food(kind);
-    if (m) for (const p of m.parts) g.add(p, Matrix.Identity());
-    else g.box(0.07, 0.16, 0.07, T(0, 0.08, 0), lin(FOOD_COLOR[kind]));
+    // held near its bottom (the hand round its foot, a bowl on the palm); the phở's chopsticks turned away from the face
+    const lo = m ? m.min.y : 0, grip = Matrix.Translation(0, -lo - 0.03, 0);
+    if (m) for (const p of m.parts) g.add(p, kind === "pho" ? Matrix.RotationY(Math.PI).multiply(grip) : grip);
+    else g.box(0.07, 0.16, 0.07, T(0, 0.05, 0), lin(FOOD_COLOR[kind]));
     const mesh = g.mesh("player_food", scene, mat);
     mesh.alwaysSelectAsActiveMesh = false;
     mesh.parent = hand;
@@ -271,7 +260,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   function sit(s: Riverside["seats"][number]) {
     stopTalking();
     seat = s; speed = 0;
-    pos.x = s.x; pos.z = s.z; yaw = s.yaw;
+    yaw = s.yaw; pos.x = s.x + Math.sin(yaw) * SIT_FORWARD; pos.z = s.z + Math.cos(yaw) * SIT_FORWARD;   // clear of the backrest
   }
   function stand() {
     if (!seat) return;
@@ -323,13 +312,31 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   // as the body goes on; the other swings forward, lifted, the knee folding as much as that takes. The hips stay level.
   // hip to knee, knee to ankle, ankle above the sole (the foot is kept flat: the ankle turns against the leg)
   const L1 = -KNEE, L2 = KNEE - ANKLE, FOOT = ANKLE - sole0;
-  const solve = (leg: TransformNode, i: number, fx: number, dy: number) => {
+  // the sole's ends, ahead of the ankle: the toe it rolls onto to push off, the heel it lands on
+  const [TOE, HEEL] = (() => {
+    const m = model ? meshOf.get(legs[0]) : null, J = legLimbs[0]?.joints[1];
+    if (!m || !J) return [0.15, -0.05];
+    const P = m.getVerticesData(VertexBuffer.PositionKind)!;
+    let hi = -Infinity, lo = Infinity;
+    for (let k = 0; k < P.length; k += 3) if (P[k + 1] < sole0 + 0.03) { hi = Math.max(hi, P[k + 2]); lo = Math.min(lo, P[k + 2]); }
+    return [hi - J.z, lo - J.z];
+  })();
+  // the ankle of a foot pitched phi (+ heel up, rolling on the toe; - toes up, on the heel) whose flat ankle would be at
+  // ax ahead of the hip: its place ahead of the hip and its height
+  const ankle = (ax: number, phi: number) => {
+    const p = phi > 0 ? TOE : HEEL, c = Math.cos(phi), sn = Math.sin(phi);
+    return { x: ax + p - p * c + FOOT * sn, y: p * sn + FOOT * c };
+  };
+  const solve = (leg: TransformNode, i: number, fx: number, dy: number, phi = 0) => {
     const d = Math.min(L1 + L2 - 1e-4, Math.max(0.05, Math.hypot(fx, dy)));
     const bend = Math.PI - Math.acos(clamp1((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)));
     const thigh = Math.atan2(fx, dy) + Math.acos(clamp1((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
-    leg.rotation.x = -thigh;                    // + would swing it back
-    legLimbs[i]?.set([-bend, bend - thigh]);    // the shin folds back, the foot stays level
+    leg.rotation.x = -thigh;                          // + would swing it back
+    legLimbs[i]?.set([-bend, bend - thigh - phi]);    // the shin folds back, the foot at its pitch
+    return thigh;
   };
+  const REACH_LEG = L1 + L2 - 0.002;
+  let hipH = FOOT + REACH_LEG;   // the hips' height over the ground, smoothed
   const clamp1 = (v: number) => Math.min(1, Math.max(-1, v));
 
   const tick = () => {
@@ -355,46 +362,74 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       if (!follow) { follow = true; followOffset.len = Math.hypot(camera.target.x - pos.x, camera.target.z - pos.z); }
     }
     const run = Math.min(1, Math.max(0, (speed - WALK) / (RUN - WALK)));
-    const g = Math.min(1, speed / 0.8);               // 0 standing still .. 1 striding
-    const stride = 0.7 + 0.2 * run;                    // metres per footfall
-    const D = (stride / 2) * g, lift = (0.07 + 0.04 * run) * g;
+    const g = Math.min(1, speed / 0.6);               // 0 standing still .. 1 striding
+    // gait: a step's length grows with speed (so does the cadence, about 2.6 steps a second walking, 3.4 running); each
+    // foot stands for a share beta of its cycle (more than half walking: both feet down for a moment; about a third
+    // running: both off the ground between steps); the standing foot is planted (lands on the heel, rolls flat, pushes off
+    // from the toe), the other swings through, eased in the world so it leaves and meets the ground at rest
+    const step = ((0.44 + 0.16 * speed) * (1 - run) + (0.52 + 0.17 * speed) * run) * Math.min(1, 0.3 + speed / 1.2);
+    const beta = 0.58 - 0.24 * run;
+    const C = 2 * step * beta;                          // how far the body passes over a standing foot
+    const front = C * (0.42 + 0.05 * run), lift = (0.06 + 0.1 * run) * g;
+    const LAND = -0.25 * g, PUSH = (0.55 + 0.25 * run) * g;   // the foot's pitch landing and leaving
     if (seat) speed = 0;
     if (speed > 0.02) {
       pos.x += Math.sin(yaw) * speed * dt;
       pos.z += Math.cos(yaw) * speed * dt;
       collide();
-      const before = Math.floor(phase / Math.PI);
-      phase += (speed * dt * Math.PI) / stride;   // half a cycle per footfall
-      // a foot lands (in front, D ahead of the hip) each half cycle, left and right in turn: the grass parts under it
-      const now = Math.floor(phase / Math.PI);
+      const before = Math.floor(phase);
+      phase += (speed * dt) / step;   // in steps: a cycle is two, one each foot
+      // a foot lands each step, left and right in turn: the grass parts under it
+      const now = Math.floor(phase);
       if (now !== before) {
         const lx = legs[((now % 2) + 2) % 2].position.x;
-        grass?.footstep(pos.x + Math.cos(yaw) * lx + Math.sin(yaw) * D, pos.z - Math.sin(yaw) * lx + Math.cos(yaw) * D);
+        grass?.footstep(pos.x + Math.cos(yaw) * lx + Math.sin(yaw) * front, pos.z - Math.sin(yaw) * lx + Math.cos(yaw) * front);
       }
     }
-    // walk cycle. Each leg: half a cycle standing (its foot from D in front to D behind, on the ground), half swinging
-    // forward (eased, lifted). Walking, the hips ride over the standing leg, which stays nearly straight (they rise as it
-    // passes under them, a few cm); running, they stay low and level, the knees bent throughout.
+    const ease = (u: number) => u - Math.sin(2 * Math.PI * u) / (2 * Math.PI);
     const feet = legs.map((_, i) => {
-      const psi = ((phase + i * Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-      if (psi < Math.PI) return { fx: D * (1 - (2 * psi) / Math.PI), fy: 0, stance: true };
-      const u = (psi - Math.PI) / Math.PI;
-      // eased in the world (it leaves the ground and lands at rest): against the hip, which goes on, it starts and ends
-      // moving back as fast as a standing foot
-      return { fx: -D + 2 * D * (u - Math.sin(2 * Math.PI * u) / Math.PI), fy: lift * Math.sin(Math.PI * u), stance: false };
+      const psi = (((phase + i) / 2) % 1 + 1) % 1;
+      if (psi < beta) {
+        const v = psi / beta, ax = front - C * v;
+        const phi = v < 0.15 ? LAND * (1 - v / 0.15) : v > 0.55 ? PUSH * ((v - 0.55) / 0.45) ** 1.6 : 0;
+        return { ...ankle(ax, phi), phi, stance: true };
+      }
+      const u = (psi - beta) / (1 - beta), pass = 2 * step * (1 - beta);   // the body's way on while it swings
+      const a = ankle(front - C, PUSH), b = ankle(front, LAND), e = ease(u);
+      return {
+        x: a.x + (b.x - a.x + pass) * e - pass * u,
+        y: a.y + (b.y - a.y) * e + lift * Math.sin(Math.PI * u) ** 1.3,
+        phi: PUSH + (LAND - PUSH) * (u * u * (3 - 2 * u)),
+        stance: false,
+      };
     });
-    // (H: the hip's height over the ankles' plane, the feet flat FOOT below them)
-    const reach2 = (L1 + L2) ** 2 * (0.985 + 0.014 * (1 - g)), low = Math.sqrt(Math.max(0.01, reach2 - D * D));
-    const over = Math.sqrt(Math.max(0.01, reach2 - (feet.find((f) => f.stance)?.fx ?? D) ** 2));
-    const H = low + (over - low) * 0.85 * (1 - run);
-    legs.forEach((leg, i) => solve(leg, i, feet[i].fx, H - feet[i].fy));
-    // arms swing against the legs; elbows bend a little walking, to near a right angle running, more on the arm in front
+    // the hips: as high as the standing feet let the legs reach (a straight leg over a foot rises and falls with it, the
+    // walk's bounce), a little lower with the knees giving; between steps running, they carry on their way up and down
+    let want = FOOT + REACH_LEG;
+    for (const f of feet) if (f.stance) want = Math.min(want, f.y + Math.sqrt(Math.max(0, REACH_LEG ** 2 - f.x * f.x)));
+    // walking the bounce is kept to about two thirds: the knees give over the standing foot (never higher than the feet
+    // allow). Running it turns over: lowest over the standing foot (the leg a spring), highest between steps
+    const land = ankle(front, LAND), lowest = land.y + Math.sqrt(Math.max(0, REACH_LEG ** 2 - land.x * land.x));
+    if (want > lowest) want -= (want - lowest) * 0.35 * g;
+    want -= 0.012 * g;
+    if (run > 0) {
+      const t = phase - Math.floor(phase), on = 2 * beta;   // into this step; the landing foot stands for `on` of it
+      const spring = lowest - 0.012 - (t < on ? 0.05 * Math.sin(Math.PI * t / on) : -0.03 * Math.sin(Math.PI * (t - on) / (1 - on)));
+      want += (spring - want) * run;
+    }
+    hipH += (want - hipH) * Math.min(1, dt * 30);
+    const thighs = legs.map((leg, i) => solve(leg, i, feet[i].x, hipH - feet[i].y, feet[i].phi));
+    // arms swing with the other side's leg; elbows bend a little walking, to near a right angle running, more on the arm
+    // in front; the shoulders turn a little against the hips, the body leans into a run
     const talkWave = talking ? Math.sin(performance.now() / 160) * 0.25 : 0;
-    const c = Math.cos(phase), A = (0.4 + 0.2 * run) * g;
-    arms[0].rotation.x = c * A; arms[1].rotation.x = -c * A - (talking ? 0.6 + talkWave : 0);
-    const elbow = 0.2 + g * (0.3 + 0.6 * run), reach = g * (0.4 - 0.1 * run);
-    elbowSet(1, elbow + reach * Math.max(0, c) + (talking ? 0.5 : 0));
-    body!.rotation.x = 0.04 * g + 0.09 * run;
+    const A = (0.75 + 0.35 * run) * g, sw = (k: number) => Math.max(-1, Math.min(1, (thighs[k] ?? 0) / 0.5));
+    const swing = [sw(1), sw(0)];                       // forward, each arm
+    arms[0].rotation.x = -swing[0] * A * 0.5; arms[1].rotation.x = -swing[1] * A * 0.5 - (talking ? 0.6 + talkWave : 0);
+    const elbow = 0.25 + g * (0.2 + 0.85 * run), reach = g * (0.35 - 0.1 * run);
+    elbowSet(1, elbow + reach * Math.max(0, swing[1]) + (talking ? 0.5 : 0));
+    const c = swing[0];
+    body!.rotation.x = 0.03 * g + 0.11 * run;
+    body!.rotation.y = 0.07 * g * (swing[1] - swing[0]) * 0.5;
     // a bite: the hand comes up to the mouth (the arm forward, the elbow folded), every few seconds while not running
     let bite = 0;
     if (food) {
@@ -405,7 +440,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
         if (food.t >= 1.4) { food.t = -1; food.bites++; food.next = 4 + Math.random() * 3; if (food.bites >= 6) finishFood(); }
       }
     }
-    let elbowR = elbow + reach * Math.max(0, -c);
+    let elbowR = elbow + reach * Math.max(0, c);
     const floor = river.groundY(pos.x, pos.z);
     if (seat) {
       // sitting: the thighs on the seat (the hip a thigh's thickness above it), the feet flat on the ground a little in
@@ -431,7 +466,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     // the body comes down onto the standing foot (what is left after the IK: the sole's own tilt), or onto the seat
     root.position.set(pos.x, 0, pos.z);
     root.rotation.y = yaw;
-    root.position.y = seat ? seat.y + SIT_LIFT - hip : floor - sole();
+    root.position.y = seat ? seat.y + SIT_LIFT - hip : floor + hipH - hip;
 
     // the camera target follows, the same distance ahead of the player as at the start
     if (follow) {
