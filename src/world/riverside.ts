@@ -570,10 +570,8 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
       furniture.push({ x, z: bankZ(x) + FURNITURE, r: 0.5 });
   });
   for (const x of BENCHES) if (place("env_tet_kumquat", along(Matrix.RotationY(x * 0.07), quay(x + 2.9, FURNITURE)))) furniture.push({ x: x + 2.9, z: bankZ(x + 2.9) + FURNITURE, r: 0.45 });   // clear of the walk down at x = 1
-  // the way down from the meadow: a flower gate over the path, banners and couplets along the lawn's edge, goat mascots
-  const TET = { gate: 1.4, gateLat: 7.6 };
-  if (place("env_tet_gate", quay(TET.gate, TET.gateLat)))
-    for (const d of [-2.65, 2.65]) furniture.push({ x: TET.gate + d, z: bankZ(TET.gate + d) + TET.gateLat, r: 0.55 });
+  // the way down from the meadow: banners and couplets along the lawn's edge, goat mascots (no flower gate over the path:
+  // Owen took it out)
   for (const x of [-30, 34]) if (place("env_tet_banner", quay(x, 6.4))) for (const d of [-3, 3]) furniture.push({ x: x + d, z: bankZ(x + d) + 6.4, r: 0.2 });
   for (const x of [-11, 14]) if (place("env_tet_couplets", quay(x, 6.6))) furniture.push({ x, z: bankZ(x) + 6.6, r: 0.8 });
   for (const x of [-6.5, 9.5]) if (place("env_tet_goat", along(Matrix.RotationY(x < 0 ? 0.35 : -0.35), quay(x, 8.6)))) furniture.push({ x, z: bankZ(x) + 8.6, r: 0.7 });

@@ -3,6 +3,8 @@ import { HOTSPOTS, SHORT } from "./hotspots.js";
 import { painters } from "./painters.js";
 import { sfx, setSound } from "./sound.js";
 import { World } from "../world/world";
+import { createFair } from "../world/fair";
+import { openMiniGame, closeMiniGame } from "./minigames.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -88,6 +90,8 @@ world.onHover = (id) => {
 /* ------------------------------------------------------------------ SCENES */
 
 let sceneName = null, going = null;
+/** The Tết fair's game booths on the field (world/fair.ts); null in the other rooms. */
+let fair = null;
 const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the grass field" };
 
 async function go(name) {
@@ -101,6 +105,8 @@ async function go(name) {
   if (trip) sfx(sky ? "whoosh" : "door");
   closePanel();
   if (dlg.open) closePlayer();
+  closeMiniGame();
+  fair?.dispose(); fair = null;
   let slow = 0;
   going = (async () => {
     if (trip) { await world.settle(); await world.leaveFor(name); }
@@ -114,7 +120,11 @@ async function go(name) {
   sceneName = name;
   document.body.dataset.room = name;
   layer.innerHTML = "";
-  if (name === "field") buildField();
+  if (name === "field") {
+    buildField();
+    if (world.player && world.river && world.kit) fair = createFair(world.scene, world.camera, world.player, world.river, world.kit, (id) => { sfx("open"); openMiniGame(id); });
+    if (import.meta.env.DEV) window.__fair = fair;
+  }
   $("#btn-back").hidden = name === "studio";
   renderLabels();
   fade.classList.remove("on");
@@ -128,7 +138,7 @@ function greet(name) {
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
-    : "Thousands of grass clumps in a few dozen draw calls, only around you. Walk through it with W A S D, then try the slow renderer."), 450);
+    : "Thousands of grass clumps in a few dozen draw calls, only around you. Walk through it with W A S D, and try the Tết fair games along the river!"), 450);
 }
 
 const hint = $(".drag-hint");

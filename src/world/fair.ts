@@ -1,0 +1,292 @@
+// The Tết fair on the riverside: four game booths on the river side of the promenade, between the food stalls (darts,
+// ring toss, smash the pot, sack race), and a fishing spot at the railing where the walk down from the meadow meets the
+// quay. Someone minds each one: they turn to the player coming up and wave when the player stands at the counter.
+// Walk up and press E (or the Play button over it) to play its mini game (src/game/minigames.js).
+// Generated: one vertex-coloured mesh for the booths, one for the signs (a text atlas), one for the bulbs, and each
+// keeper as body + two arms (kit characters, like the player). The booths block the way like the riverside's stalls.
+import type { Scene } from "@babylonjs/core/scene";
+import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { CreateCylinderVertexData } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateSphereVertexData } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Geo, T, lin, type Riverside } from "./riverside";
+import type { Kit } from "./kit";
+import type { Player } from "./player";
+
+export type GameId = "darts" | "rings" | "fishing" | "pot" | "sack";
+interface Spot {
+  id: GameId; sign: string; verb: string;
+  /** Along the quay, and how far from the waterline toward the camera (the riverside's "lateral"). */
+  x: number; lateral: number;
+  /** The keeper: kit character, where they stand (booth frame: +x along the quay, +z toward the promenade) and facing. */
+  keeper: string; kx: number; kz: number; kyaw: number;
+  /** Where the player stands to play, in the booth frame. */
+  px: number; pz: number;
+}
+// the food stalls stand at x = -90, -70 … 70 and people look at the river from the railing at -57, -36, -15.5, 4.5, 21,
+// 38, 59: the booths take gaps between stalls that nobody stands behind, 2.5 m off the middle of the festoon span (the
+// lamps are 10 m apart at -95 … 95 + 5: a red lantern hangs low in the middle); the fishing spot is at the foot of the walk down
+const BOOTH = 1.75, SIGN_W = 2.0;
+export const SPOTS: Spot[] = [
+  { id: "darts", sign: "NÉM PHI TIÊU", verb: "Play darts", x: -22.5, lateral: BOOTH, keeper: "man_tshirt", kx: 0.72, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "rings", sign: "NÉM VÒNG", verb: "Play ring toss", x: -42.5, lateral: BOOTH, keeper: "woman_jacket", kx: -0.85, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "sack", sign: "NHẢY BAO BỐ", verb: "Sack race", x: -62.5, lateral: BOOTH, keeper: "teen_girl", kx: 0.8, kz: -0.3, kyaw: 0, px: 0, pz: 1.55 },
+  { id: "pot", sign: "ĐẬP NIÊU", verb: "Smash the pot", x: 42.5, lateral: BOOTH, keeper: "worker", kx: -0.62, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "fishing", sign: "CÂU CÁ", verb: "Go fishing", x: -0.5, lateral: 0, keeper: "grandpa", kx: -1.0, kz: 0.92, kyaw: Math.PI, px: 0.25, pz: 1.0 },
+];
+const REACH = 1.3;      // how close to the playing spot the player must be
+
+export type Fair = ReturnType<typeof createFair>;
+export function createFair(scene: Scene, camera: Camera, player: Player, river: Riverside, kit: Kit, onPlay: (id: GameId) => void) {
+  const engine = scene.getEngine();
+  const canvas = engine.getRenderingCanvas()!;
+  // the riverside's frame on the quay at x: +x along the waterline, +z away from the water, y up
+  const slope = (x: number) => (river.bankZ(x + 0.01) - river.bankZ(x - 0.01)) / 0.02;
+  const frameOf = (s: Spot) => {
+    const a = Math.atan(slope(s.x));
+    return Matrix.RotationY(-a).multiply(T(s.x - Math.sin(a) * s.lateral, 0, river.bankZ(s.x) + Math.cos(a) * s.lateral));
+  };
+  const toWorld = (s: Spot, x: number, z: number) => Vector3.TransformCoordinates(new Vector3(x, 0, z), frameOf(s));
+
+  const body = new Geo(), bulbs = new Geo();
+  const RED = lin("#B8322A"), DARK = lin("#6E1C18"), GOLD = lin("#E8B64A"), WOOD = lin("#5A3A22"), YEL = lin("#F2C14E");
+  const cyl = (d: number, h: number, t = 18) => CreateCylinderVertexData({ diameter: d, height: h, tessellation: t });
+  const ball = (d: number) => CreateSphereVertexData({ diameter: d, segments: 6 });
+  const added: { x: number; z: number; r: number }[] = [];
+  const block = (s: Spot, x: number, z: number, r: number) => { const p = toWorld(s, x, z); added.push({ x: p.x, z: p.z, r }); };
+
+  for (const s of SPOTS) {
+    const f = frameOf(s);
+    const at = (x: number, y: number, z: number, m = Matrix.Identity()) => m.multiply(T(x, y, z)).multiply(f);
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: typeof RED, m?: Matrix) => body.box(w, h, d, at(x, y, z, m), c);
+    if (s.id === "fishing") {
+      // at the railing: rods leaning on it out over the water, a bait bucket, a stool, a sign on a post with a lantern
+      for (const [k, rx] of [1.35, 1.58, 1.8].entries()) {
+        // from the foot on the quay up over the railing toward the water, fanned out a little so they read from behind
+        const len = 2.4, m = Matrix.RotationX(-0.95 - k * 0.08).multiply(Matrix.RotationY(0.35 - k * 0.35));
+        const c = Vector3.TransformCoordinates(new Vector3(0, len / 2, 0), m);
+        box(0.03, len, 0.03, rx + c.x, c.y, 1.05 + c.z, lin("#8A5A2B"), m);
+      }
+      body.shape(cyl(0.32, 0.32, 14), at(0.9, 0.16, 1.2), lin("#3B6FA8"));
+      body.shape(cyl(0.28, 0.02, 14), at(0.9, 0.31, 1.2), lin("#2BA6C9"));
+      box(0.36, 0.38, 0.36, 1.0, 0.19, 1.75, WOOD);
+      box(0.08, 2.0, 0.08, -1.75, 1.0, 1.35, WOOD);
+      box(1.08, 0.34, 0.05, -1.75, 1.85, 1.38, GOLD);
+      bulbs.shape(ball(0.16), at(-1.75, 2.12, 1.4), lin("#FF6A3A"));
+      block(s, 0.9, 1.2, 0.22); block(s, 1.0, 1.75, 0.25); block(s, -1.75, 1.35, 0.15); block(s, 1.58, 1.0, 0.2);
+    } else {
+      // a booth like the food stalls: posts, counter with a gold rim, back wall, a striped awning sloping to the front
+      for (const px of [-1.2, 1.2]) for (const pz of [0.55, -0.62]) box(0.09, 2.4, 0.09, px, 1.2, pz, WOOD);
+      box(2.3, 0.92, 0.55, 0, 0.46, 0.28, RED);
+      box(2.36, 0.07, 0.6, 0, 0.955, 0.28, GOLD);
+      box(2.3, 0.08, 0.5, 0, 0.12, 0.3, DARK);
+      box(2.4, 1.95, 0.07, 0, 1.2, -0.62, DARK);
+      for (let k = 0; k < 6; k++) box(0.4, 0.05, 1.55, -1.0 + k * 0.4, 2.47, -0.02, k % 2 ? YEL : RED, Matrix.RotationX(-0.28));
+      box(2.5, 0.16, 0.05, 0, 2.28, 0.74, GOLD);
+      for (let k = 0; k < 9; k++) bulbs.shape(ball(0.09), at(-1.2 + k * 0.3, 2.18, 0.77), lin(k % 2 ? "#FFD27A" : "#FF8A5C"));
+      for (const d of [-0.75, 0, 0.75]) block(s, d, 0.25, 0.75);   // like the stalls: three circles along the counter
+    }
+    if (s.id === "darts") {
+      body.shape(cyl(1.3, 0.06, 28), at(-0.2, 1.5, -0.56, Matrix.RotationX(Math.PI / 2)), lin("#C9A26B"));
+      const C = ["#E23B3B", "#F2C14E", "#3BA5E2", "#E25FB0", "#5FD06A"];
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) body.shape(ball(0.2), at(-0.56 + c * 0.24, 1.25 + r * 0.25, -0.47), lin(C[(r * 4 + c) % 5]));
+    } else if (s.id === "rings") {
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+        body.shape(cyl(0.09, 0.26, 10), at(-0.6 + c * 0.4, 1.12, 0.42 - r * 0.2), lin("#2E8F55"));
+        body.shape(cyl(0.035, 0.08, 8), at(-0.6 + c * 0.4, 1.29, 0.42 - r * 0.2), lin("#2E8F55"));
+      }
+      for (let k = 0; k < 3; k++) body.shape(cyl(0.34, 0.04, 16), at(0.95, 1.0 + k * 0.045, 0.2), lin(["#F2C14E", "#E23B3B", "#3BA5E2"][k]));
+    } else if (s.id === "pot") {
+      box(2.4, 0.07, 0.07, 0, 2.05, 0.55, lin("#C8B56A"));   // bamboo pole across the front, the pot hanging from it
+      box(0.015, 0.45, 0.015, 0.3, 1.82, 0.55, lin("#D8CFA8"));
+      body.shape(ball(0.42), at(0.3, 1.48, 0.55, Matrix.Scaling(1, 0.85, 1)), lin("#9A5530"));
+      body.shape(cyl(0.2, 0.08, 12), at(0.3, 1.67, 0.55), lin("#7E4426"));
+      box(0.5, 0.05, 0.16, 0.6, 1.02, 0.3, lin("#D83A2A"));   // the blindfold, and a stick leaning on the counter
+      box(0.05, 1.1, 0.05, 1.0, 0.55, 0.62, lin("#C8B56A"), Matrix.RotationZ(0.3));
+    } else if (s.id === "sack") {
+      for (let k = 0; k < 3; k++) box(0.45, 0.75, 0.12, -0.7 + k * 0.6, 0.4, 0.66, lin("#B08D57"), Matrix.RotationX(-0.25));
+      for (let k = 0; k < 6; k++) bulbs.shape(ball(0.07), at(-1.0 + k * 0.4, 1.95, -0.55), lin(k % 2 ? "#FF5F5F" : "#FFE07A"));
+    }
+  }
+
+  const mat = new StandardMaterial("fair", scene);
+  mat.diffuseColor = Color3.White();
+  mat.specularColor = Color3.Black();
+  mat.emissiveColor = new Color3(0.15, 0.16, 0.2);   // reads at night, like the player
+  const bodyMesh = body.mesh("fair_booths", scene, mat);
+  const bulbMat = new StandardMaterial("fair_bulbs", scene);
+  bulbMat.disableLighting = true;
+  bulbMat.emissiveColor = new Color3(1, 0.78, 0.45);
+  const bulbMesh = bulbs.mesh("fair_bulbs", scene, bulbMat);
+  const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: Mesh): void } | undefined;
+
+  // signs: one text atlas, one row per spot, gold letters on red; the fishing sign is half as wide
+  const ROW = 128, atlas = new DynamicTexture("fair_signs", { width: 1024, height: ROW * SPOTS.length }, scene, true);
+  const ctx = atlas.getContext() as CanvasRenderingContext2D;
+  const signW = (s: Spot) => (s.id === "fishing" ? 1.0 : SIGN_W);
+  SPOTS.forEach((s, k) => {
+    const y = k * ROW, w = 1024 * Math.min(1, signW(s) / 0.25 / 8), x0 = (1024 - w) / 2;
+    ctx.fillStyle = "#9E2620"; ctx.fillRect(x0, y, w, ROW);
+    ctx.strokeStyle = "#E8B64A"; ctx.lineWidth = 8; ctx.strokeRect(x0 + 8, y + 8, w - 16, ROW - 16);
+    ctx.fillStyle = "#FFD86B"; ctx.font = "700 78px Inter, 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(s.sign, 512, y + ROW / 2 + 4, w - 40);
+  });
+  atlas.update();
+  const signMat = new StandardMaterial("fair_signs", scene);
+  signMat.diffuseTexture = atlas; signMat.emissiveTexture = atlas;
+  signMat.specularColor = Color3.Black(); signMat.disableLighting = true; signMat.backFaceCulling = false;
+  const signs = SPOTS.map((s, k) => {
+    const w = signW(s), p = CreatePlane("fair_sign_" + s.id, { width: w, height: 0.25 }, scene);
+    // this row of the atlas (the part of it as wide as the sign); the plane reads left to right from the promenade
+    const uv = p.getVerticesData(VertexBuffer.UVKind)!.slice(), n = SPOTS.length, uw = Math.min(1, w / 0.25 / 8), u0 = (1 - uw) / 2;
+    for (let j = 0; j < uv.length; j += 2) { uv[j] = u0 + uv[j] * uw; uv[j + 1] = 1 - (k + 1 - uv[j + 1]) / n; }
+    p.setVerticesData(VertexBuffer.UVKind, uv);
+    const local = s.id === "fishing" ? T(-1.75, 1.85, 1.415) : T(0, 2.47, 0.79);
+    p.bakeTransformIntoVertices(local.multiply(frameOf(s)));
+    return p;
+  });
+  const signMesh = Mesh.MergeMeshes(signs, true)!;
+  signMesh.name = "fair_signs";
+  signMesh.material = signMat;
+  for (const m of [bodyMesh, bulbMesh, signMesh]) m.isPickable = false;
+  glow?.addExcludedMesh(bodyMesh);
+
+  // ------------------------------------------------------------ the keepers: kit characters, body + arms on shoulder pivots
+  const keeperMat = new StandardMaterial("fair_keepers", scene);
+  keeperMat.diffuseColor = Color3.White();
+  keeperMat.specularColor = Color3.Black();
+  keeperMat.emissiveColor = new Color3(0.15, 0.16, 0.2);
+  const anyone = [...kit.keys()].filter((k) => k.startsWith("char_") && !/player|kid/.test(k));
+  const keepers = SPOTS.map((s, si) => {
+    const model = kit.get("char_" + s.keeper) ?? (anyone.length ? kit.get(anyone[si % anyone.length]) : undefined);
+    if (!model) return null;
+    const root = new TransformNode("fair_keeper_" + s.id, scene);
+    const pos = toWorld(s, s.kx, s.kz);
+    root.position.copyFrom(pos);
+    const baseYaw = s.kyaw - Math.atan(slope(s.x));   // the frame's turn: Babylon's RotationY(-a) is a yaw of -a
+    root.rotation.y = baseYaw;
+    const meshes: Mesh[] = [];
+    const node = (role: string, roles: string[]) => {
+      const parts = model.parts.filter((p) => roles.includes(p.role));
+      if (!parts.length) return null;
+      const pivot = role === "body" ? Vector3.Zero() : parts[0].pivot;
+      const n = new TransformNode(`${root.name}_${role}`, scene);
+      n.parent = root; n.position.copyFrom(pivot);
+      const g = new Geo();
+      for (const p of parts) g.add(p, T(-pivot.x, -pivot.y, -pivot.z));
+      const m = g.mesh(`${root.name}_${role}_mesh`, scene, keeperMat);
+      m.parent = n; m.alwaysSelectAsActiveMesh = false;
+      meshes.push(m);
+      glow?.addExcludedMesh(m);
+      return n;
+    };
+    node("body", ["body", "legL", "legR", ""]);
+    // the arm on +x waves, the other gestures
+    const arms = ["armL", "armR"].map((r) => ({ r, x: model.parts.find((p) => p.role === r)?.pivot.x ?? 0 })).sort((a, b) => a.x - b.x);
+    const armIn = node(arms[0].r, [arms[0].r]), armOut = node(arms[1].r, [arms[1].r]);
+    if (s.id === "fishing" && armOut) {   // the fisherman holds a rod out over the water
+      const g = new Geo();
+      const arm = model.parts.find((p) => p.role === arms[1].r);
+      const len = arm ? Math.max(0.5, arm.pivot.y * 0.42) : 0.6;
+      // in the arm's frame: forward, a little down and out to his side, so with the arm raised forward (x -0.9) it
+      // reaches out over the water at a slant (straight ahead it would read as a stick standing up, seen from behind)
+      g.box(0.03, 2.2, 0.03, Matrix.Translation(0, 1.1, 0).multiply(Matrix.RotationX(2.05)).multiply(Matrix.RotationY(0.75)).multiply(T(0, -len, 0)), lin("#8A5A2B"));
+      // the line from the tip down to the water (turned back by the arm's -0.9 so it hangs straight)
+      const tip = Vector3.TransformCoordinates(new Vector3(0, 2.2, 0), Matrix.RotationX(2.05).multiply(Matrix.RotationY(0.75)).multiply(T(0, -len, 0)));
+      g.box(0.008, 1.6, 0.008, T(0, -0.8, 0).multiply(Matrix.RotationX(0.9)).multiply(T(tip.x, tip.y, tip.z)), lin("#D8D8D0"));
+      const rod = g.mesh(`${root.name}_rod`, scene, keeperMat);
+      rod.parent = armOut; rod.alwaysSelectAsActiveMesh = false;
+      meshes.push(rod);
+    }
+    return { s, root, armIn, armOut, baseYaw, yaw: baseYaw, wave: 0, phase: si * 1.7, meshes, pos };
+  });
+
+  // the booths block the way like the stalls (the player collides with the riverside's obstacles every frame)
+  const ours = [...added, ...keepers.flatMap((k) => (k ? [{ x: k.pos.x, z: k.pos.z, r: 0.3 }] : []))];
+  river.obstacles.push(...ours);
+
+  // ------------------------------------------------------------ walking up: Play button, E
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const prompt = document.createElement("button");
+  prompt.type = "button";
+  prompt.className = "talk-prompt fair-prompt";
+  document.body.appendChild(prompt);
+  let near: Spot | null = null;
+  const dialogOpen = () => !!document.querySelector("dialog[open]");
+  const play = () => { if (near && !dialogOpen()) { prompt.classList.remove("on"); onPlay(near.id); } };
+  prompt.addEventListener("click", play);
+  // at a counter the game wins over the player's own E (people walk past the booths all the time: "Talk" would take it),
+  // so this listens first (capture) and keeps the key from the player; a conversation already going on keeps it
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.code !== "KeyE" && e.code !== "Enter") || e.repeat || !near || dialogOpen()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    play();
+  };
+  addEventListener("keydown", onKey, true);
+  const sp = new Vector3(), head = new Vector3();
+  const spotsW = SPOTS.map((s) => toWorld(s, s.px, s.pz));
+  const tick = () => {
+    const st = player.state, dt = Math.min(0.05, engine.getDeltaTime() / 1000), t = performance.now() / 1000;
+    let best: Spot | null = null, bd = REACH;
+    SPOTS.forEach((s, k) => { const d = Math.hypot(st.x - spotsW[k].x, st.z - spotsW[k].z); if (d < bd) { bd = d; best = s; } });
+    near = best && st.talking === null && !st.seated ? best : null;
+    document.body.classList.toggle("fair-near", !!near);   // the player's own Talk button steps aside (game.css)
+    // keepers: turn to the player within a few metres, wave while they stand at the counter, else a slow idle gesture
+    for (const k of keepers) {
+      if (!k) continue;
+      const dx = st.x - k.pos.x, dz = st.z - k.pos.z, d = Math.hypot(dx, dz);
+      const want = d < 5 && k.s.id !== "fishing" ? Math.atan2(dx, dz) : k.baseYaw;   // the fisherman minds his line
+      let dy = want - k.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      k.yaw += dy * Math.min(1, dt * 4);
+      k.root.rotation.y = k.yaw;
+      k.wave += ((near === k.s ? 1 : 0) - k.wave) * Math.min(1, dt * 5);
+      const idle = Math.sin(t * 1.3 + k.phase);
+      const flap = 2.5 + 0.3 * Math.sin(t * 9);
+      if (k.s.id === "fishing") {
+        // the fisherman holds his rod out over the water and waves with his free hand
+        k.armOut?.rotation.set(-0.9 + 0.03 * idle, 0, 0.06);
+        k.armIn?.rotation.set(0.12 * idle * (1 - k.wave), 0, -0.06 - k.wave * flap);
+      } else {
+        k.armIn?.rotation.set(0.12 * idle, 0, -0.06);
+        k.armOut?.rotation.set(-0.12 * idle * (1 - k.wave), 0, k.wave * flap + 0.06);
+      }
+    }
+    prompt.classList.toggle("on", !!near && !dialogOpen());
+    if (!near) return;
+    const s: Spot = near;
+    if (prompt.dataset.id !== s.id) { prompt.dataset.id = s.id; prompt.innerHTML = touch ? `▶ ${s.verb}` : `<kbd>E</kbd> ${s.verb}`; }
+    head.copyFrom(s.id === "fishing" ? toWorld(s, s.px, s.pz) : toWorld(s, 0, 0.8));
+    head.y = s.id === "fishing" ? 2.1 : 2.8;
+    const vp = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+    Vector3.ProjectToRef(head, Matrix.IdentityReadOnly, scene.getTransformMatrix(), vp, sp);
+    const kk = engine.getHardwareScalingLevel(), rc = canvas.getBoundingClientRect();
+    prompt.style.transform = `translate(${Math.round(rc.left + sp.x * kk)}px, ${Math.round(rc.top + sp.y * kk)}px) translate(-50%, -100%)`;
+    prompt.style.visibility = sp.z > 1 || sp.z < 0 ? "hidden" : "";
+  };
+  scene.onBeforeRenderObservable.add(tick);
+
+  return {
+    /** For tests: which game the player stands at, and where to stand for each. */
+    get near() { return near?.id ?? null; },
+    spot: (id: GameId) => { const k = SPOTS.findIndex((s) => s.id === id); return { x: spotsW[k].x, z: spotsW[k].z }; },
+    dispose() {
+      scene.onBeforeRenderObservable.removeCallback(tick);
+      removeEventListener("keydown", onKey, true);
+      document.body.classList.remove("fair-near");
+      prompt.remove();
+      for (const o of ours) { const k = river.obstacles.indexOf(o); if (k >= 0) river.obstacles.splice(k, 1); }
+      for (const k of keepers) if (k) { for (const m of k.meshes) m.dispose(); k.root.dispose(); }
+      for (const m of [bodyMesh, bulbMesh, signMesh]) m.dispose();
+      for (const m of [mat, bulbMat, signMat, keeperMat]) m.dispose();
+      atlas.dispose();
+    },
+  };
+}

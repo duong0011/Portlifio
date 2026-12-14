@@ -43,9 +43,9 @@ import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
 import { createSky } from "./sky";
-import { createRiverside } from "./riverside";
+import { createRiverside, type Riverside } from "./riverside";
 import { createPlayer, type Player } from "./player";
-import { loadKits } from "./kit";
+import { loadKits, type Kit } from "./kit";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 import { rigDuong, type DuongRig } from "./duong";
 export type { Kind, Mode, FreeRect };
@@ -102,6 +102,9 @@ export class World {
   camera: Camera | null = null;
   grass: Grass | null = null;
   player: Player | null = null;
+  /** The field's riverside and model kit (for the Tết fair's booths, world/fair.ts); null in the other rooms. */
+  river: Riverside | null = null;
+  kit: Kit | null = null;
   hotspots = new Map<string, { node: TransformNode; meshes: AbstractMesh[] }>();
   /** Which hs_<id> nodes are clickable; other hs_ nodes in a GLB stay plain props. */
   knows: (id: string) => boolean = () => true;
@@ -150,6 +153,7 @@ export class World {
     const old = this.scene;
     this.grass?.dispose(); this.grass = null;
     this.player?.dispose(); this.player = null;
+    this.river = null; this.kit = null;
     this.video = null;
     this.hotspots.clear();
     this.painted.clear();
@@ -193,6 +197,7 @@ export class World {
       // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river); the player walks there
       const kit = (await fieldKit) ?? new Map();
       const river = createRiverside(scene, this.camera!, kit);
+      this.river = river; this.kit = kit;
       this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, kit.get("char_player"));
     }
     if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
