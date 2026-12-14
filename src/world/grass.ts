@@ -204,9 +204,13 @@ void main() {
   // here and there a lone dry blade stands among the green
   vec2 field = meadow(rootXZ, uMeadow);
   float hue = (hash21(rootXZ * 1.7 + 9.2) - 0.5) * uMeadow.w;
-  vTint = mix(uLush, uPale, field.x) * (1.0 + hue * vec3(0.6, 0.15, -1.2));
+  // and a finer layer (about 4 m) on top, so the grass right around the player varies too: darker blue-green hollows,
+  // lighter yellow-green clumps, and small tufts gone to straw
+  float fine = smoothstep(0.15, 0.85, cNoise(rootXZ * uMeadow.x * 3.4 + 31.7));
+  vTint = mix(uLush, uPale, field.x) * mix(vec3(0.74, 0.85, 0.95), vec3(1.2, 1.12, 0.85), fine) * (1.0 + hue * vec3(0.6, 0.15, -1.2));
+  float tuft = smoothstep(0.7, 0.86, cNoise(rootXZ * uMeadow.y * 6.1 + 17.3)) * 0.55;
   float lone = hash21(rootXZ * 2.3 + 4.4);
-  vDry = clamp(field.y * (0.35 + 0.65 * hash21(rootXZ.yx * 1.3 + 2.1)) + step(0.965, lone) * 0.75, 0.0, 1.0);
+  vDry = clamp(max(field.y, tuft) * (0.35 + 0.65 * hash21(rootXZ.yx * 1.3 + 2.1)) + step(0.965, lone) * 0.75, 0.0, 1.0);
 }`;
 
 const fragment = `
