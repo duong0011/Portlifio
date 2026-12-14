@@ -452,8 +452,8 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const wide = L === LAYOUT.desktop;
   heartShell(0, Hh.el + Hh.width * 0.53, Hh.width, 9, 0);   // its bottom tip at Hh.el
   const SHELLS: [number, number, number, number, number, number][] = wide
-    ? [[4, -20, 5.4, 2.2, 6.2, 1.1], [5, 20, 5.7, 2.4, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
-       [1, -32, 3.8, 2.2, 7.7, 5.9], [7, 31, 4.2, 2.4, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
+    ? [[4, -20, 5.4, 2.2, 6.2, 1.1], [5, 15, 8.0, 2.4, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
+       [1, -26, 6.4, 2.2, 7.7, 5.9], [7, 26, 6.4, 2.4, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
     : [[1, -6, 3.0, 1.4, 6.2, 1.1], [7, 6, 3.2, 1.5, 7.1, 3.3], [3, -3, 3.4, 1.3, 8.3, 4.6], [4, 4, 2.8, 1.2, 7.7, 5.9], [6, 0, 3.6, 1.2, 6.5, 2.6]];
   for (const [type, x, y, R, period, offset] of SHELLS) shell(type, x, y, R, period, offset);
   const heartMat = additive(scene, "skyFireworks", heartVertex, heartFragment, ["position", "uv", "aData", "color", "aShell", "aAt"], ["uRight", "uUp", "uTime"]);
