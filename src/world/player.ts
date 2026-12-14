@@ -431,9 +431,12 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     const LAND = -(0.25 - 0.13 * run) * g, PUSH = (0.55 + 0.1 * run) * g;   // the foot's pitch landing and leaving
     if (seat) speed = 0;
     if (speed > 0.02) {
+      const x0 = pos.x, z0 = pos.z;
       pos.x += Math.sin(yaw) * speed * dt;
       pos.z += Math.cos(yaw) * speed * dt;
       collide();
+      // held up against something (a stall, a railing): the legs keep to the pace the body really goes, not on the spot
+      if (dt > 0) speed = Math.min(speed, Math.hypot(pos.x - x0, pos.z - z0) / dt);
       const before = Math.floor(phase);
       // in steps: a cycle is two, one each foot (held while a foot finishes a step into place)
       if (!legState.some((L) => L.settle >= 0)) phase += (speed * dt) / step;
