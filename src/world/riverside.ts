@@ -15,6 +15,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { Kit, Model } from "./kit";
+import { bakeClips, packBakes, type Rigs } from "./rig";
 
 // ------------------------------------------------------------ layout (metres; the camera looks toward -z)
 /** The near waterline: the quay's edge. The promenade runs along it; "lateral" distances are measured from it toward the camera. */
@@ -163,6 +164,44 @@ void main() {
   float low = min(min(footY(th, k1, hipY, kneeY, toe), footY(th, k1, hipY, kneeY, -0.04)),
                   min(footY(-th, k2, hipY, kneeY, toe), footY(-th, k2, hipY, kneeY, -0.04)));
   p.y -= moving * sc * low;
+  float ca = cos(a), sa = sin(a);
+  vec3 w = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca) + vec3(x, 0.035, bankZ(x) + aWho.z);
+  vW = w; vN = vec3(n.x * ca - n.z * sa, n.y, n.x * sa + n.z * ca); vC = color;
+  gl_Position = viewProjection * vec4(w, 1.0);
+}`;
+
+// rigged people (blender-rig/): the same walk along the quay, but each vertex skinned by its bones' matrices from a
+// texture of baked clips (uBones: a frame's bones side by side, uBonesTex.z frames a row). Per instance aClip: the clip's
+// first frame, its length, frames a second (a walker's in step with its pace), and the first frame of its Talk (all
+// Talks are uTalk frames long), played when it is the one the player talks to.
+const rigPeopleVertex = `precision highp float;
+attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec4 aBoneI; attribute vec4 aBoneW;
+attribute vec4 aWho; attribute vec4 aInst; attribute vec4 aClip;
+uniform mat4 viewProjection; uniform float uTime; uniform vec4 uHold;
+uniform sampler2D uBones; uniform vec4 uBonesTex; uniform float uTalk;   // (width, height, frames a row, bones)
+varying vec3 vW; varying vec3 vN; varying vec4 vC;
+float bankZ(float x) { return -54.0 + 1.5 * sin(0.045 * x + 2.2) + 0.7 * sin(0.11 * x + 0.7); }
+float bankSlope(float x) { return 0.0675 * cos(0.045 * x + 2.2) + 0.077 * cos(0.11 * x + 0.7); }
+mat4 bone(float b, float frame) {
+  float row = floor(frame / uBonesTex.z), col = frame - row * uBonesTex.z;
+  float u = (col * uBonesTex.w * 4.0 + b * 4.0 + 0.5) / uBonesTex.x, du = 1.0 / uBonesTex.x, v = (row + 0.5) / uBonesTex.y;
+  return mat4(texture2D(uBones, vec2(u, v)), texture2D(uBones, vec2(u + du, v)), texture2D(uBones, vec2(u + 2.0 * du, v)), texture2D(uBones, vec2(u + 3.0 * du, v)));
+}
+mat4 skin(float frame) {
+  return bone(aBoneI.x, frame) * aBoneW.x + bone(aBoneI.y, frame) * aBoneW.y + bone(aBoneI.z, frame) * aBoneW.z + bone(aBoneI.w, frame) * aBoneW.w;
+}
+void main() {
+  float moving = step(0.001, abs(aWho.y));
+  float x = aWho.x;
+  if (moving > 0.5) x = mod(aWho.x + aWho.y * uTime + 112.0, 224.0) - 112.0;
+  float a = moving > 0.5 ? atan(bankSlope(x)) + (aWho.y < 0.0 ? 3.14159265 : 0.0) : aWho.w;
+  float start = aClip.x, count = aClip.y, rate = aClip.z;
+  if (uHold.w > 0.5 && abs(aInst.z - uHold.x) < 0.5) { x = uHold.y; a = uHold.z; start = aClip.w; count = uTalk; rate = 30.0; }
+  float f = mod(uTime * rate + aInst.x * count, count), f0 = floor(f), k = f - f0, f1 = mod(f0 + 1.0, count);
+  mat4 m = skin(start + f0) * (1.0 - k) + skin(start + f1) * k;
+  float sc = aInst.y;
+  vec3 p = (m * vec4(position, 1.0)).xyz * sc;
+  vec3 n = mat3(m) * normal;
   float ca = cos(a), sa = sin(a);
   vec3 w = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca) + vec3(x, 0.035, bankZ(x) + aWho.z);
   vW = w; vN = vec3(n.x * ca - n.z * sa, n.y, n.x * sa + n.z * ca); vC = color;
@@ -389,12 +428,12 @@ function boxPersonGeo() {
 
 // ------------------------------------------------------------ build
 export type Riverside = ReturnType<typeof createRiverside>;
-export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map()) {
+export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map(), rigs: Rigs = new Map()) {
   seed = 7;
   const engine = scene.getEngine();
   const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as GlowLayer | undefined;
   const fogStart = scene.fogStart, fogEnd = scene.fogEnd, sky = scene.fogColor;
-  const owned: Mesh[] = [];
+  const owned: { dispose(): void }[] = [];
   const keep = <M extends Mesh>(m: M) => { owned.push(m); return m; };
 
   // the Blender model's banks were square blocks laid over the river: they go, and so does its short river
@@ -441,6 +480,11 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   const promMat = shader("riversidePromenade", propsVertex, promFragment, ["position", "normal", "color"]);
   const peopleMat = shader("riversidePeople", peopleVertex, litFragment, ["position", "normal", "color", "aPart", "aWho", "aInst"], ["uTime", "uHold"]);
   peopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
+  const rigPeopleMat = new ShaderMaterial("riversideRigPeople", scene, { vertexSource: rigPeopleVertex, fragmentSource: litFragment },
+    { attributes: ["position", "normal", "color", "aBoneI", "aBoneW", "aWho", "aInst", "aClip"], uniforms: [...uniforms, "uTime", "uHold", "uBonesTex", "uTalk"], samplers: ["uBones"] });
+  rigPeopleMat.setColor3("uSky", sky);
+  rigPeopleMat.setVector2("uSkyFog", new Vector2(fogStart, fogEnd));
+  rigPeopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
   const carsMat = shader("riversideCars", carsVertex, carsFragment, ["position", "uv", "color"], ["uTime", "view"], true);
   carsMat.alphaMode = Constants.ALPHA_ADD;
   carsMat.disableDepthWrite = true;
@@ -608,7 +652,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   }
 
   // which model each person is: the stall's own vendor, kids where a small person stood, anyone else at random
-  const has = (n: string) => kit.has("char_" + n);
+  const has = (n: string) => rigs.has(n) || kit.has("char_" + n);
   const adults = CROWD.filter(has), kids = KIDS.filter(has), anyone = adults.length ? adults : kids;
   const groups = new Map<string, Person[]>();
   people.forEach((pp, idx) => {
@@ -620,13 +664,59 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     pp.idx = idx;
     pp.phase = rnd() * 6.283;
     pp.scale = model ? (small && !kids.length ? 0.7 : 0.96 + rnd() * 0.08) : pp.scale ?? 0.92 + rnd() * 0.16;
-    pp.head = (model ? kit.get("char_" + model)!.max.y : 1.8) * pp.scale;
+    pp.head = (model ? rigs.get(model)?.meta.height ?? kit.get("char_" + model)!.max.y : 1.8) * pp.scale;
     const g = groups.get(model) ?? [];
     groups.set(model, g);
     g.push(pp);
   });
   const crowdMeshes: Mesh[] = [];
+  // the rigged ones: each model's clips baked into one texture of bone matrices; what each person plays: a walker its
+  // Walk, a vendor its Serve, a watcher looking out over the river, anyone else standing (each one's own phase)
+  const clipOf = (pp: Person, model: string) => {
+    const r = rigs.get(model)!;
+    return pp.kind === "walker" ? "Walk" : pp.kind === "vendor" && r.clips.has("Serve") ? "Serve" : pp.kind === "watcher" && r.clips.has("LookOut") ? "LookOut" : "Idle";
+  };
+  const riggedModels = [...groups].filter(([m]) => m && rigs.has(m));
+  const bakes = riggedModels.map(([model, list]) => bakeClips(rigs.get(model)!, [...new Set([...list.map((pp) => clipOf(pp, model)), "Talk"])], FACE_X));
+  const bonesTex = bakes.length ? packBakes(bakes, scene) : null;
+  const talkLen = bakes[0]?.rows.get("Talk")?.count ?? 90;
+  if (bakes.some((b) => b.rows.get("Talk")?.count !== talkLen)) console.warn("riverside: the crowd's Talk clips differ in length");
+  if (bonesTex) {
+    rigPeopleMat.setTexture("uBones", bonesTex.texture);
+    rigPeopleMat.setVector4("uBonesTex", new Vector4(bonesTex.width, bonesTex.height, bonesTex.perRow, bonesTex.bones));
+    rigPeopleMat.setFloat("uTalk", talkLen);
+    owned.push(bonesTex.texture);
+  }
+  riggedModels.forEach(([model, list], j) => {
+    const b = bakes[j], mesh = keep(new Mesh(`riverside_people_${model}`, scene));
+    const vd = new VertexData();
+    vd.positions = b.positions; vd.normals = b.normals; vd.colors = b.colors; vd.indices = b.indices;
+    vd.applyToMesh(mesh, false);
+    mesh.setVerticesData("aBoneI", b.joints, false, 4);
+    mesh.setVerticesData("aBoneW", b.weights, false, 4);
+    mesh.material = rigPeopleMat;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;   // its people are spread all along the quay
+    const who = new Float32Array(list.length * 4), inst = new Float32Array(list.length * 4), clips = new Float32Array(list.length * 4), mats = new Float32Array(list.length * 16);
+    const talk = b.rows.get("Talk")!;
+    list.forEach((pp, k) => {
+      const row = b.rows.get(clipOf(pp, model))!;
+      // a walker's legs keep to its pace: a stride (two steps) per clip, the stride as long as the person is tall
+      const rate = row.stride ? (row.count * Math.abs(pp.speed)) / (row.stride * pp.scale!) : 30;
+      who.set([pp.x, pp.speed, pp.lateral, pp.yaw + Math.atan(bankSlope(pp.x))], k * 4);
+      inst.set([pp.phase! / 6.283, pp.scale!, pp.idx!, 0], k * 4);
+      clips.set([row.start, row.count, rate, talk.start], k * 4);
+      Matrix.IdentityReadOnly.copyToArray(mats, k * 16);
+      pp.mesh = mesh; pp.inst = k; pp.who = who;
+    });
+    mesh.thinInstanceSetBuffer("matrix", mats, 16, true);
+    mesh.thinInstanceSetBuffer("aWho", who, 4, false);
+    mesh.thinInstanceSetBuffer("aInst", inst, 4, true);
+    mesh.thinInstanceSetBuffer("aClip", clips, 4, true);
+    crowdMeshes.push(mesh);
+  });
   for (const [model, list] of groups) {
+    if (model && rigs.has(model)) continue;
     const g = model ? crowdGeo(kit.get("char_" + model)!) : boxPersonGeo();
     const hip = model ? kit.get("char_" + model)!.parts.find((q) => q.role === "legL")?.pivot.y ?? 0.86 : 0.86;
     const mesh = keep(g.mesh(`riverside_people_${model || "box"}`, scene, peopleMat, ["aPart"]));
@@ -743,8 +833,9 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   const tick = () => {
     time += engine.getDeltaTime() / 1000;
     const cam = camera.globalPosition;
-    for (const m of [propsMat, promMat, peopleMat, carsMat]) m.setVector3("uCam", cam);
+    for (const m of [propsMat, promMat, peopleMat, rigPeopleMat, carsMat]) m.setVector3("uCam", cam);
     peopleMat.setFloat("uTime", time);
+    rigPeopleMat.setFloat("uTime", time);
     carsMat.setFloat("uTime", time);
     carsMat.setMatrix("view", camera.getViewMatrix());
   };
@@ -769,6 +860,8 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   return {
     bankZ,
     obstacles,
+    /** The rigged characters (rig.ts), for whoever else puts people here. */
+    rigs,
     /** People near (x, z) within reach, nearest first: index, position, head height. */
     near(x: number, z: number, reach: number) {
       const out: { i: number; x: number; z: number; head: number; d: number }[] = [];
@@ -796,7 +889,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     hold(i: number, tx: number, tz: number) {
       const pp = people[i], x = held?.i === i ? held.x : xOf(pp), z = bankZ(x) + pp.lateral;
       held = { i, x };
-      peopleMat.setVector4("uHold", new Vector4(i, x, Math.atan2(tz - z, tx - x), 1));
+      for (const m of [peopleMat, rigPeopleMat]) m.setVector4("uHold", new Vector4(i, x, Math.atan2(tz - z, tx - x), 1));
     },
     /** Let the held person walk on from where it stopped. */
     release() {
@@ -808,7 +901,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
         pp.mesh!.thinInstanceBufferUpdated("aWho");
       }
       held = null;
-      peopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
+      for (const m of [peopleMat, rigPeopleMat]) m.setVector4("uHold", new Vector4(-1, 0, 0, 0));
     },
     dispose() { scene.onBeforeRenderObservable.removeCallback(tick); for (const m of owned) m.dispose(); },
   };

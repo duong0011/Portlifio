@@ -3,7 +3,7 @@
 // quay. Someone minds each one: they turn to the player coming up and wave when the player stands at the counter.
 // Walk up and press E (or the Play button over it) to play its mini game (src/game/minigames.js).
 // Generated: one vertex-coloured mesh for the booths, one for the signs (a text atlas), one for the bulbs, and each
-// keeper as body + two arms (kit characters, like the player). The booths block the way like the riverside's stalls.
+// keeper a rigged character (rig.ts, like the player). The booths block the way like the riverside's stalls.
 import type { Scene } from "@babylonjs/core/scene";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -15,10 +15,11 @@ import { CreateSphereVertexData } from "@babylonjs/core/Meshes/Builders/sphereBu
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Geo, T, lin, type Riverside } from "./riverside";
 import type { Kit } from "./kit";
 import type { Player } from "./player";
+import { Actor } from "./rig";
 
 export type GameId = "darts" | "rings" | "fishing" | "pot" | "sack";
 interface Spot {
@@ -158,55 +159,47 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
   for (const m of [bodyMesh, bulbMesh, signMesh]) m.isPickable = false;
   glow?.addExcludedMesh(bodyMesh);
 
-  // ------------------------------------------------------------ the keepers: kit characters, body + arms on shoulder pivots
+  // ------------------------------------------------------------ the keepers: rigged characters (rig.ts) playing their clips
   const keeperMat = new StandardMaterial("fair_keepers", scene);
   keeperMat.diffuseColor = Color3.White();
   keeperMat.specularColor = Color3.Black();
   keeperMat.emissiveColor = new Color3(0.15, 0.16, 0.2);
-  const anyone = [...kit.keys()].filter((k) => k.startsWith("char_") && !/player|kid/.test(k));
+  const rigs = river.rigs;
+  const anyone = [...rigs.keys()].filter((k) => !/player|kid/.test(k));
+  const rodMat = lin("#8A5A2B"), lineMat = lin("#D8D8D0");
   const keepers = SPOTS.map((s, si) => {
-    const model = kit.get("char_" + s.keeper) ?? (anyone.length ? kit.get(anyone[si % anyone.length]) : undefined);
-    if (!model) return null;
+    const asset = rigs.get(s.keeper) ?? (anyone.length ? rigs.get(anyone[si % anyone.length]) : undefined);
+    if (!asset) return null;
     const root = new TransformNode("fair_keeper_" + s.id, scene);
     const pos = toWorld(s, s.kx, s.kz);
     root.position.copyFrom(pos);
     const baseYaw = s.kyaw - Math.atan(slope(s.x));   // the frame's turn: Babylon's RotationY(-a) is a yaw of -a
     root.rotation.y = baseYaw;
+    const actor = new Actor(asset, scene, `${root.name}_rig`, { parent: root, material: keeperMat });
+    for (const m of actor.meshes) glow?.addExcludedMesh(m);
+    const fishing = s.id === "fishing" && asset.clips.has("Fish");
     const meshes: Mesh[] = [];
-    const node = (role: string, roles: string[]) => {
-      const parts = model.parts.filter((p) => roles.includes(p.role));
-      if (!parts.length) return null;
-      const pivot = role === "body" ? Vector3.Zero() : parts[0].pivot;
-      const n = new TransformNode(`${root.name}_${role}`, scene);
-      n.parent = root; n.position.copyFrom(pivot);
-      const g = new Geo();
-      for (const p of parts) g.add(p, T(-pivot.x, -pivot.y, -pivot.z));
-      const m = g.mesh(`${root.name}_${role}_mesh`, scene, keeperMat);
-      m.parent = n; m.alwaysSelectAsActiveMesh = false;
-      meshes.push(m);
-      glow?.addExcludedMesh(m);
-      return n;
-    };
-    node("body", ["body", "legL", "legR", ""]);
-    // the arm on +x waves, the other gestures
-    const arms = ["armL", "armR"].map((r) => ({ r, x: model.parts.find((p) => p.role === r)?.pivot.x ?? 0 })).sort((a, b) => a.x - b.x);
-    const armIn = node(arms[0].r, [arms[0].r]), armOut = node(arms[1].r, [arms[1].r]);
-    if (s.id === "fishing" && armOut) {   // the fisherman holds a rod out over the water
-      const g = new Geo();
-      const arm = model.parts.find((p) => p.role === arms[1].r);
-      const len = arm ? Math.max(0.5, arm.pivot.y * 0.42) : 0.6;
-      // in the arm's frame: forward, a little down and out to his side, so with the arm raised forward (x -0.9) it
-      // reaches out over the water at a slant (straight ahead it would read as a stick standing up, seen from behind)
-      g.box(0.03, 2.2, 0.03, Matrix.Translation(0, 1.1, 0).multiply(Matrix.RotationX(2.05)).multiply(Matrix.RotationY(0.75)).multiply(T(0, -len, 0)), lin("#8A5A2B"));
-      // the line from the tip down to the water (turned back by the arm's -0.9 so it hangs straight)
-      const tip = Vector3.TransformCoordinates(new Vector3(0, 2.2, 0), Matrix.RotationX(2.05).multiply(Matrix.RotationY(0.75)).multiply(T(0, -len, 0)));
-      g.box(0.008, 1.6, 0.008, T(0, -0.8, 0).multiply(Matrix.RotationX(0.9)).multiply(T(tip.x, tip.y, tip.z)), lin("#D8D8D0"));
-      const rod = g.mesh(`${root.name}_rod`, scene, keeperMat);
-      rod.parent = armOut; rod.alwaysSelectAsActiveMesh = false;
-      meshes.push(rod);
+    let rod: { rod: Mesh; line: Mesh; hand: TransformNode; fore: TransformNode } | null = null;
+    if (fishing) {   // the fisherman holds a rod out over the water (in his right hand, set each frame), its line hanging straight
+      const g = new Geo(), l = new Geo();
+      g.box(0.03, 2.2, 0.03, T(0, 1.0, 0), rodMat);
+      l.box(0.008, 1.6, 0.008, T(0, -0.8, 0), lineMat);
+      const hand = actor.bones.get("hand.R"), fore = actor.bones.get("forearm.R");
+      if (!hand || !fore) throw new Error(`fair: ${asset.id} has no right hand`);
+      rod = { rod: g.mesh(`${root.name}_rod`, scene, keeperMat), line: l.mesh(`${root.name}_line`, scene, keeperMat), hand, fore };
+      rod.rod.rotationQuaternion = new Quaternion();
+      meshes.push(rod.rod, rod.line);
+      for (const m of meshes) { m.isPickable = false; glow?.addExcludedMesh(m); }
     }
-    return { s, root, armIn, armOut, baseYaw, yaw: baseYaw, wave: 0, phase: si * 1.7, meshes, pos };
+    return { s, root, actor, fishing, rod, baseYaw, yaw: baseYaw, wave: 0, t: si * 1.7, meshes, pos };
   });
+  const rodQ = new Quaternion(), rodDir = new Vector3(), palm = new Vector3();
+  const worldOf = (n: TransformNode) => {
+    const chain: TransformNode[] = [];
+    for (let x: TransformNode | null = n; x; x = x.parent as TransformNode | null) chain.unshift(x);
+    for (const x of chain) x.computeWorldMatrix(true);
+    return n.getWorldMatrix().getTranslation();
+  };
 
   // the booths block the way like the stalls (the player collides with the riverside's obstacles every frame)
   const ours = [...added, ...keepers.flatMap((k) => (k ? [{ x: k.pos.x, z: k.pos.z, r: 0.3 }] : []))];
@@ -247,16 +240,20 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
       let dy = want - k.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       k.yaw += dy * Math.min(1, dt * 4);
       k.root.rotation.y = k.yaw;
-      k.wave += ((near === k.s ? 1 : 0) - k.wave) * Math.min(1, dt * 5);
-      const idle = Math.sin(t * 1.3 + k.phase);
-      const flap = 2.5 + 0.3 * Math.sin(t * 9);
-      if (k.s.id === "fishing") {
-        // the fisherman holds his rod out over the water and waves with his free hand
-        k.armOut?.rotation.set(-0.9 + 0.03 * idle, 0, 0.06);
-        k.armIn?.rotation.set(0.12 * idle * (1 - k.wave), 0, -0.06 - k.wave * flap);
-      } else {
-        k.armIn?.rotation.set(0.12 * idle, 0, -0.06);
-        k.armOut?.rotation.set(-0.12 * idle * (1 - k.wave), 0, k.wave * flap + 0.06);
+      k.wave += ((near === k.s && !k.fishing ? 1 : 0) - k.wave) * Math.min(1, dt * 5);
+      k.t += dt;
+      // standing by (the fisherman at his line), waving while the player stands at the counter
+      k.actor.apply([{ clip: k.fishing ? "Fish" : "Idle", t: k.t, w: 1 - k.wave }, { clip: "Wave", t: k.t, w: k.wave }]);
+      if (k.rod) {
+        // out over the water at a slant, a little out to his right side, from his palm (past the wrist along the forearm)
+        const h = worldOf(k.rod.hand), f = worldOf(k.rod.fore);
+        palm.copyFrom(h).subtractInPlace(f).normalize().scaleInPlace(0.05).addInPlace(h);
+        const c = Math.cos(k.yaw), sn = Math.sin(k.yaw);
+        rodDir.set(0.8 * sn - 0.3 * c, 0.55, 0.8 * c + 0.3 * sn).normalize();
+        Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, rodDir, rodQ);
+        k.rod.rod.position.copyFrom(palm).addInPlace(rodDir.scale(-0.2));
+        k.rod.rod.rotationQuaternion!.copyFrom(rodQ);
+        k.rod.line.position.copyFrom(palm).addInPlace(rodDir.scale(1.9));
       }
     }
     prompt.classList.toggle("on", !!near && !dialogOpen());
@@ -283,7 +280,7 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
       document.body.classList.remove("fair-near");
       prompt.remove();
       for (const o of ours) { const k = river.obstacles.indexOf(o); if (k >= 0) river.obstacles.splice(k, 1); }
-      for (const k of keepers) if (k) { for (const m of k.meshes) m.dispose(); k.root.dispose(); }
+      for (const k of keepers) if (k) { for (const m of k.meshes) m.dispose(); k.actor.dispose(); k.root.dispose(); }
       for (const m of [bodyMesh, bulbMesh, signMesh]) m.dispose();
       for (const m of [mat, bulbMat, signMat, keeperMat]) m.dispose();
       atlas.dispose();

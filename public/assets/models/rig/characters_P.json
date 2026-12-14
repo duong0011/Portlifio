@@ -1,0 +1,59 @@
+{
+ "player": {
+  "hipHeight": 0.88,
+  "height": 1.75,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 26,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.42,
+    "speed": 1.6385
+   },
+   "Run": {
+    "frames": 16,
+    "fps": 30,
+    "loop": true,
+    "stride": 2.7,
+    "speed": 5.0625
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "SitDown": {
+    "frames": 24,
+    "fps": 30,
+    "loop": false
+   },
+   "SitIdle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "StandUp": {
+    "frames": 24,
+    "fps": 30,
+    "loop": false
+   }
+  },
+  "seatHeight": 0.45,
+  "seatBack": 0.17
+ }
+}

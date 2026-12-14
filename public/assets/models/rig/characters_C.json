@@ -1,0 +1,174 @@
+{
+ "grandpa": {
+  "hipHeight": 0.8928,
+  "height": 1.69,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 34,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0653,
+    "speed": 0.94
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "hijab_woman": {
+  "hipHeight": 0.8575,
+  "height": 1.64,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0231,
+    "speed": 1.0231
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "office_man": {
+  "hipHeight": 0.9307,
+  "height": 1.78,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.5018,
+    "speed": 1.5018
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "worker": {
+  "hipHeight": 0.9521,
+  "height": 1.82,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.5364,
+    "speed": 1.5364
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ }
+}

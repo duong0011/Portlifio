@@ -48,11 +48,19 @@ import { createPlayer, type Player } from "./player";
 import { loadKits, type Kit } from "./kit";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 import { rigDuong, type DuongRig } from "./duong";
+import { loadRigs, type Rigs } from "./rig";
 export type { Kind, Mode, FreeRect };
 
 // the stylised field models (Blender, public/assets/models/kit): characters A-D, riverside props E1-E4, more stalls and
 // the food they sell E5, Tết decorations E6, the player as Duong P (its char_player replaces the one in A: later files win)
 const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "characters_P"];
+
+// the characters rigged and keyframed in Blender (blender-rig/ → public/assets/models/rig): the player and the riverside
+// people on the field, Duong at his desk in the studio. Paths are under public/assets/models.
+const RIG_FILES: Partial<Record<RoomName, string[]>> = {
+  field: ["rig/characters_P", "rig/characters_A", "rig/characters_B", "rig/characters_C", "rig/characters_D"],
+  studio: ["rig/duong_studio"],
+};
 
 export type RoomName = "studio" | "arcade" | "field";
 
@@ -167,6 +175,8 @@ export class World {
 
     // the field's stylised models (characters, riverside props) load alongside the room
     const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => `assets/models/kit/${f}.glb`), scene) : null;
+    const rigFiles = RIG_FILES[room];
+    const roomRigs: Promise<Rigs> = rigFiles ? loadRigs(rigFiles.map((f) => `assets/models/${f}.glb`), scene) : Promise.resolve(new Map());
     let cam: Camera | null = null;
     try {
       const c = await LoadAssetContainerAsync(`assets/models/${room}.glb`, scene);
@@ -183,8 +193,11 @@ export class World {
     // Duong turns to the camera and waves when clicked (studio.glb only: the stand-in room has no arm to cut out)
     const duong = room === "studio" ? this.hotspots.get("duong") : undefined;
     const face = this.viewOf("duong");
-    this.duong = duong && face && scene.getMeshByName("Geo_hs_duong_Hoodie")
-      ? rigDuong(scene, duong.node, duong.meshes, new Vector3(face[0], 0, face[2])) : null;
+    const rigs = await roomRigs;
+    const duongRig = rigs.get("duong");
+    if (duong && !duongRig) console.error("no rig/duong_studio.glb: Duong stays still");
+    this.duong = duong && face && duongRig && scene.getMeshByName("Geo_hs_duong_Hoodie")
+      ? rigDuong(scene, duong.node, duong.meshes, new Vector3(face[0], 0, face[2]), duongRig) : null;
     this.closeup = new CloseUp(scene, this.camera as ArcRotateCamera, this.canvas, this.hotspots, (id) => this.kindOf(id), {
       freeRect: () => this.freeRect(),
       onMode: (m) => { this.refreshHighlight(); this.onMode(m); },
@@ -196,9 +209,11 @@ export class World {
     if (room === "field") {
       // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river); the player walks there
       const kit = (await fieldKit) ?? new Map();
-      const river = createRiverside(scene, this.camera!, kit);
+      const river = createRiverside(scene, this.camera!, kit, rigs);
       this.river = river; this.kit = kit;
-      this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, kit.get("char_player"));
+      const me = rigs.get("player");
+      if (me) this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, me);
+      else console.error("no rig/characters_P.glb: no player");
     }
     if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
     this.setupLabels();

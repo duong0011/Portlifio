@@ -1,0 +1,146 @@
+{
+ "vendor_banhmi": {
+  "hipHeight": 0.8639,
+  "height": 1.6721,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.3939,
+    "speed": 1.3939
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "vendor_corn": {
+  "hipHeight": 0.8224,
+  "height": 1.6284,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.327,
+    "speed": 1.327
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "vendor_tea": {
+  "hipHeight": 0.8754,
+  "height": 1.7333,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.4126,
+    "speed": 1.4126
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ }
+}

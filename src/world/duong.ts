@@ -1,211 +1,122 @@
 // Duong says hello: click him and his office chair swivels round to the camera, he stands up, waves with his right
-// hand, then puts both hands on his hips; when the close-up ends he drops his arms, sits down and turns back to his desk.
-// studio.glb has no rig: his body is one mesh per material. Arms and thighs are cut out of those meshes at load time by
-// their mesh islands (spheres at the joints, cylinders between them) and hung on pivots: shoulders, elbows, hips. The
-// lower legs stay where they are: standing up, the hips come forward and up over the feet and the thighs swing down.
+// hand, then puts both hands on his hips; when the close-up ends he sits back down and the chair turns back to his desk.
+// His body is rigged and keyframed in Blender (blender-rig/S: rig/duong_studio.glb, in hs_duong's space): Type at the
+// desk, Sit, StandUp, Wave, HandsOnHips, SitDown. studio.glb's own meshes of him are hidden (and the metal bits of his
+// shoes, which sit in the chair's steel mesh, cut out of it); the chair swivels here, carrying him round with it.
 
 import type { Scene } from "@babylonjs/core/scene";
-import { Vector3, Quaternion, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { Actor, Mixer, type RigAsset } from "./rig";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
-// Joints in hs_duong's space, measured from the mesh islands of studio.glb (Dec 13 desk layout).
-// "hand" is a point past the hand, so the hand islands sit on the forearm segment.
-const ARM_R = { shoulder: V(0.06, 0.275, 0.25), elbow: V(0.29, 0.06, 0.165), hand: V(0.66, 0.16, -0.21) };
-const ARM_L = { shoulder: V(-0.18, 0.275, -0.125), elbow: V(-0.015, 0.06, -0.3), hand: V(0.47, 0.155, -0.47) };
-const KNEES = [V(0.235, -0.285, -0.31), V(0.405, -0.285, -0.06)];
-const THIGH_MIDS = [V(0.075, -0.24, -0.205), V(0.245, -0.24, 0.045)];
-const HIPS = THIGH_MIDS.map((m, i) => m.scale(2).subtract(KNEES[i]));   // the thigh cylinders run hip → knee
-const FEET = [V(0.34, -0.855, -0.38), V(0.51, -0.855, -0.13)];
-/** Chair gas spring: the swivel axis. */
+/** Chair gas spring: the swivel axis (hs_duong's space). */
 const SWIVEL = V(-0.08, 0, 0.075);
-/** His materials; everything else under hs_duong is the chair. */
+/** His materials in studio.glb (the rest under hs_duong, but his head, is the chair). */
 const BODY = /^Geo_hs_duong_(Hoodie|Pants|Skin_soft|White_soft)$/;
-const NEAR = 0.075;
+/** His shoes on the floor (hs_duong's space, x and z): the steel islands there are theirs, not the chair's. */
+const SHOES = [V(0.345, 0, -0.387), V(0.512, 0, -0.133)];
 
-type Arm = typeof ARM_R;
 export type DuongRig = ReturnType<typeof rigDuong>;
 
 /**
  * @param body    the hs_duong node
- * @param meshes  its meshes (the cut-out pieces are added so they stay clickable and outlined)
+ * @param meshes  its meshes (his rigged ones are added so they stay clickable and outlined)
  * @param faceDir horizontal direction (world) he turns to face: where the zoom-in camera comes from
+ * @param rig     duong_studio.glb's duong
  */
-export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh[], faceDir: Vector3) {
-  const node = (name: string, parent: TransformNode, at: Vector3) => {
-    const n = new TransformNode(name, scene);
-    n.parent = parent; n.position.copyFrom(at); n.rotationQuaternion = Quaternion.Identity();
-    return n;
-  };
-  // hs_duong → swivel (chair axis) → chair meshes, lower legs, torso (pelvis) → head, thighs, arms
-  const swivel = node("duong_swivel", body, SWIVEL);
-  const pelvis = Vector3.Center(HIPS[0], HIPS[1]);
-  const torso = node("duong_torso", swivel, pelvis.subtract(SWIVEL));
-  const hips = HIPS.map((h, i) => node("duong_hip" + i, torso, h.subtract(pelvis)));
-  const rig = (a: Arm, side: string) => {
-    const shoulder = node("duong_shoulder_" + side, torso, a.shoulder.subtract(pelvis));
-    const elbow = node("duong_elbow_" + side, shoulder, a.elbow.subtract(a.shoulder));
-    return { shoulder, elbow };
-  };
-  const armR = rig(ARM_R, "r"), armL = rig(ARM_L, "l");
-
-  // move hs_duong's children: his meshes and head under the torso, the chair under the swivel
+export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh[], faceDir: Vector3, rig: RigAsset) {
+  for (const n of ["Type", "Sit", "StandUp", "Wave", "HandsOnHips", "SitDown"]) if (!rig.clips.has(n)) throw new Error(`rigDuong: no ${n} clip in duong_studio.glb`);
+  // hs_duong → swivel (chair axis) → the chair's meshes and him
+  const swivel = new TransformNode("duong_swivel", scene);
+  swivel.parent = body; swivel.position.copyFrom(SWIVEL); swivel.rotationQuaternion = Quaternion.Identity();
   const head = scene.getTransformNodeByName("duong_head");
+  const old: AbstractMesh[] = [];
   for (const child of body.getChildren().slice()) {
     if (child === swivel || !(child instanceof TransformNode)) continue;
-    const mine = child === head || BODY.test(child.name);
-    child.parent = mine ? torso : swivel;
-    child.position.subtractInPlace(mine ? pelvis : SWIVEL);
+    if (child === head || BODY.test(child.name)) { old.push(...(child instanceof Mesh ? [child] : []), ...child.getChildMeshes()); child.setEnabled(false); continue; }
+    child.parent = swivel;
+    child.position.subtractInPlace(SWIVEL);
   }
+  // the shoes' steel: out of the chair (the rig has them)
+  const steel = scene.getMeshByName("Geo_hs_duong_Steel_soft");
+  if (steel instanceof Mesh) for (const piece of cutIslands(steel, (c) => c.y < -0.84 && SHOES.some((s) => Math.hypot(c.x - s.x, c.z - s.z) < 0.1) ? "shoe" : null).values()) piece.dispose();
+  else console.error("rigDuong: no Geo_hs_duong_Steel_soft (studio.glb changed?); his shoes show twice");
 
-  // cut the limbs out of his meshes
-  type Key = "rUp" | "rFore" | "lUp" | "lFore" | "thigh0" | "thigh1" | "shin0" | "shin1";
-  const on = (c: Vector3, a: Vector3, b: Vector3) => distToSegment(c, a, b) < NEAR;
-  const classify = (c: Vector3): Key | null => {
-    for (let i = 0; i < 2; i++) if (on(c, KNEES[i], FEET[i])) return `shin${i}` as Key;   // knees go with the shins
-    if (on(c, ARM_R.elbow, ARM_R.hand)) return "rFore";
-    if (on(c, ARM_R.shoulder, ARM_R.elbow)) return "rUp";
-    if (on(c, ARM_L.elbow, ARM_L.hand)) return "lFore";
-    if (on(c, ARM_L.shoulder, ARM_L.elbow)) return "lUp";
-    for (let i = 0; i < 2; i++) if (on(c, HIPS[i], KNEES[i])) return `thigh${i}` as Key;
-    return null;
-  };
-  const home: Record<Key, { parent: TransformNode; origin: Vector3 }> = {
-    rUp: { parent: armR.shoulder, origin: ARM_R.shoulder }, rFore: { parent: armR.elbow, origin: ARM_R.elbow },
-    lUp: { parent: armL.shoulder, origin: ARM_L.shoulder }, lFore: { parent: armL.elbow, origin: ARM_L.elbow },
-    thigh0: { parent: hips[0], origin: HIPS[0] }, thigh1: { parent: hips[1], origin: HIPS[1] },
-    shin0: { parent: swivel, origin: SWIVEL }, shin1: { parent: swivel, origin: SWIVEL },
-  };
-  const found = new Map<Key, number>();
+  // him: the rigged body in hs_duong's space, on studio.glb's own materials
+  const actor = new Actor(rig, scene, "duong_rig", { parent: swivel, material: "keep" });
+  actor.root.position.copyFrom(SWIVEL.scale(-1));
+  const byName = new Map<string, Material>();
+  for (const m of old) if (m.material) byName.set(m.material.name, m.material);
+  const template = old[0];
   const shadows = scene.lights.map((l) => l.getShadowGenerator()).filter((g): g is ShadowGenerator => g instanceof ShadowGenerator);
-  for (const m of meshes.slice()) {
-    if (!(m instanceof Mesh) || !BODY.test(m.name)) continue;
-    for (const [key, piece] of cutIslands(m, classify)) {
-      found.set(key, (found.get(key) ?? 0) + piece.metadata.islands);
-      piece.parent = home[key].parent;
-      piece.position.copyFrom(home[key].origin.scale(-1));
-      piece.metadata = m.metadata;   // { hs: "duong" }: clickable, outlined
-      piece.receiveShadows = m.receiveShadows;
-      for (const g of shadows) g.addShadowCaster(piece, false);
-      meshes.push(piece);
-    }
+  for (const m of actor.meshes) {
+    const mat = m.material && byName.get(m.material.name);
+    if (mat) m.material = mat;
+    m.isPickable = true;
+    m.metadata = template?.metadata;   // { hs: "duong" }: clickable, outlined
+    m.receiveShadows = template?.receiveShadows ?? true;
+    for (const g of shadows) g.addShadowCaster(m, false);
+    meshes.push(m);
   }
-  const missing = (Object.keys(home) as Key[]).filter((k) => !found.get(k));
-  if (missing.length) console.error(`rigDuong: no mesh islands for ${missing.join(", ")} (studio.glb changed?); those parts stay put`);
+  for (const m of old) { const i = meshes.indexOf(m); if (i >= 0) meshes.splice(i, 1); }
 
-  // his frame: right = shoulder line (left → right), fwd = where he faces
-  const up = Vector3.Up();
-  const right = ARM_R.shoulder.subtract(ARM_L.shoulder); right.y = 0; right.normalize();
-  const fwd = Vector3.Cross(up, right).normalize();
-  const yaw = (v: Vector3) => Math.atan2(v.x, v.z);
-  let turn = yaw(faceDir) - yaw(fwd);
+  // the chair's turn to the camera: from where he faces at the desk (rig/duong_studio.json facing_hs) to faceDir
+  const f = (rig.meta.facing_hs as number[] | undefined) ?? [0.836, 0.549];
+  const yaw = (x: number, z: number) => Math.atan2(x, z);
+  let turn = yaw(faceDir.x, faceDir.z) - yaw(f[0], -f[1]);
   turn = Math.atan2(Math.sin(turn), Math.cos(turn));
 
-  // standing: thighs swing down to vertical, the pelvis moves so the knees stay where they are
-  const thighTurn = HIPS.map((h, i) => fromTo(KNEES[i].subtract(h), up.scale(-1)));
-  const thighLen = Vector3.Distance(HIPS[0], KNEES[0]);
-  const rise = KNEES[0].subtract(HIPS[0]).add(up.scale(thighLen));
-
-  // arm poses in body space: turns of the upper arm (u) and forearm (l) from the typing pose
-  const rest = (a: Arm) => ({ u0: a.elbow.subtract(a.shoulder).normalize(), l0: a.hand.subtract(a.elbow).normalize() });
-  const restR = rest(ARM_R), restL = rest(ARM_L);
-  // hands on hips: two-bone IK to a point at the side of the pelvis, elbows out and a little back
-  const akimbo = (a: Arm, r: ReturnType<typeof rest>, side: number) => {
-    const target = pelvis.add(right.scale(0.2 * side)).add(up.scale(0.07)).add(fwd.scale(0.03));
-    const e = ik(a.shoulder, Vector3.Distance(a.shoulder, a.elbow), Vector3.Distance(a.elbow, a.hand), target, right.scale(side).subtract(fwd.scale(0.45)));
-    return { u: fromTo(r.u0, e.elbow.subtract(a.shoulder)), l: fromTo(r.l0, e.hand.subtract(e.elbow)) };
-  };
-  const akiR = akimbo(ARM_R, restR, 1), akiL = akimbo(ARM_L, restL, -1);
-  const waveUpper = fromTo(restR.u0, right.scale(0.72).add(fwd.scale(0.42)).add(up.scale(0.12)));
-  const waveFore = up.add(right.scale(0.18)).add(fwd.scale(0.12)).normalize();
-
-  const headBase = head?.rotationQuaternion?.clone() ?? Quaternion.Identity();
-
-  let start: number | null = null;   // when the hello began; null = going back to the desk
-  const w = { spin: 0, stand: 0, wave: 0, akiR: 0, akiL: 0, swing: 0 };
-  const RATE = { spin: 4.5, stand: 3.6, wave: 6, akiR: 5, akiL: 5, swing: 6 };
-  const qa = new Quaternion(), qb = new Quaternion(), ql = new Quaternion(), tmp = new Vector3(), mat = new Matrix();
-  const I = Quaternion.Identity();
-
-  /** Body-space turns of the upper arm and forearm → the shoulder and elbow pivots (they hang under the leaning torso). */
-  const setArm = (a: { shoulder: TransformNode; elbow: TransformNode }, upper: Quaternion, fore: Quaternion, lean: Quaternion) => {
-    a.shoulder.rotationQuaternion!.copyFrom(lean.conjugate().multiply(upper));
-    a.elbow.rotationQuaternion!.copyFrom(upper.conjugate().multiply(fore));
-  };
+  const mixer = new Mixer();
+  mixer.play("Type", 0);
+  // the hello, and the way back: what plays when (seconds since it began)
+  const STAND = rig.clips.get("StandUp")!.duration, SIT = rig.clips.get("SitDown")!.duration;
+  const HELLO: [number, string, number][] = [[0, "Sit", 0.35], [0.7, "StandUp", 0.2], [0.7 + STAND, "Wave", 0.35], [3.9, "HandsOnHips", 0.4]];
+  let mode: "desk" | "hello" | "back" = "desk", e = 0, spin = 0, standing = false, back: [number, string, number][] = [];
 
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.05, scene.getEngine().getDeltaTime() / 1000);
-    const e = start === null ? -1 : (performance.now() - start) / 1000;
-    const armsOut = w.wave + w.akiR + w.akiL;
-    // in: swivel 0–0.8 s, stand up from 0.7 s, left hand to the hip at 1.1 s, right hand waves 1.2–3.9 s then to the hip
-    // out: arms down, then sit down, then swivel back
-    const g = start !== null
-      ? { spin: 1, stand: e > 0.7 ? 1 : 0, wave: e > 1.2 && e < 3.9 ? 1 : 0, akiR: e >= 3.9 ? 1 : 0, akiL: e > 1.1 ? 1 : 0, swing: e > 1.6 && e < 3.7 ? 1 : 0 }
-      : { spin: w.stand < 0.06 ? 0 : 1, stand: armsOut < 0.12 ? 0 : 1, wave: 0, akiR: 0, akiL: 0, swing: 0 };
-    for (const k of Object.keys(w) as (keyof typeof w)[]) {
-      w[k] = reduced ? g[k] : w[k] + (g[k] - w[k]) * Math.min(1, dt * RATE[k]);
-      if (Math.abs(w[k] - g[k]) < 1e-4) w[k] = g[k];
+    const was = e;
+    e += dt;
+    const due = (at: number) => was <= at && e > at || (at === 0 && was === 0);
+    if (mode === "hello") {
+      for (const [at, clip, fade] of HELLO) if (due(at)) { mixer.play(clip, reduced ? 0 : fade); if (clip === "StandUp") standing = true; }
+      spin = Math.min(1, spin + dt / 0.8);
+    } else if (mode === "back") {
+      for (const [at, clip, fade] of back) if (due(at)) { mixer.play(clip, reduced ? 0 : fade); if (clip === "SitDown") standing = false; }
+      const turnFrom = back[back.length - 1][0] - 0.6;
+      if (e > turnFrom) spin = Math.max(0, spin - dt / 0.8);
+      if (spin === 0 && e > back[back.length - 1][0]) mode = "desk";
     }
-
-    Quaternion.RotationAxisToRef(up, turn * w.spin, swivel.rotationQuaternion!);
-    // rising: the pelvis comes forward and up over the feet; the upper body leans forward on the way
-    torso.position.copyFrom(pelvis.subtract(SWIVEL)).addInPlace(rise.scale(smooth(w.stand)));
-    const lean = Quaternion.RotationAxis(right, -0.35 * Math.sin(Math.PI * w.stand));
-    torso.rotationQuaternion!.copyFrom(lean);
-    hips.forEach((h, i) => {
-      Quaternion.SlerpToRef(I, thighTurn[i], w.stand, qa);
-      h.rotationQuaternion!.copyFrom(lean.conjugate().multiply(qa));
-    });
-
-    // right arm: typing → wave → hands on hips; left arm: typing → hands on hips
-    Quaternion.SlerpToRef(I, waveUpper, w.wave, qa);
-    const swing = reduced ? 0 : Math.sin(Math.max(0, e - 1.6) * Math.PI * 2 * 1.6) * 0.42 * w.swing;
-    Quaternion.RotationAxis(fwd, swing).toRotationMatrix(mat);
-    Vector3.TransformNormalToRef(waveFore, mat, tmp);
-    Quaternion.FromUnitVectorsToRef(restR.l0, tmp.normalize(), ql);
-    Quaternion.SlerpToRef(I, ql, w.wave, qb);
-    setArm(armR, Quaternion.Slerp(qa, akiR.u, w.akiR), Quaternion.Slerp(qb, akiR.l, w.akiR), lean);
-    setArm(armL, Quaternion.Slerp(I, akiL.u, w.akiL), Quaternion.Slerp(I, akiL.l, w.akiL), lean);
-
-    if (head) head.rotationQuaternion = Quaternion.RotationAxis(fwd, -0.16 * w.wave).multiply(Quaternion.RotationAxis(right, -0.08 * w.spin)).multiply(headBase);
+    if (reduced) spin = mode === "hello" ? 1 : mode === "back" ? 0 : spin;
+    mixer.update(reduced ? 10 : dt);
+    actor.apply(mixer.layers());
+    Quaternion.RotationAxisToRef(Vector3.Up(), turn * smooth(spin), swivel.rotationQuaternion!);
   });
 
   return {
     /** Turn round, stand up and say hello (true), or sit back down at the desk (false). */
     hello(on: boolean) {
-      if (on && start === null) start = performance.now();
-      if (!on) start = null;
+      if (on && mode !== "hello") { mode = "hello"; e = 0; if (standing) e = 0.7 + STAND; }
+      if (!on && mode === "hello") {
+        mode = "back"; e = 0;
+        // standing: hands to the hips (if waving), sit down, then the chair turns back and he types again
+        const down = standing ? 0.3 : 0;
+        back = standing ? [[0, "HandsOnHips", 0.3], [down, "SitDown", 0.2]] : [];
+        back.push([down + (standing ? SIT : 0), "Sit", 0.2], [down + (standing ? SIT : 0) + 0.9, "Type", 0.5]);
+      }
     },
   };
 }
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
-function fromTo(a: Vector3, b: Vector3) {
-  const q = new Quaternion();
-  Quaternion.FromUnitVectorsToRef(a.normalizeToNew(), b.normalizeToNew(), q);
-  return q;
-}
-/** Two-bone IK: where the elbow and hand go for a hand target, bending toward `hint`. */
-function ik(shoulder: Vector3, a: number, b: number, target: Vector3, hint: Vector3) {
-  const st = target.subtract(shoulder);
-  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, st.length()));
-  const dir = st.normalize();
-  const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
-  const perp = hint.subtract(dir.scale(Vector3.Dot(hint, dir))).normalize();
-  const elbow = shoulder.add(dir.scale(x)).add(perp.scale(h));
-  return { elbow, hand: shoulder.add(dir.scale(d)) };
-}
-function distToSegment(p: Vector3, a: Vector3, b: Vector3) {
-  const ab = b.subtract(a);
-  const t = Math.max(0, Math.min(1, Vector3.Dot(p.subtract(a), ab) / ab.lengthSquared()));
-  return Vector3.Distance(p, a.add(ab.scale(t)));
-}
 
 /**
  * Splits mesh islands (connected triangles, vertices welded by position) off a mesh. `pick` gets each island's

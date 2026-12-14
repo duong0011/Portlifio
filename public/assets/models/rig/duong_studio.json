@@ -1,0 +1,43 @@
+{
+ "duong": {
+  "clips": {
+   "Type": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Sit": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "StandUp": {
+    "frames": 30,
+    "fps": 30,
+    "loop": false
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "HandsOnHips": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "SitDown": {
+    "frames": 30,
+    "fps": 30,
+    "loop": false
+   }
+  },
+  "standLift": 0.33,
+  "standForward": 0.43,
+  "parent": "hs_duong",
+  "facing_hs": [
+   0.8360000252723694,
+   0.5490000247955322
+  ]
+ }
+}
