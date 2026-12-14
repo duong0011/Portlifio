@@ -8,6 +8,7 @@ import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateSphereVertexData } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -25,11 +26,12 @@ const SPAN = 175;              // the river, quay and bridge run this far each w
 const LAMP = { step: 10, offset: 5, reach: 115, lateral: 1.0, height: 3.35, light: 1.35 };   // light: the lantern hangs over the promenade
 const PROM = { from: 0.5, to: 5.8 };   // promenade paving, lateral
 const FURNITURE = 5.45;
+const BENCHES = [-80, -60, -40, -20, 0, 20, 40, 60, 80], SEAT_Y = 0.46;   // the kit bench's seat height
 const MEADOW_TREES: [number, number, string][] = [
   [-30, -16, "env_tree_round"], [-38, -27, "env_tree_tall"], [-33, -39, "env_tree_round"], [-46, -20, "env_tree_small"],
   [31, -18, "env_tree_tall"], [39, -30, "env_tree_round"], [34, -42, "env_tree_small"], [47, -24, "env_tree_round"],
 ];                // benches, bins and planters along the promenade's lawn edge, lateral
-const STALLS = [-70, -50, -30, -10, 10, 30, 50, 70];
+const STALLS = [-90, -70, -50, -30, -10, 10, 30, 50, 70];
 const BRIDGE = { deckBottom: 2.55, deckTop: 3.25, roadTop: 3.37, zNear: -68.62, zFar: -71.38, roadNear: -69.1, roadFar: -70.9, ends: [-18, 22], scale: 0.37, pylon: 2.5 };
 
 const COMMON = `
@@ -103,6 +105,12 @@ uniform vec4 uHold;   // (person, x, facing, on): the person the player talks to
 varying vec3 vW; varying vec3 vN; varying vec4 vC;
 float bankZ(float x) { return -54.0 + 1.5 * sin(0.045 * x + 2.2) + 0.7 * sin(0.11 * x + 0.7); }
 float bankSlope(float x) { return 0.0675 * cos(0.045 * x + 2.2) + 0.077 * cos(0.11 * x + 0.7); }
+vec2 turn(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+// height of a sole point (fx ahead of the ankle, on the ground at rest) once the knee folds kb and the hip swings th
+float footY(float th, float kb, float hipY, float kneeY, float fx) {
+  vec2 q = turn(vec2(fx, -kneeY), kb) + vec2(0.0, kneeY - hipY);
+  return hipY + turn(q, th).y;
+}
 void main() {
   float moving = step(0.001, abs(aWho.y));
   float x = aWho.x;
@@ -130,13 +138,31 @@ void main() {
     ang = legAmp * sw * follow;
     piv = vec2(0.0, hipY * sc);
   }
-  float cs = cos(ang), sn = sin(ang);
-  vec2 r = p.xy - piv;
-  p.xy = vec2(r.x * cs - r.y * sn, r.x * sn + r.y * cs) + piv;
+  // knees and elbows: the part below the joint folds about it, blended over 14 cm. The knee of the leg swinging forward
+  // folds back (most at mid-swing), the standing one stays straight; the elbows bend a little, more on the arm forward
+  float hipY = aInst.w, kneeY = 0.55 * hipY;
+  float fold = (legAmp < 0.3 ? 1.2 : 1.9) * legAmp * moving, cc = cos(cyc);
+  float k1 = -fold * max(0.0, cc), k2 = -fold * max(0.0, -cc);
+  float jAng = 0.0, jY = 0.0;
+  if (aPart.x > 0.5 && aPart.x < 1.5) { jAng = k1; jY = kneeY; }
+  else if (aPart.x > 1.5 && aPart.x < 2.5) { jAng = k2; jY = kneeY; }
+  else if (aPart.x > 2.5 && aPart.x < 3.5) { jAng = 0.15 + moving * (0.17 + 0.3 * max(0.0, -sw)); jY = aPart.z - 0.3 * hipY; }
+  else if (aPart.x > 3.5) { jAng = 0.15 + moving * (0.17 + 0.3 * max(0.0, sw)); jY = aPart.z - 0.3 * hipY; }
   vec3 n = normal;
-  n.xy = vec2(n.x * cs - n.y * sn, n.x * sn + n.y * cs);
-  // the standing foot stays on the ground: the swing about the hip lifts both feet by hip (1 - cos), the body comes down
-  p.y -= moving * sc * (aInst.w * (1.0 - cos(legAmp * sw)) - toe * abs(sin(legAmp * sw)));
+  if (jAng != 0.0) {
+    float t = clamp((jY - position.y) / 0.14 + 0.5, 0.0, 1.0), b = jAng * t * t * (3.0 - 2.0 * t);
+    vec2 jp = vec2(aPart.y, jY) * sc;
+    p.xy = turn(p.xy - jp, b) + jp;
+    n.xy = turn(n.xy, b);
+  }
+  p.xy = turn(p.xy - piv, ang) + piv;
+  n.xy = turn(n.xy, ang);
+  // the standing foot stays on the ground: the body comes down by as much as the lowest sole point (toe or heel of
+  // either foot) has risen or sunk
+  float th = legAmp * sw;
+  float low = min(min(footY(th, k1, hipY, kneeY, toe), footY(th, k1, hipY, kneeY, -0.04)),
+                  min(footY(-th, k2, hipY, kneeY, toe), footY(-th, k2, hipY, kneeY, -0.04)));
+  p.y -= moving * sc * low;
   float ca = cos(a), sa = sin(a);
   vec3 w = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca) + vec3(x, 0.035, bankZ(x) + aWho.z);
   vW = w; vN = vec3(n.x * ca - n.z * sa, n.y, n.x * sa + n.z * ca); vC = color;
@@ -181,7 +207,11 @@ const boxData = (w: number, h: number, d: number) => {
 export class Geo {
   p: number[] = []; n: number[] = []; c: number[] = []; i: number[] = []; ex: number[][] = [];
   box(w: number, h: number, d: number, m: Matrix, color: RGBA, extras: number[][] = []) {
-    const vd = boxData(w, h, d), P = vd.positions!, N = vd.normals!, base = this.p.length / 3;
+    this.shape(boxData(w, h, d), m, color, extras);
+  }
+  /** Adds any vertex data (a box, a sphere...) transformed by m, in one colour. */
+  shape(vd: VertexData, m: Matrix, color: RGBA, extras: number[][] = []) {
+    const P = vd.positions!, N = vd.normals!, base = this.p.length / 3;
     const v = new Vector3(), nn = new Vector3();
     for (let k = 0; k < P.length; k += 3) {
       Vector3.TransformCoordinatesFromFloatsToRef(P[k], P[k + 1], P[k + 2], m, v);
@@ -301,26 +331,31 @@ interface Person {
   mesh?: Mesh; inst?: number; who?: Float32Array;   // its instance in its model's crowd mesh
 }
 // what the people say when the player talks to them (each press of E: the next line)
-const STALL_LINES = [
-  ["Grilled corn, hot off the coals!", "The developer up in the studio buys two every Friday. Says it helps him debug."],
-  ["Bubble tea? Brown sugar is the best one.", "Heard the guy in the studio makes playable ads. The Arcade door has seven of them, go play!"],
-  ["Paper lanterns! Light one for luck.", "Make a wish when a shooting star crosses the sky. They do, if you wait."],
-  ["Spring rolls, crispy and fresh!", "Looking for his skills? There's a whole bookshelf of them back in the studio."],
-  ["Balloons! Any colour you like.", "That heart in the sky? Only visitors see it. Lucky you."],
-  ["Iced coffee, Vietnamese style. Strong!", "The CV is on the printer in the studio, if you're hiring."],
-  ["Sweet soup, five flavours!", "You walked all the way here through the grass? It springs back, you know. Some shader trick."],
-  ["Banh mi! Best on the river.", "Want to reach the developer? The phone in the studio has his contacts."],
-];
+// the stalls: what each one sells (the kit's env_stall_<kind>, env_food_<kind's food>), the vendor who stands there,
+// what the player gets, and what the vendor says (the first line comes with the food)
+export type StallKind = "corn" | "tea" | "pho" | "skewers" | "icecream" | "sugarcane" | "banhmi" | "coconut" | "fruit";
+const STALL_KINDS: StallKind[] = ["corn", "tea", "pho", "skewers", "icecream", "sugarcane", "banhmi", "coconut", "fruit"];
+const OLD_STALLS: StallKind[] = ["corn", "tea", "banhmi"];
+export const FOOD: Record<StallKind, { model: string; name: string; vendor: string; lines: string[] }> = {
+  corn: { model: "corn", name: "a grilled corn", vendor: "vendor_corn", lines: ["Grilled corn, hot off the coals!", "The developer up in the studio buys two every Friday. Says it helps him debug."] },
+  tea: { model: "tea", name: "a brown sugar bubble tea", vendor: "vendor_tea", lines: ["Bubble tea? Brown sugar is the best one.", "Heard the guy in the studio makes playable ads. The Arcade door has seven of them, go play!"] },
+  pho: { model: "pho", name: "a bowl of pho", vendor: "vendor_banhmi", lines: ["Pho, the broth simmered all night!", "Looking for his skills? There's a whole bookshelf of them back in the studio."] },
+  skewers: { model: "skewer", name: "a grilled skewer", vendor: "vendor_banhmi", lines: ["Skewers off the grill, two for one tonight!", "Make a wish when a shooting star crosses the sky. They do, if you wait."] },
+  icecream: { model: "icecream", name: "a coconut ice cream", vendor: "vendor_tea", lines: ["Ice cream! Coconut, durian or mango?", "The CV is on the printer in the studio, if you're hiring."] },
+  sugarcane: { model: "sugarcane", name: "a sugarcane juice", vendor: "vendor_corn", lines: ["Sugarcane juice, pressed right here!", "You walked all the way here through the grass? It springs back, you know. Some shader trick."] },
+  banhmi: { model: "banhmi", name: "a banh mi", vendor: "vendor_banhmi", lines: ["Banh mi! Best on the river.", "Want to reach the developer? The phone in the studio has his contacts."] },
+  coconut: { model: "coconut", name: "a fresh coconut", vendor: "vendor_corn", lines: ["Fresh coconut, cold and sweet!", "Stay for the fireworks over the river. The big heart comes back every few seconds."] },
+  fruit: { model: "fruit", name: "a cup of mango and watermelon", vendor: "vendor_tea", lines: ["Mango, watermelon, pineapple, cut fresh!", "Chúc mừng năm mới! A sweet start to the year."] },
+};
 const LINES: Record<Exclude<Person["kind"], "vendor">, string[][]> = {
   customer: [["Can't decide what to get...", "Everything smells so good here."], ["I come here every night.", "The string lights make it, don't they?"], ["Mm, try the corn!"], ["Waiting for my order.", "Have you seen the cars on the bridge? Never stops."]],
   watcher: [["The moon on the water... I could stay all night."], ["Shh, I'm counting shooting stars.", "Four so far!"], ["The bridge goes on forever from here."], ["Quiet river, busy promenade. Perfect."]],
   walker: [["Lovely night for a walk!"], ["Hi there! Push through the grass, it bends around you.", "22,000 clumps of it, apparently."], ["Race you to the bridge!"], ["Sorry, can't stop, the night market closes soon!"], ["Have you met Duckie? Great guide.", "Very loud quacks though."], ["Evening! Try the stalls by the lamps."]],
 };
 
-// the crowd's character models (kit.ts), and which vendor stands at which stall (corn, tea, ..., banh mi: STALL_LINES)
+// the crowd's character models (kit.ts)
 const CROWD = ["woman_dress", "man_tshirt", "woman_jacket", "man_hoodie", "office_man", "grandpa", "hijab_woman", "worker", "teen_girl", "grandma"];
 const KIDS = ["kid_boy", "kid_girl"];
-const VENDOR_OF = ["vendor_corn", "vendor_tea", "vendor_corn", "vendor_banhmi", "vendor_tea", "vendor_tea", "vendor_corn", "vendor_banhmi"];
 const SKIRTS = ["woman_dress", "teen_girl", "grandma", "kid_girl", "hijab_woman"];
 const PART_ID: Record<string, number> = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4 };
 /** kit +z (the model's front) to +x, the way the crowd shader walks: (x, y, z) -> (z, y, -x) */
@@ -364,6 +399,8 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
 
   // the Blender model's banks were square blocks laid over the river: they go, and so does its short river
   for (const n of ["field_left_bank", "field_right_bank", "field_far_bank"]) scene.getMeshByName(n)?.setEnabled(false);
+  // no "grass shader" signpost on the meadow
+  for (const n of ["field_sign", "field_sign_fasteners", "field_sign_trim", "field_sign_woodwork"]) scene.getNodeByName(n)?.setEnabled(false);
   const oldRiver = scene.getMeshByName("field_river");
   const soil = scene.getMeshByName("field_ground")?.material ?? null;
 
@@ -461,22 +498,44 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     props.box(0.08, 0.16, 0.08, along(T(0, 3.72, 0), f), POST);
     lights.box(0.26, 0.38, 0.26, along(T(0, 3.36, 0), f), glowing("#FFC47A", 2.2));
   }
-  const BULBS = ["#FFD08A", "#FFD08A", "#FFB45E", "#FF7A6B", "#8FE3FF", "#FFE58A", "#B49BFF"];
+  // festoons from lamp to lamp: a dark wire sagging between the lamp heads, a bulb hanging under it on a short socket
+  // every 0.8 m. The bulbs have two levels of detail: round close up, a plain box farther away (riverside_bulbs_*)
+  const BULBS = kit.has("env_tet_lantern_red")
+    ? ["#FF3B2A", "#FFC45A", "#FF3B2A", "#FFE08A", "#FF5A3A", "#FFC45A", "#FF7A4A"]   // Tết: red and gold
+    : ["#FFD08A", "#FFD08A", "#FFB45E", "#FF7A6B", "#8FE3FF", "#FFE58A", "#B49BFF"];
+  const WIRE = lin("#2A2D31"), bulbsNear = new Geo(), bulbsFar = new Geo();
+  const bulbShape = CreateSphereVertexData({ segments: 4, diameter: 0.1 });
+  const festoonLat = kit.has("env_lamp") ? LAMP.light : LAMP.lateral;
+  const wireY = (t: number) => 3.3 - Math.sin(Math.PI * t) * 0.6;
   for (let k = 0; k + 1 < lampXs.length; k++) {
-    const x0 = lampXs[k], x1 = lampXs[k + 1];
+    const x0 = lampXs[k], x1 = lampXs[k + 1], at = (t: number) => x0 + (x1 - x0) * t;
+    for (let j = 0; j < 24; j++) {
+      const ta = j / 24, tb = (j + 1) / 24, xa = at(ta), xb = at(tb), ya = wireY(ta), yb = wireY(tb);
+      const run = Math.hypot(xb - xa, bankZ(xb) - bankZ(xa)), len = Math.hypot(run, yb - ya) + 0.01;
+      props.box(len, 0.016, 0.016, along(Matrix.RotationZ(Math.atan2(yb - ya, run)), quay((xa + xb) / 2, festoonLat, (ya + yb) / 2)), WIRE);
+    }
+    // a red lantern hangs from the middle of the span (from the wire's lowest point), firecrackers down the lamp post
+    place("env_tet_lantern_red", quay(at(0.5), festoonLat, wireY(0.5)));
+    place("env_tet_firecrackers", quay(x0, LAMP.lateral + 0.16, 2.75));
     for (let j = 1; j < 12; j++) {
-      const t = j / 12, x = x0 + (x1 - x0) * t, y = 3.15 - Math.sin(Math.PI * t) * 0.6;
-      lights.box(0.09, 0.11, 0.09, quay(x, kit.has("env_lamp") ? LAMP.light : LAMP.lateral, y), glowing(BULBS[(j + k) % BULBS.length], 1.7));
+      if (j === 6 && kit.has("env_tet_lantern_red")) continue;   // the lantern's place
+      const t = j / 12, x = at(t), yw = wireY(t), color = glowing(BULBS[(j + k) % BULBS.length], 1.7);
+      props.box(0.03, 0.07, 0.03, quay(x, festoonLat, yw - 0.035), WIRE);
+      const f = quay(x, festoonLat, yw - 0.12);
+      bulbsNear.shape(bulbShape, along(Matrix.Scaling(1, 1.25, 1), f), color);
+      bulbsFar.box(0.09, 0.11, 0.09, f, color);
     }
   }
 
-  // market stalls on the river side of the promenade, facing the people walking by (and the camera)
+  // market stalls on the river side of the promenade, facing the people walking by (and the camera): a different food
+  // at each, while the kit has its cart (else the three first ones in turn)
   const people: Person[] = [];
+  const kindOf = STALLS.map((_, si) => kit.has(`env_stall_${STALL_KINDS[si % STALL_KINDS.length]}`) ? STALL_KINDS[si % STALL_KINDS.length] : OLD_STALLS[si % OLD_STALLS.length]);
   STALLS.forEach((sx, si) => {
     const f = quay(sx, 1.75), awn = lin(AWNINGS[si % AWNINGS.length]);
     const at = (x: number, y: number, z: number) => along(T(x, y, z), f);
-    // the kit's cart for this stall's food (corn, tea, banh mi): its customer side toward the promenade
-    if (!place(`env_stall_${VENDOR_OF[si % VENDOR_OF.length].slice(7)}`, f)) boxStall();
+    // the kit's cart for this stall's food: its customer side toward the promenade
+    if (!place(`env_stall_${kindOf[si]}`, f)) boxStall();
     // the vendor behind the counter, and a few customers on the promenade
     people.push({ kind: "vendor", stall: si, x: sx + (rnd() - 0.5) * 0.8, speed: 0, lateral: 1.35, yaw: Math.PI / 2 });
     const customers = 1 + Math.floor(rnd() * 3);
@@ -501,11 +560,23 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   });
   // benches on the lawn side of the promenade facing the river, a bin beside each; planters across from the stalls
   const furniture: { x: number; z: number; r: number }[] = [];
-  for (const x of [-80, -60, -40, -20, 0, 20, 40, 60, 80]) {
+  for (const x of BENCHES) {
     if (place("env_bench", along(TURN, quay(x, FURNITURE)))) for (const d of [-0.55, 0, 0.55]) furniture.push({ x: x + d, z: bankZ(x) + FURNITURE, r: 0.35 });
     if (place("env_bin", quay(x - 1.4, FURNITURE))) furniture.push({ x: x - 1.4, z: bankZ(x - 1.4) + FURNITURE, r: 0.3 });   // the walk down from the start stays clear
   }
-  for (const x of STALLS) if (place("env_planter", quay(x, FURNITURE))) furniture.push({ x, z: bankZ(x) + FURNITURE, r: 0.5 });
+  // Tết: a peach or an apricot tree in blossom across from each stall (else the planter), a kumquat by each bench
+  STALLS.forEach((x, k) => {
+    if (place(k % 2 ? "env_tet_apricot_tree" : "env_tet_peach_tree", along(Matrix.RotationY(k * 1.3), quay(x, FURNITURE))) || place("env_planter", quay(x, FURNITURE)))
+      furniture.push({ x, z: bankZ(x) + FURNITURE, r: 0.5 });
+  });
+  for (const x of BENCHES) if (place("env_tet_kumquat", along(Matrix.RotationY(x * 0.07), quay(x + 1.6, FURNITURE)))) furniture.push({ x: x + 1.6, z: bankZ(x + 1.6) + FURNITURE, r: 0.45 });
+  // the way down from the meadow: a flower gate over the path, banners and couplets along the lawn's edge, goat mascots
+  const TET = { gate: 1.4, gateLat: 7.6 };
+  if (place("env_tet_gate", quay(TET.gate, TET.gateLat)))
+    for (const d of [-2.65, 2.65]) furniture.push({ x: TET.gate + d, z: bankZ(TET.gate + d) + TET.gateLat, r: 0.55 });
+  for (const x of [-30, 34]) if (place("env_tet_banner", quay(x, 6.4))) for (const d of [-3, 3]) furniture.push({ x: x + d, z: bankZ(x + d) + 6.4, r: 0.2 });
+  for (const x of [-11, 14]) if (place("env_tet_couplets", quay(x, 6.6))) furniture.push({ x, z: bankZ(x) + 6.6, r: 0.8 });
+  for (const x of [-6.5, 9.5]) if (place("env_tet_goat", along(Matrix.RotationY(x < 0 ? 0.35 : -0.35), quay(x, 8.6)))) furniture.push({ x, z: bankZ(x) + 8.6, r: 0.7 });
 
   // trees: palms and young trees along the far waterline, round and tall ones behind, bushes and rocks between; a few
   // groups on the meadow's sides frame the view. They replace the Blender model's flat tree lines and hedge.
@@ -545,7 +616,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   people.forEach((pp, idx) => {
     const small = (pp.scale ?? 1) < 0.8;
     let model = "";
-    if (pp.kind === "vendor" && has(VENDOR_OF[pp.stall! % VENDOR_OF.length])) model = VENDOR_OF[pp.stall! % VENDOR_OF.length];
+    if (pp.kind === "vendor" && has(FOOD[kindOf[pp.stall!]].vendor)) model = FOOD[kindOf[pp.stall!]].vendor;
     else if (small && kids.length) model = pick(kids);
     else if (anyone.length) model = pick(anyone);
     pp.idx = idx;
@@ -627,6 +698,16 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     return m;
   });
   const propsMeshes = pieces(props, "riverside_props"), lightsMeshes = pieces(lights, "riverside_lights");
+  // the bulbs in 20 m pieces: each piece shows its round bulbs within 28 m of the camera, the boxes beyond
+  const bulbParts = (g: Geo, name: string) => g.split(20).map((q, k) => {
+    const m = keep(q.mesh(`${name}_${k}`, scene, propsMat));
+    m.alwaysSelectAsActiveMesh = false;
+    m.freezeWorldMatrix();
+    return m;
+  });
+  const bulbsNearMeshes = bulbParts(bulbsNear, "riverside_bulbs_near"), bulbsFarMeshes = bulbParts(bulbsFar, "riverside_bulbs_far");
+  bulbsNearMeshes.forEach((m, k) => m.addLODLevel(28, bulbsFarMeshes[k]));
+  lightsMeshes.push(...bulbsNearMeshes, ...bulbsFarMeshes);
 
   // car lights: one lane each way, every car a yellow headlight in front and a red tail light behind
   const cars = { p: [] as number[], uv: [] as number[], c: [] as number[], i: [] as number[] };
@@ -674,7 +755,14 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   const wrap = (v: number) => ((((v + 112) % 224) + 224) % 224) - 112;
   const xOf = (pp: Person) => (pp.speed ? wrap(pp.x + pp.speed * time) : pp.x);
   let held: { i: number; x: number } | null = null;
-  const lineSets = people.map((pp, i) => pp.kind === "vendor" ? STALL_LINES[pp.stall! % STALL_LINES.length] : LINES[pp.kind][i % LINES[pp.kind].length]);
+  const lineSets = people.map((pp, i) => pp.kind === "vendor"
+    ? [`Here you go, ${FOOD[kindOf[pp.stall!]].name}! Chúc mừng năm mới!`, ...FOOD[kindOf[pp.stall!]].lines]
+    : LINES[pp.kind][i % LINES[pp.kind].length]);
+  // seats: two on each bench, facing the river (hip at the seat's height, a little back from the bench's middle)
+  const seats = BENCHES.filter(() => kit.has("env_bench")).flatMap((x) => [-0.42, 0.42].map((d) => {
+    const sx = x + d, a = Math.atan(bankSlope(sx)), lat = FURNITURE + 0.08;
+    return { x: sx - Math.sin(a) * lat, z: bankZ(sx) + Math.cos(a) * lat, yaw: Math.atan2(Math.sin(a), -Math.cos(a)), y: SEAT_Y };
+  }));
   const obstacles: { x: number; z: number; r: number }[] = [
     ...lampXs.map((x) => ({ x, z: bankZ(x) + LAMP.lateral, r: 0.35 })),
     ...STALLS.flatMap((x) => [-0.75, 0, 0.75].map((d) => ({ x: x + d, z: bankZ(x) + 2.0, r: 0.75 }))),
@@ -695,6 +783,12 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     /** Standing people block the way; walkers step through. */
     standing: () => people.filter((pp) => !pp.speed).map((pp) => ({ x: pp.x, z: bankZ(pp.x) + pp.lateral, r: 0.3 })),
     lines: (i: number) => lineSets[i],
+    /** What person i sells (a vendor), else null. */
+    sells: (i: number) => people[i].kind === "vendor" ? kindOf[people[i].stall!] : null,
+    /** Bench seats: where the hips go, and the way the sitter faces. */
+    seats,
+    /** The kit's model of the food a stall sells (env_food_<name>), if the kit has it. */
+    food: (kind: StallKind) => kit.get(`env_food_${FOOD[kind].model}`),
     /** Stop person i where it is, turned toward (tx, tz). */
     hold(i: number, tx: number, tz: number) {
       const pp = people[i], x = held?.i === i ? held.x : xOf(pp), z = bankZ(x) + pp.lateral;

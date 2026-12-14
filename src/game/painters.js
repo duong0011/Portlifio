@@ -19,7 +19,6 @@ const SIZES = {
   window_glass: [1024, 768],
   door_sign: [1024, 256],
   arcade_sign: [2048, 342],
-  field_sign: [1024, 340],
 };
 
 export const painters = {
@@ -39,7 +38,6 @@ export const painters = {
     if (name === "window_glass") return windowView(ctx, w, h);
     if (name === "door_sign") return sign(ctx, w, h, "ARCADE", "7 playable ads ▶", "#ff6ad5");
     if (name === "arcade_sign") return sign(ctx, w, h, "DUONG'S ARCADE", "playable ads built in Unity", "#5ad1ff");
-    if (name === "field_sign") return sign(ctx, w, h, "GRASS SHADER", "walk through it: W A S D", "#7be08a");
     if (name.startsWith("marquee_")) {
       const i = PLAYABLES.findIndex((p) => p.slug === name.slice(8));
       return i >= 0 && marquee(ctx, w, h, PLAYABLES[i].short, MARQUEE[i % MARQUEE.length]);

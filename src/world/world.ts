@@ -50,8 +50,9 @@ import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 import { rigDuong, type DuongRig } from "./duong";
 export type { Kind, Mode, FreeRect };
 
-// the stylised field models (Blender, public/assets/models/kit): characters A-D, riverside props E1-E4
-const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "env_E1", "env_E2", "env_E3", "env_E4"];
+// the stylised field models (Blender, public/assets/models/kit): characters A-D, riverside props E1-E4, more stalls and
+// the food they sell E5, Tết decorations E6, the player as Duong P (its char_player replaces the one in A: later files win)
+const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "characters_P"];
 
 export type RoomName = "studio" | "arcade" | "field";
 
@@ -630,7 +631,6 @@ function fallback(room: RoomName, scene: Scene): Camera {
     cam = new FreeCamera("CAM_Arcade", new Vector3(0, 2.6, 8.5), scene); cam.setTarget(new Vector3(0, 1.3, -1.2)); cam.fov = 0.6;
   } else {
     const g = CreateGround("field_ground", { width: 120, height: 160 }, scene); g.position.z = -78; g.material = mat("#142a0b");
-    const sign = hs("signpost", -2.2, 0.8, -4); box("post", 0.08, 1.2, 0.08, -2.2, 0.6, -4, "#6b4b36", sign); plane("field_sign", 0.9, 0.3, -2.2, 1.2, -3.95, sign);
     const it = hs("item_shader", 1.8, 1.1, -5); const s = CreateSphere("chipGlow", { diameter: 0.25 }, scene); s.position.set(1.8, 1.1, -5); s.material = mat("#5ad1ff", true); s.setParent(it);
     cam = new FreeCamera("CAM_Field", new Vector3(0, 1.35, 0), scene); cam.setTarget(new Vector3(0, 1.0, -10)); cam.fov = 0.6;
   }

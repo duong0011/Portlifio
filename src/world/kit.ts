@@ -27,7 +27,7 @@ export type Kit = Map<string, Model>;
 
 const ROOT = /^(char|env)_[a-z0-9_]+$/i;
 // how bright a glowing material shows: lanterns and windows full, bulbs less, painted sign boards least (they burn white)
-const glowBoost = (name: string) => /sign|menu/i.test(name) ? 0.85 : /festoon|bulb|string|paper_lantern/i.test(name) ? 1.3 : 2.0;
+const glowBoost = (name: string) => /sign|menu|letter/i.test(name) ? 0.85 : /festoon|bulb|string|paper_lantern|silk/i.test(name) ? 1.3 : 2.0;
 
 export async function loadKit(url: string, scene: Scene): Promise<Kit> {
   const box = await LoadAssetContainerAsync(url, scene);

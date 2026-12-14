@@ -55,10 +55,10 @@ const PLEIADES = new Set(["alcyone", "atlas", "electra", "maia", "merope", "tayg
 /** Where things sit in the sky, per screen shape (a portrait phone sees ±14° of sky, a desktop ±39°). Azimuth in degrees
  *  from −z toward +x, elevation in degrees above the horizon; scale = sky degrees per real degree of a constellation. */
 const LAYOUT = {
-  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: 0.75, el: 3.3, width: 6 },
+  desktop: { scale: 0.2, el: 3.0, taurus: -16, virgo: 17.5, virgoEl: 0, moon: { az: 29, el: 3.7, size: 2.4 }, heart: { az: 0.75, el: 0.6, width: 7.5 },
     meteors: { az: [-20, 34], el: [5.5, 8], angle: [18, 40], speed: [16, 26], trail: [3.5, 6.5], dur: [0.55, 1.05], lowRight: [18, 4.9] } },
   // phone: the band of sky under the field panel is only ~4° tall, so meteors start low and fly flatter
-  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 1.7, width: 3.6 },
+  phone: { scale: 0.18, el: 2.7, taurus: -7.6, virgo: 9.3, virgoEl: 0.2, moon: { az: -0.6, el: 10.2, size: 2.0 }, heart: { az: 0.85, el: 0.5, width: 4.4 },
     meteors: { az: [-8, 8], el: [3.4, 4.1], angle: [12, 22], speed: [16, 21], trail: [3.5, 5], dur: [0.55, 0.9], lowRight: [90, 90] } },
 };
 
@@ -156,64 +156,110 @@ uniform vec3 uShift;              // the sky follows the camera target when the 
 varying vec2 vUV;
 void main() { vUV = uv * 2.0 - 1.0; gl_Position = viewProjection * vec4(position + uShift, 1.0); }`;
 
-// the heart between the two constellations: glowing particles on its outline and a few inside, beating gently,
-// and sparks that rise off it and fade. Positions are in the heart's own plane, in degrees of sky.
+// fireworks over the river for Tết: several shells at once, each launched from behind the far bank on its own beat,
+// bursting into its shape (a big heart in the middle, peonies, rings, gold willows, stars, palms, crackle), in lucky
+// red, gold, blossom pink... each burst a new colour and a slightly different place. Positions are in degrees of sky
+// on one plane far behind the bridge (the bridge, trees and skyline stand in front of them).
 const heartVertex = `
 precision highp float;
-attribute vec3 position;          // the heart's frame origin (same for every particle)
+attribute vec3 position;          // the fireworks plane's origin (same for every particle)
 attribute vec2 uv;                // quad corner
-attribute vec4 aData;             // x, y in degrees (for a trail spark: x = its lag in s), size in degrees, kind
-attribute vec4 color;             // rgb, a = phase
+attribute vec4 aData;             // offset x, y from the burst centre (deg), size (deg), kind
+attribute vec4 color;             // rgb (the heart's and the willow's own), a = phase / a trail spark's lag
+attribute vec4 aShell;            // period (s), time offset (s), type, launch depth below the burst (deg)
+attribute vec4 aAt;               // burst centre x, y (deg), seed, -
 uniform mat4 viewProjection;
 uniform vec3 uShift;              // the sky follows the camera target when the player walks
-uniform vec3 uRight;              // metres per degree along the heart's x
+uniform vec3 uRight;              // metres per degree along the plane's x
 uniform vec3 uUp;
 uniform float uTime;
-uniform vec3 uFire;               // launch height, burst centre height (degrees), cycle length (s)
 varying vec2 vUV;
 varying vec3 vColor;
 varying float vAlpha;
-// a firework: a rocket climbs from the bridge, bursts, and its sparks fly out into a heart that hangs, droops, glitters
-// and fades; then the next one. Kinds: 0 outline, 1 inside, 2 falling glitter, 3 rocket, 4 rocket trail, 5 burst flash.
+// types: 0 heart, 1 peony, 2 ring, 3 gold willow, 4 star, 5 palm, 6 crackle, 7 two-colour peony
+// kinds: 0 star of the burst, 1 its inner (second colour), 2 glitter falling off the heart, 3 rocket, 4 rocket trail,
+// 5 burst flash, 6 a spark trailing behind a star (its lag in color.a)
 const float RISE = 1.35;
-vec2 rocket(float t) {
-  float s = clamp(t / RISE, 0.0, 1.0);
-  return vec2(sin(s * 9.0) * 0.05 * (1.0 - s), mix(uFire.x, uFire.y, 1.0 - (1.0 - s) * (1.0 - s)));
+float hash(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
+vec3 palette(float h) {
+  if (h < 0.24) return vec3(1.0, 0.16, 0.12);       // lucky red
+  if (h < 0.44) return vec3(1.0, 0.74, 0.25);       // gold
+  if (h < 0.58) return vec3(1.0, 0.42, 0.68);       // peach-blossom pink
+  if (h < 0.7) return vec3(1.0, 0.9, 0.5);          // apricot yellow
+  if (h < 0.8) return vec3(0.45, 1.0, 0.55);        // jade
+  if (h < 0.9) return vec3(0.55, 0.78, 1.0);        // ice blue
+  return vec3(0.85, 0.55, 1.0);                     // violet
+}
+// per type: how fast the stars fly out, gravity (deg/s²), life (s)
+vec3 feel(float t) {
+  if (t < 1.5) return vec3(4.0, 0.12, 2.4);
+  if (t < 2.5) return vec3(5.0, 0.07, 2.2);
+  if (t < 3.5) return vec3(2.2, 0.34, 4.2);
+  if (t < 4.5) return vec3(5.5, 0.05, 2.9);
+  if (t < 5.5) return vec3(3.0, 0.24, 2.7);
+  if (t < 6.5) return vec3(4.0, 0.1, 2.6);
+  return vec3(4.0, 0.12, 2.5);
 }
 void main() {
-  float n = floor(uTime / uFire.z), c = uTime - n * uFire.z, e = c - RISE;
-  float kind = aData.w, ph = color.a;
-  vec2 centre = vec2(0.0, uFire.y);
+  float T = uTime + aShell.y, n = floor(T / aShell.x), c = T - n * aShell.x, e = c - RISE;
+  float type = aShell.z, kind = aData.w, ph = color.a, seed = n * 7.31 + aAt.z;
+  vec2 centre = aAt.xy + (vec2(hash(seed), hash(seed + 1.7)) - 0.5) * (type < 0.5 ? vec2(1.0, 0.4) : vec2(5.0, 1.6));
+  vec3 c1 = palette(hash(seed + 3.1)), c2 = palette(hash(seed + 5.9));
+  float launch = centre.y - aShell.w;
   vec2 xy = aData.xy;
   float alpha = 0.0, size = aData.z;
   vec3 col = color.rgb;
-  float m3 = mod(n, 3.0);
-  vec3 tint = m3 < 1.0 ? vec3(1.0) : m3 < 2.0 ? vec3(1.0, 0.72, 0.5) : vec3(0.95, 0.85, 1.25);
-  if (kind > 4.5) {                       // flash at the burst
-    xy = centre; alpha = e > 0.0 ? exp(-e * 7.0) * 1.4 : 0.0; col = vec3(1.0, 0.85, 0.9);
+  if (kind > 5.5 || kind < 1.5) {
+    if (type < 0.5) {                     // the heart: out from the centre, a slight overshoot, then it hangs and droops
+      if (e > 0.0) {
+        float m3 = mod(n, 3.0);
+        vec3 tint = m3 < 1.0 ? vec3(1.0) : m3 < 2.0 ? vec3(1.0, 0.72, 0.5) : vec3(1.05, 0.6, 0.45);
+        float s = 1.0 - exp(-e * 5.5) * cos(e * 3.0);
+        xy = centre + aData.xy * s * (kind > 0.5 ? 0.9 : 1.0);
+        float sag = max(e - 1.0, 0.0);
+        xy.y -= 0.16 * sag * sag;
+        float fade = 1.0 - smoothstep(2.8 + ph * 0.6, 4.8 + ph * 0.5, e);
+        float twinkle = 0.75 + 0.25 * sin(uTime * (9.0 + ph * 8.0) + ph * 30.0);
+        alpha = (1.0 + 0.9 * exp(-e * 3.0)) * fade * mix(1.0, twinkle, smoothstep(1.5, 2.8, e)) * (kind > 0.5 ? 0.55 : 1.0);
+        col = mix(vec3(1.0, 0.95, 0.9), col * tint, smoothstep(0.0, 0.45, e));
+        size *= 1.0 + 0.6 * exp(-e * 4.0);
+      }
+    } else {                              // the other shells: stars fly out, slow down, fall and fade
+      float lag = kind > 5.5 ? ph * 0.45 : 0.0, t = e - lag;
+      vec3 f = feel(type);
+      if (t > 0.0) {
+        float s = 1.0 - exp(-t * f.x);
+        xy = centre + aData.xy * s;
+        xy.y -= f.y * t * t;
+        float fade = 1.0 - smoothstep(f.z * 0.55, f.z, t + hash(ph * 91.0) * 0.4);
+        alpha = (1.0 + 0.8 * exp(-t * 3.0)) * fade;
+        vec3 fc = type > 2.5 && type < 3.5 ? col : kind > 0.5 && kind < 1.5 ? c2 : c1;
+        col = mix(vec3(1.0, 0.95, 0.88), fc, smoothstep(0.0, 0.35, t));
+        if (type > 3.5 && type < 4.5) alpha *= mix(1.0, 0.6 + 0.4 * sin(uTime * 14.0 + ph * 40.0), smoothstep(1.0, 1.8, t));
+        if (type > 5.5 && type < 6.5 && t > 1.1) {   // crackle: the stars burst into flickering gold pops
+          alpha *= step(0.5, hash(floor(uTime * 16.0) + ph * 91.0)) * 1.8;
+          col = vec3(1.0, 0.88, 0.6);
+        }
+        if (kind > 5.5) { alpha *= (1.0 - ph) * 0.6; size *= 0.75; }
+        size *= 1.0 + 0.5 * exp(-t * 4.0);
+      }
+    }
+  } else if (kind > 4.5) {                // flash at the burst
+    xy = centre; alpha = e > 0.0 ? exp(-e * 7.0) * 1.4 : 0.0; col = mix(vec3(1.0), c1, 0.25);
   } else if (kind > 3.5) {                // trail behind the rocket
-    float t = c - aData.x;
-    xy = rocket(t) + vec2(sin(ph * 40.0 + uTime * 20.0) * 0.03, -0.04);
+    float t = c - aData.x, s = clamp(t / RISE, 0.0, 1.0);
+    xy = vec2(centre.x + sin(s * 9.0 + aAt.z) * 0.05 * (1.0 - s), mix(launch, centre.y, 1.0 - (1.0 - s) * (1.0 - s)));
+    xy += vec2(sin(ph * 40.0 + uTime * 20.0) * 0.03, -0.04);
     alpha = (t > 0.0 && c < RISE + 0.05) ? (1.0 - aData.x / 0.42) * (0.55 + 0.45 * sin(uTime * 37.0 + ph * 20.0)) : 0.0;
     col = vec3(1.0, 0.78, 0.5);
   } else if (kind > 2.5) {                // the rocket
-    xy = rocket(c); alpha = c < RISE ? 1.2 : 0.0; col = vec3(1.0, 0.9, 0.7);
-  } else if (kind > 1.5) {                // glitter dropping off the heart as it fades
-    float t = e - 2.3 - ph * 1.4;
-    xy = aData.xy + vec2(sin(t * 3.0 + ph * 9.0) * 0.08, -t * 0.55 - t * t * 0.2);
+    float s = clamp(c / RISE, 0.0, 1.0);
+    xy = vec2(centre.x + sin(s * 9.0 + aAt.z) * 0.05 * (1.0 - s), mix(launch, centre.y, 1.0 - (1.0 - s) * (1.0 - s)));
+    alpha = c < RISE ? 1.2 : 0.0; col = vec3(1.0, 0.9, 0.7);
+  } else {                                // glitter dropping off the heart as it fades
+    float t = e - 2.5 - ph * 1.4;
+    xy = centre + aData.xy + vec2(sin(t * 3.0 + ph * 9.0) * 0.08, -t * 0.55 - t * t * 0.2);
     alpha = t > 0.0 && t < 1.8 ? sin(3.14159 * t / 1.8) * (0.6 + 0.4 * sin(uTime * 23.0 + ph * 50.0)) : 0.0;
-    col *= tint;
-  } else if (e > 0.0) {                   // the heart: out from the centre, a slight overshoot, then it hangs and droops
-    float s = 1.0 - exp(-e * 5.5) * cos(e * 3.0);
-    float k = kind > 0.5 ? 0.9 : 1.0;
-    xy = centre + (aData.xy - centre) * s * k;
-    float sag = max(e - 1.0, 0.0);
-    xy.y -= 0.12 * sag * sag;
-    float fade = 1.0 - smoothstep(2.6 + ph * 0.6, 4.4 + ph * 0.5, e);
-    float twinkle = 0.75 + 0.25 * sin(uTime * (9.0 + ph * 8.0) + ph * 30.0);
-    alpha = (1.0 + 0.9 * exp(-e * 3.0)) * fade * mix(1.0, twinkle, smoothstep(1.5, 2.8, e)) * (kind > 0.5 ? 0.55 : 1.0);
-    col = mix(vec3(1.0, 0.95, 0.9), col * tint, smoothstep(0.0, 0.45, e));
-    size *= 1.0 + 0.6 * exp(-e * 4.0);
   }
   vUV = uv * 2.0 - 1.0; vColor = col; vAlpha = alpha;
   vec3 pos = position + uRight * (xy.x + (uv.x - 0.5) * size) + uUp * (xy.y + (uv.y - 0.5) * size);
@@ -329,46 +375,94 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   lines.color = new Color3(1, 1, 1);
   lines.isPickable = false; lines.applyFog = false; lines.alwaysSelectAsActiveMesh = true;
 
-  // ------------------------------------------------------------ heart
-  // floats in front of the bridge (55 m from the camera) so the tower does not cut through it
+  // ------------------------------------------------------------ fireworks
+  // one plane 120 m out, far behind the bridge: the rockets rise from behind the far bank and the trees, bridge and
+  // skyline stand in front of the bursts
   camera.getViewMatrix(true);
-  const eye = camera.globalPosition.clone(), Hh = L.heart, HD = 55;
-  const hc = eye.add(dir(Hh.az, Hh.el).scale(HD)), hf = frame(Hh.az, Hh.el, HD), hs = Hh.width / 32;   // curve spans x −16…16
-  const heartPoint = (t: number) => [16 * Math.sin(t) ** 3 * hs, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) * hs];
-  const hp: number[] = [], huv: number[] = [], hdata: number[] = [], hcol: number[] = [], hidx: number[] = [];
-  const addHeart = (x: number, y: number, size: number, kind: number, rgb: number[], phase: number) => {
+  const eye = camera.globalPosition.clone(), Hh = L.heart, HD = 120;
+  const hc = eye.add(dir(Hh.az, 0).scale(HD)), hf = frame(Hh.az, 0, HD);
+  const hp: number[] = [], huv: number[] = [], hdata: number[] = [], hcol: number[] = [], hshell: number[] = [], hat: number[] = [], hidx: number[] = [];
+  type Shell = { period: number; offset: number; type: number; depth: number; x: number; y: number; seed: number };
+  const spark = (sh: Shell, x: number, y: number, size: number, kind: number, rgb: number[], phase: number) => {
     const b = hp.length / 3;
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { hp.push(hc.x, hc.y, hc.z); huv.push(u, v); hdata.push(x, y, size, kind); hcol.push(rgb[0], rgb[1], rgb[2], phase); }
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      hp.push(hc.x, hc.y, hc.z); huv.push(u, v); hdata.push(x, y, size, kind); hcol.push(rgb[0], rgb[1], rgb[2], phase);
+      hshell.push(sh.period, sh.offset, sh.type, sh.depth); hat.push(sh.x, sh.y, sh.seed, 0);
+    }
     hidx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
-  const rose = [1.0, 0.42, 0.62], blush = [1.0, 0.62, 0.74];
-  const nOut = 110;
-  for (let i = 0; i < nOut; i++) {
-    const t = (i / nOut) * Math.PI * 2 + (rand() - 0.5) * 0.03, [x, y] = heartPoint(t);
-    addHeart(x, y, Hh.width * (0.06 + rand() * 0.04), 0, rand() < 0.3 ? blush : rose, rand());
-  }
-  for (let i = 0; i < 40; i++) {   // inside: dimmer, scattered toward the middle
-    const t = rand() * Math.PI * 2, k = Math.sqrt(rand()) * 0.85, [x, y] = heartPoint(t);
-    addHeart(x * k, y * k + (1 - k) * 1.2 * hs, Hh.width * (0.035 + rand() * 0.03), 1, [0.9, 0.38, 0.55], rand());
-  }
-  for (let i = 0; i < 30; i++) {   // glitter that drops off the outline as the heart fades
-    const [x, y] = heartPoint(rand() * Math.PI * 2);
-    addHeart(x, y, Hh.width * 0.045, 2, blush, rand());
-  }
-  for (let i = 0; i < 16; i++) addHeart((i / 16) * 0.4, 0, Hh.width * (0.05 - i * 0.002), 4, blush, rand());   // rocket trail (x = lag)
-  addHeart(0, 0, Hh.width * 0.07, 3, blush, 0);                 // rocket
-  addHeart(0, 0, Hh.width * 0.9, 5, blush, 0);                  // burst flash
-  // the burst sits in the middle of the heart; the rocket starts just under the horizon, over the bridge
-  let yMin = 1e9, yMax = -1e9;
-  for (let i = 0; i < 200; i++) { const y = heartPoint((i / 200) * Math.PI * 2)[1]; yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
-  const fire = new Vector3(-Hh.el - 0.8, (yMin + yMax) / 2, 7.5);
-  const heartMat = additive(scene, "skyHeart", heartVertex, heartFragment, ["position", "uv", "aData", "color"], ["uRight", "uUp", "uTime", "uFire"]);
+  const rocket = (sh: Shell, w: number) => {
+    for (let i = 0; i < 16; i++) spark(sh, (i / 16) * 0.4, 0, w * (0.05 - i * 0.002), 4, [1, 1, 1], rand());   // trail (x = lag)
+    spark(sh, 0, 0, w * 0.07, 3, [1, 1, 1], 0);      // rocket
+    spark(sh, 0, 0, w * 0.9, 5, [1, 1, 1], 0);       // burst flash
+  };
+  const WHITE = [1, 1, 1], GOLD = [1, 0.72, 0.28];
+  // the heart, bigger than before: its outline, a few stars inside, glitter dropping off as it fades
+  const heartShell = (x: number, y: number, width: number, period: number, offset: number) => {
+    const sh: Shell = { period, offset, type: 0, depth: y + 1.5, x, y, seed: 0.37 }, hs = width / 32;
+    const pt = (t: number) => [16 * Math.sin(t) ** 3 * hs, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) * hs - 2.5 * hs];
+    const rose = [1.0, 0.3, 0.42], blush = [1.0, 0.55, 0.66];
+    for (let i = 0; i < 150; i++) { const t = (i / 150) * Math.PI * 2 + (rand() - 0.5) * 0.03, [px, py] = pt(t); spark(sh, px, py, width * (0.05 + rand() * 0.035), 0, rand() < 0.3 ? blush : rose, rand()); }
+    for (let i = 0; i < 60; i++) { const t = rand() * Math.PI * 2, k = Math.sqrt(rand()) * 0.85, [px, py] = pt(t); spark(sh, px * k, py * k, width * (0.03 + rand() * 0.025), 1, [0.95, 0.3, 0.45], rand()); }
+    for (let i = 0; i < 40; i++) { const [px, py] = pt(rand() * Math.PI * 2); spark(sh, px, py, width * 0.04, 2, blush, rand()); }
+    rocket(sh, width);
+  };
+  // the other shells: R = burst radius (deg)
+  const shell = (type: number, x: number, y: number, R: number, period: number, offset: number) => {
+    const sh: Shell = { period, offset, type, depth: y + 1.5, x, y, seed: rand() * 50 }, w = R * 2;
+    const ball = (k: number, kind: number, scale = 1, rgb = WHITE, size = 0.06) => {
+      for (let i = 0; i < k; i++) {
+        const a = rand() * Math.PI * 2, z = rand() * 2 - 1, r = R * scale * Math.sqrt(1 - z * z) * (0.9 + rand() * 0.1);
+        spark(sh, Math.cos(a) * r, Math.sin(a) * r, w * size * (0.8 + rand() * 0.4), kind, rgb, rand());
+      }
+    };
+    if (type === 1) ball(110, 0);
+    if (type === 2) {   // a tilted ring and a small core
+      const tilt = rand() * Math.PI, sq = 0.35 + rand() * 0.3;
+      for (let i = 0; i < 80; i++) { const a = (i / 80) * Math.PI * 2, u = Math.cos(a) * R, v = Math.sin(a) * R * sq; spark(sh, u * Math.cos(tilt) - v * Math.sin(tilt), u * Math.sin(tilt) + v * Math.cos(tilt), w * 0.055, 0, WHITE, rand()); }
+      ball(18, 1, 0.3);
+    }
+    if (type === 3) {   // gold willow: long drooping trails
+      for (let i = 0; i < 60; i++) {
+        const a = rand() * Math.PI * 2, z = rand() * 2 - 1, r = R * Math.sqrt(1 - z * z), x0 = Math.cos(a) * r, y0 = Math.sin(a) * r;
+        spark(sh, x0, y0, w * 0.05, 0, GOLD, rand());
+        for (let k = 1; k <= 3; k++) spark(sh, x0, y0, w * 0.045, 6, GOLD, k / 4);
+      }
+    }
+    if (type === 4) {   // a five-pointed star (Tết's sao), outline and a filled core
+      const tip = (k: number) => { const a = Math.PI / 2 + (k * Math.PI) / 5; return [Math.cos(a) * (k % 2 ? R * 0.42 : R), Math.sin(a) * (k % 2 ? R * 0.42 : R)]; };
+      for (let k = 0; k < 10; k++) {
+        const [ax, ay] = tip(k), [bx, by] = tip(k + 1);
+        for (let i = 0; i < 12; i++) { const t = i / 12; spark(sh, ax + (bx - ax) * t, ay + (by - ay) * t, w * 0.05, 0, WHITE, rand()); }
+      }
+      ball(20, 1, 0.35);
+    }
+    if (type === 5) {   // palm: a few thick comets with trails
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + rand() * 0.2, x0 = Math.cos(a) * R, y0 = Math.sin(a) * R * 0.85 + R * 0.15;
+        spark(sh, x0, y0, w * 0.1, 0, WHITE, rand());
+        for (let i = 1; i <= 8; i++) spark(sh, x0, y0, w * 0.08, 6, WHITE, i / 9);
+      }
+    }
+    if (type === 6) ball(90, 0);
+    if (type === 7) { ball(80, 0); ball(45, 1, 0.55); }
+    rocket(sh, w);
+  };
+  // desktop: a wide sky over the river, eight shells; phone: a narrow band, five
+  const wide = L === LAYOUT.desktop;
+  heartShell(0, Hh.el + Hh.width * 0.53, Hh.width, 9, 0);   // its bottom tip at Hh.el
+  const SHELLS: [number, number, number, number, number, number][] = wide
+    ? [[1, -24, 4.4, 2.4, 6.2, 1.1], [7, 21, 4.8, 2.6, 7.1, 3.3], [3, -12, 5.0, 2.2, 8.3, 4.6], [2, 12, 4.0, 2.1, 5.9, 2.2],
+       [4, -32, 3.8, 2.0, 7.7, 5.9], [5, 31, 4.2, 2.3, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
+    : [[1, -6, 3.0, 1.4, 6.2, 1.1], [7, 6, 3.2, 1.5, 7.1, 3.3], [3, -3, 3.4, 1.3, 8.3, 4.6], [4, 4, 2.8, 1.2, 7.7, 5.9], [6, 0, 3.6, 1.2, 6.5, 2.6]];
+  for (const [type, x, y, R, period, offset] of SHELLS) shell(type, x, y, R, period, offset);
+  const heartMat = additive(scene, "skyFireworks", heartVertex, heartFragment, ["position", "uv", "aData", "color", "aShell", "aAt"], ["uRight", "uUp", "uTime"]);
   heartMat.setVector3("uRight", hf.right); heartMat.setVector3("uUp", hf.up);
-  heartMat.setVector3("uFire", fire);
-  heartMat.depthFunction = Constants.ALWAYS;   // drawn over the bridge's stay cables that cross the sky behind it
-  const heart = new Mesh("sky_heart", scene);
+  const heart = new Mesh("sky_fireworks", scene);
   { const vd = new VertexData(); vd.positions = hp; vd.uvs = huv; vd.colors = hcol; vd.indices = hidx; vd.applyToMesh(heart); }
   heart.setVerticesData("aData", hdata, false, 4);
+  heart.setVerticesData("aShell", hshell, false, 4);
+  heart.setVerticesData("aAt", hat, false, 4);
   heart.material = heartMat; heart.isPickable = false; heart.applyFog = false; heart.alwaysSelectAsActiveMesh = true;
 
   // ------------------------------------------------------------ moon, moonlight, glitter on the river

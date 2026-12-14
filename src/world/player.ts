@@ -7,13 +7,14 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Geo, T, lin, type Riverside } from "./riverside";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Geo, T, lin, type Riverside, type StallKind } from "./riverside";
 import type { Grass } from "./grass";
 import type { Model } from "./kit";
 
 const WALK = 3.2, RUN = 6.2, TURN = 12, REACH = 2.2, KEEP_TALKING = 3.4;
 const BOUNDS = { minX: -80, maxX: 80, maxZ: 3 };
-const SIGNPOST = { x: -2.2, z: -4, r: 0.3 };
 
 export type Player = ReturnType<typeof createPlayer>;
 export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass | null, river: Riverside, model?: Model) {
@@ -30,6 +31,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const HOODIE = lin("#FFB547"), JEANS = lin("#2E3D5C"), SKIN = lin("#E2B48C"), CAP = lin("#2BB5C9"), SHOE = lin("#EDEAE2"), HAIR = lin("#1D1611"), PACK = lin("#3B4252");
   const root = new TransformNode("player", scene);
   const legs: TransformNode[] = [], arms: TransformNode[] = [];
+  const meshOf = new Map<TransformNode, Mesh>();
   const part = (name: string, pivot: Vector3, build: (g: Geo) => void) => {
     const node = new TransformNode(name, scene);
     node.parent = root; node.position.copyFrom(pivot);
@@ -38,24 +40,26 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     const m = g.mesh(name + "_mesh", scene, mat);
     m.alwaysSelectAsActiveMesh = false;
     m.parent = node;
+    meshOf.set(node, m);
     return node;
   };
   // the figure faces +z (local). The kit's char_player: each part on its own pivot (body on the floor, legs at the hips,
   // arms at the shoulders), its triangles relative to that pivot. Without it: the old box figure.
+  let body: TransformNode;
   if (model) {
     const of = (role: string) => model.parts.filter((p) => p.role === role);
     const node = (role: string) => {
       const parts = of(role);
       return part("player_" + role, parts[0]?.pivot ?? Vector3.Zero(), (g) => { for (const p of parts) g.add(p, T(-p.pivot.x, -p.pivot.y, -p.pivot.z)); });
     };
-    node("body");
+    body = node("body");
     // legs[0] / arms[0] on the -x side, [1] on +x: the same side swings in opposite phase
     const sides = (a: string, b: string) => [a, b].sort((u, v) => (of(u)[0]?.pivot.x ?? 0) - (of(v)[0]?.pivot.x ?? 0));
     legs.push(...sides("legL", "legR").map(node));
     arms.push(...sides("armL", "armR").map(node));
   } else boxes();
   function boxes() {
-    part("player_body", Vector3.Zero(), (g) => {
+    body = part("player_body", Vector3.Zero(), (g) => {
       g.box(0.36, 0.62, 0.24, T(0, 1.18, 0), HOODIE);
       g.box(0.38, 0.12, 0.26, T(0, 0.86, 0), JEANS);
       g.box(0.3, 0.38, 0.14, T(0, 1.2, -0.19), PACK);
@@ -76,19 +80,28 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     })));
   }
   const hip = legs[0]?.position.y ?? 0.86;
-  // how far the toe reaches out from under the hip: a swinging leg puts it (or the heel) lower than the hip's height
-  let toe = 0.17;
-  if (model) {
-    const P = model.parts.find((q) => q.role === "legL")!.p;
-    let low = Infinity;
-    for (let k = 1; k < P.length; k += 3) low = Math.min(low, P[k]);
-    toe = 0;
-    for (let k = 1; k < P.length; k += 3) if (P[k] < low + 0.04) toe = Math.max(toe, Math.abs(P[k + 1]));
-  }
+  // knees and elbows (the kit's limbs have a ring of vertices there): the arms ride on the body, which leans from the hips
+  const knees = model ? legs.map((l) => joint(meshOf.get(l)!, -0.45 * hip)) : [];
+  const elbows = model ? arms.map((a) => joint(meshOf.get(a)!, -0.3 * hip)) : [];
+  for (const a of arms) a.parent = body!;
+  body!.setPivotPoint(new Vector3(0, hip, 0));
+  // the lowest point of the posed legs, above the root (the swing about the hip and the knees lift the feet: the body
+  // comes down by as much, so the standing foot stays on the ground)
+  const legMeshes = legs.map((l) => meshOf.get(l)!);
+  const sole = () => {
+    root.computeWorldMatrix(true);
+    let lo = Infinity;
+    for (const m of legMeshes) {
+      (m.parent as TransformNode).computeWorldMatrix(true);
+      const W = m.computeWorldMatrix(true).m, P = m.getVerticesData(VertexBuffer.PositionKind)!;
+      for (let k = 0; k < P.length; k += 3) lo = Math.min(lo, P[k] * W[1] + P[k + 1] * W[5] + P[k + 2] * W[9] + W[13]);
+    }
+    return lo - root.position.y;
+  };
   const meshes = root.getChildMeshes();
+  const glow0 = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: unknown): void } | undefined;
   for (const m of meshes) m.isPickable = false;
-  const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: unknown): void } | undefined;
-  for (const m of meshes) glow?.addExcludedMesh(m);
+  for (const m of meshes) glow0?.addExcludedMesh(m);
 
   const pos = new Vector3(1.4, 0, -6.2);
   let yaw = Math.PI;   // facing the river
@@ -106,7 +119,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     if (blocked() || e.metaKey || e.ctrlKey || e.altKey) return;
     if (MOVE[e.code]) { keys.add(e.code); e.preventDefault(); hideHelp(); }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.add("Shift");
-    if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { if (talkTarget() !== null) { e.preventDefault(); talk(); } }
+    if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { if (act || talking) { e.preventDefault(); action(); } }
   };
   const onUp = (e: KeyboardEvent) => { keys.delete(e.code); if (e.key === "Shift") keys.delete("Shift"); };
   const onBlur = () => keys.clear();
@@ -123,8 +136,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   function hideHelp() { if (helpHidden) return; helpHidden = true; help.classList.add("gone"); }
   const prompt = el("talk-prompt", "button") as HTMLButtonElement;
   prompt.type = "button";
-  prompt.innerHTML = touch ? "Talk" : "<kbd>E</kbd> Talk";
-  prompt.addEventListener("click", () => talk());
+  prompt.addEventListener("click", () => action());
   const bubble = el("talk-bubble");
   bubble.setAttribute("role", "status");
   let pad: HTMLElement | null = null, knob: HTMLElement | null = null;
@@ -152,8 +164,9 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   let near: ReturnType<Riverside["near"]>[number] | null = null;
   let talking: { i: number; line: number; until: number } | null = null;
   const talkTarget = () => talking?.i ?? near?.i ?? null;
-  function talk() {
-    const i = talkTarget();
+  const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: unknown): void } | undefined;
+  function talk(person?: number) {
+    const i = person ?? talkTarget();
     if (i === null) return;
     const lines = river.lines(i);
     if (talking && talking.i === i) {
@@ -163,6 +176,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       stopTalking();
       talking = { i, line: 0, until: 0 };
       river.hold(i, pos.x, pos.z);
+      const kind = river.sells(i);
+      if (kind) give(kind);    // a vendor hands over their food with the first line
     }
     talking.until = performance.now() + 4500 + lines[talking.line].length * 45;
     bubble.textContent = lines[talking.line];
@@ -176,6 +191,60 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     talking = null;
     river.release();
     bubble.classList.remove("on");
+  }
+
+  // ------------------------------------------------------------ food bought at a stall: in the right hand, eaten in bites
+  const hand = arms[0];   // the right arm (the model's -x side)
+  const handAt = (() => {
+    const P = meshOf.get(hand)!.getVerticesData(VertexBuffer.PositionKind)!;
+    let lo = Infinity;
+    for (let k = 1; k < P.length; k += 3) lo = Math.min(lo, P[k]);
+    let x = 0, z = 0, n = 0;
+    for (let k = 0; k < P.length; k += 3) if (P[k + 1] < lo + 0.1) { x += P[k]; z += P[k + 2]; n++; }
+    return { x: x / n, y: lo + 0.07, z: z / n + 0.03 };
+  })();
+  const FOOD_COLOR: Record<StallKind, string> = { corn: "#F2C14E", tea: "#C9A27E", pho: "#F4EBDD", skewers: "#A0522D", icecream: "#F7C6D9", sugarcane: "#BFE3A0", banhmi: "#D9A55B", coconut: "#5DA84E", fruit: "#F59E3B" };
+  let food: { mesh: Mesh; bites: number; next: number; t: number } | null = null;   // t: time into a bite, -1 between
+  function give(kind: StallKind) {
+    food?.mesh.dispose();
+    const g = new Geo(), m = river.food(kind);
+    if (m) for (const p of m.parts) g.add(p, Matrix.Identity());
+    else g.box(0.07, 0.16, 0.07, T(0, 0.08, 0), lin(FOOD_COLOR[kind]));
+    const mesh = g.mesh("player_food", scene, mat);
+    mesh.alwaysSelectAsActiveMesh = false;
+    mesh.parent = hand;
+    glow?.addExcludedMesh(mesh);
+    food = { mesh, bites: 0, next: 2.5, t: -1 };
+  }
+  function finishFood() {
+    food?.mesh.dispose();
+    food = null;
+  }
+
+  // ------------------------------------------------------------ benches: sit down (facing the river), get up by walking
+  let seat: Riverside["seats"][number] | null = null;
+  function sit(s: Riverside["seats"][number]) {
+    stopTalking();
+    seat = s; speed = 0;
+    pos.x = s.x; pos.z = s.z; yaw = s.yaw;
+  }
+  function stand() {
+    if (!seat) return;
+    pos.x += Math.sin(yaw) * 0.6; pos.z += Math.cos(yaw) * 0.6;
+    seat = null;
+    collide();
+  }
+  // what E (or the button over it) does here: get up, sit down, buy from a vendor, talk
+  type Act = { label: string; run: () => void; at: [number, number, number] };
+  let act: Act | null = null, actLabel = "";
+  const nearestSeat = () => {
+    let best: Riverside["seats"][number] | null = null, bd = 1.2;
+    for (const s of river.seats) { const d = Math.hypot(s.x - pos.x, s.z - pos.z); if (d < bd) { bd = d; best = s; } }
+    return best ? { s: best, d: bd } : null;
+  };
+  function action() {
+    if (talking) return talk();
+    act?.run();
   }
 
   // ------------------------------------------------------------ per frame
@@ -194,80 +263,169 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const collide = () => {
     pos.x = Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, pos.x));
     pos.z = Math.min(BOUNDS.maxZ, Math.max(river.bankZ(pos.x) + 0.7, pos.z));
-    for (const o of [...river.obstacles, ...river.standing(), SIGNPOST]) {
+    for (const o of [...river.obstacles, ...river.standing()]) {
       const dx = pos.x - o.x, dz = pos.z - o.z, d = Math.hypot(dx, dz), r = o.r + 0.28;
       if (d < r && d > 1e-4) { pos.x = o.x + (dx / d) * r; pos.z = o.z + (dz / d) * r; }
     }
   };
+
+  // steering: the directions of the keys (or stick) are taken from the camera when they start and kept while they are
+  // held, so the camera swinging round behind the player does not turn the way they go (no endless circles); a turn of
+  // the camera by hand takes over at once
+  let steer = "", camSet = NaN;
+  const ahead2 = new Vector3();
+  // legs: two-bone IK (thigh hip→knee, shin knee→sole). The standing foot is planted, sliding back under the hip as fast
+  // as the body goes on; the other swings forward, lifted, the knee folding as much as that takes. The hips stay level.
+  const L1 = 0.45 * hip, L2 = 0.55 * hip;
+  const clamp1 = (v: number) => Math.min(1, Math.max(-1, v));
 
   const tick = () => {
     const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
     // camera-relative directions on the ground
     camera.target.subtractToRef(camera.position, fwd);
     fwd.y = 0; fwd.normalize();
-    right.set(-fwd.z, 0, fwd.x);   // looking down -z, right is +x
+    const combo = (blocked() ? "" : [...keys].filter((k) => MOVE[k]).sort().join()) + (stick.x || stick.y ? "stick" : "");
+    if (combo !== steer || (!isNaN(camSet) && Math.abs(camera.alpha - camSet) > 1e-3)) { steer = combo; ahead2.copyFrom(fwd); }
+    right.set(-ahead2.z, 0, ahead2.x);   // looking down -z, right is +x
     let ix = stick.x, iy = stick.y;
     if (!blocked()) for (const k of keys) { const m = MOVE[k]; if (m) { ix += m[0]; iy += m[1]; } }
     const il = Math.hypot(ix, iy);
+    if (seat && il > 0.05) stand();
     const target = il > 0.05 ? (keys.has("Shift") || il > 0.95 && touch ? RUN : WALK) * Math.min(1, il) : 0;
     speed += (target - speed) * Math.min(1, dt * 10);
-    if (il > 0.05) {
-      const dx = (right.x * ix + fwd.x * iy) / il, dz = (right.z * ix + fwd.z * iy) / il;
+    if (il > 0.05 && !seat) {
+      const dx = (right.x * ix + ahead2.x * iy) / il, dz = (right.z * ix + ahead2.z * iy) / il;
       const want = Math.atan2(dx, dz);
       let d = want - yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       yaw += d * Math.min(1, dt * TURN);
       if (!follow) { follow = true; followOffset.len = Math.hypot(camera.target.x - pos.x, camera.target.z - pos.z); }
     }
+    const run = Math.min(1, Math.max(0, (speed - WALK) / (RUN - WALK)));
+    const g = Math.min(1, speed / 0.8);               // 0 standing still .. 1 striding
+    const stride = 0.7 + 0.2 * run;                    // metres per footfall
+    const D = (stride / 2) * g, lift = (0.07 + 0.04 * run) * g;
+    if (seat) speed = 0;
     if (speed > 0.02) {
       pos.x += Math.sin(yaw) * speed * dt;
       pos.z += Math.cos(yaw) * speed * dt;
       collide();
-      const step = () => Math.floor((phase - Math.PI / 2) / Math.PI);   // a foot lands where the swing is widest
-      const before = step();
-      phase += (speed * dt * Math.PI) / (speed > WALK + 0.5 ? 1.05 : 0.7);   // one footfall per stride (0.7 m walking, 1.05 m running)
-      // a footfall each half cycle, left and right in turn: the grass parts under that foot only
-      if (step() !== before) {
-        const side = step() % 2 ? 1 : -1, ahead = 0.3;
-        grass?.footstep(pos.x + Math.cos(yaw) * 0.11 * side + Math.sin(yaw) * ahead, pos.z - Math.sin(yaw) * 0.11 * side + Math.cos(yaw) * ahead);
+      const before = Math.floor(phase / Math.PI);
+      phase += (speed * dt * Math.PI) / stride;   // half a cycle per footfall
+      // a foot lands (in front, D ahead of the hip) each half cycle, left and right in turn: the grass parts under it
+      const now = Math.floor(phase / Math.PI);
+      if (now !== before) {
+        const lx = legs[((now % 2) + 2) % 2].position.x;
+        grass?.footstep(pos.x + Math.cos(yaw) * lx + Math.sin(yaw) * D, pos.z - Math.sin(yaw) * lx + Math.cos(yaw) * D);
       }
     }
-    // walk cycle: legs and arms swing with the speed. Swinging about the hip lifts the feet by hip (1 - cos): the body
-    // comes down by as much, so the standing foot stays on the ground (lowest where the legs are widest apart);
-    // running adds a little flight between the steps; around each footfall (the widest swing) both feet stay down a moment,
-    // so the frame that prints the step in the grass has the foot on the ground
-    const running = speed > WALK + 0.5;
-    const amp = Math.min(1, speed / WALK) * (running ? 0.7 : 0.45);
-    const sw = Math.sin(phase) * amp;
-    legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
+    // walk cycle. Each leg: half a cycle standing (its foot from D in front to D behind, on the ground), half swinging
+    // forward (eased, lifted). Walking, the hips ride over the standing leg, which stays nearly straight (they rise as it
+    // passes under them, a few cm); running, they stay low and level, the knees bent throughout.
+    const feet = legs.map((_, i) => {
+      const psi = ((phase + i * Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      if (psi < Math.PI) return { fx: D * (1 - (2 * psi) / Math.PI), fy: 0, stance: true };
+      const u = (psi - Math.PI) / Math.PI;
+      return { fx: -D + 2 * D * (u - Math.sin(2 * Math.PI * u) / (2 * Math.PI)), fy: lift * Math.sin(Math.PI * u), stance: false };
+    });
+    const reach2 = (L1 + L2) ** 2 * 0.985, low = Math.sqrt(Math.max(0.01, reach2 - D * D));
+    const over = Math.sqrt(Math.max(0.01, reach2 - (feet.find((f) => f.stance)?.fx ?? D) ** 2));
+    const H = low + (over - low) * 0.85 * (1 - run);
+    legs.forEach((leg, i) => {
+      const { fx, fy } = feet[i];
+      const dy = H - fy, d = Math.min(L1 + L2 - 1e-4, Math.hypot(fx, dy));
+      const bend = Math.PI - Math.acos(clamp1((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)));
+      const thigh = Math.atan2(fx, dy) + Math.acos(clamp1((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+      leg.rotation.x = -thigh;    // + would swing it back
+      knees[i]?.(-bend);           // the shin folds back
+    });
+    // arms swing against the legs; elbows bend a little walking, to near a right angle running, more on the arm in front
     const talkWave = talking ? Math.sin(performance.now() / 160) * 0.25 : 0;
-    arms[0].rotation.x = -sw * 0.9; arms[1].rotation.x = sw * 0.9 - (talking ? 0.6 + talkWave : 0);
-    root.position.set(pos.x, -hip * (1 - Math.cos(sw)) + toe * Math.abs(Math.sin(sw)) + (running ? Math.max(0, Math.abs(Math.cos(phase)) - 0.4) / 0.6 * 0.08 : 0), pos.z);
+    const c = Math.cos(phase), A = (0.4 + 0.2 * run) * g;
+    arms[0].rotation.x = c * A; arms[1].rotation.x = -c * A - (talking ? 0.6 + talkWave : 0);
+    const elbow = 0.2 + g * (0.3 + 0.75 * run), reach = g * (0.4 - 0.1 * run);
+    elbows[1]?.(elbow + reach * Math.max(0, c) + (talking ? 0.5 : 0));
+    body!.rotation.x = 0.04 * g + 0.09 * run;
+    // a bite: the hand comes up to the mouth (the arm forward, the elbow folded), every few seconds while not running
+    let bite = 0;
+    if (food) {
+      if (food.t < 0) { food.next -= dt; if (food.next <= 0 && run < 0.3) food.t = 0; }
+      if (food.t >= 0) {
+        food.t += dt;
+        bite = Math.sin(Math.PI * Math.min(1, food.t / 1.4));
+        if (food.t >= 1.4) { food.t = -1; food.bites++; food.next = 4 + Math.random() * 3; if (food.bites >= 6) finishFood(); }
+      }
+    }
+    let elbowR = elbow + reach * Math.max(0, -c);
+    if (seat) {
+      // sitting: thighs along the seat, shins straight down, hands on the lap, leaning back a little
+      legs.forEach((leg, i) => { leg.rotation.x = -1.45; knees[i]?.(-1.5); });
+      arms[0].rotation.x = -0.32; arms[1].rotation.x = -0.32 - (talking ? 0.4 + talkWave : 0);
+      elbowR = 0.9; elbows[1]?.(0.9 + (talking ? 0.5 : 0));
+      body!.rotation.x = -0.06;
+    }
+    arms[0].rotation.x += (-0.8 - arms[0].rotation.x) * bite;
+    elbowR += (2.1 - elbowR) * bite;
+    elbows[0]?.(elbowR);
+    if (food) {
+      // the food stays upright in the hand: where the hand is after the elbow's fold, against the arm's swing
+      const e = elbows[0] as (typeof elbows)[number] | undefined, dy = handAt.y - (e?.at ?? 0), dz = handAt.z - (e?.z ?? 0), cb = Math.cos(e ? elbowR : 0), sb = Math.sin(e ? elbowR : 0);
+      food.mesh.position.set(handAt.x, (e?.at ?? 0) + dy * cb + dz * sb, (e?.z ?? 0) + dz * cb - dy * sb);
+      food.mesh.rotation.x = -arms[0].rotation.x - 0.5 * bite;
+    }
+    // the body comes down onto the standing foot (what is left after the IK: the sole's own tilt), or onto the seat
+    root.position.set(pos.x, 0, pos.z);
     root.rotation.y = yaw;
+    root.position.y = seat ? seat.y - hip : -sole();
 
     // the camera target follows, the same distance ahead of the player as at the start
     if (follow) {
+      // the camera swings round behind the player, the way they face (not while they walk back toward it); the mouse
+      // can still turn it, it comes back once they walk on
+      camera.lowerAlphaLimit = camera.upperAlphaLimit = null;
+      if (speed > 0.3 || seat) {
+        const want = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+        const ahead = seat ? 0.6 : Math.max(0, Math.sin(yaw) * fwd.x + Math.cos(yaw) * fwd.z + 0.35) / 1.35;
+        const d = Math.atan2(Math.sin(want - camera.alpha), Math.cos(want - camera.alpha));
+        camera.alpha += d * Math.min(1, dt * 1.6 * (seat ? 1 : Math.min(1, speed / WALK))) * ahead;
+      }
+      camSet = camera.alpha;
       const tx = pos.x + fwd.x * followOffset.len, tz = pos.z + fwd.z * followOffset.len;
       const k = Math.min(1, dt * 4);
       camera.target.x += (tx - camera.target.x) * k;
       camera.target.z += (tz - camera.target.z) * k;
     }
 
-    // who is close enough to talk to
-    const found = river.near(pos.x, pos.z, REACH)[0] ?? null;
-    near = found;
+    // who is close enough to talk to; at a stall the vendor comes first (the customers there stand nearer)
+    const around = river.near(pos.x, pos.z, REACH);
+    near = around[0] ?? null;
+    const vendor = around.find((p) => river.sells(p.i)) ?? null;
     if (talking) {
       const who = river.near(pos.x, pos.z, KEEP_TALKING + 1).find((p) => p.i === talking!.i);
       if (!who || who.d > KEEP_TALKING || performance.now() > talking.until) stopTalking();
       else place(bubble, toScreen(who.x, who.head + 0.35, who.z));
     }
-    const show = near && !talking;
+    // what E does here: get up from the seat, sit on the nearest seat (if no one is nearer), buy or talk
+    const s = seat ? null : nearestSeat();
+    act = seat ? { label: "Stand up", run: stand, at: [pos.x, seat.y + 1.05, pos.z] }
+      : s && (!near || s.d < near.d) ? { label: "Sit", run: () => sit(s.s), at: [s.s.x, 1.25, s.s.z] }
+      : vendor ? { label: "Buy", run: () => talk(vendor.i), at: [vendor.x, vendor.head + 0.3, vendor.z] }
+      : near ? { label: "Talk", run: () => talk(near!.i), at: [near.x, near.head + 0.3, near.z] }
+      : null;
+    const show = act && !talking;
     prompt.classList.toggle("on", !!show);
-    if (show) place(prompt, toScreen(near!.x, near!.head + 0.3, near!.z));
+    if (show) {
+      if (act!.label !== actLabel) { actLabel = act!.label; prompt.innerHTML = touch ? actLabel : `<kbd>E</kbd> ${actLabel}`; }
+      place(prompt, toScreen(...act!.at));
+    }
   };
   scene.onBeforeRenderObservable.add(tick);
 
   return {
+    /** For tests (window.__world.player): put the player somewhere, see what it is doing. */
+    teleport(x: number, z: number, faceYaw = yaw) { stand(); pos.x = x; pos.z = z; yaw = faceYaw; follow = true; },
+    get state() { return { x: pos.x, z: pos.z, yaw, seated: !!seat, food: food ? food.bites : null, action: act?.label ?? null, talking: talking?.i ?? null }; },
+    act: () => action(),
     dispose() {
       scene.onBeforeRenderObservable.removeCallback(tick);
       removeEventListener("keydown", onDown);
@@ -278,4 +436,35 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       mat.dispose();
     },
   };
+}
+
+/** A limb that folds at a joint `at` (local y, below its pivot): the vertices below turn about it, blended over 14 cm so
+ *  the joint bends rather than breaks. Returns a setter for the angle (rad; + brings the lower part forward), with the joint's height and depth. */
+function joint(mesh: Mesh, at: number) {
+  const P0 = Float32Array.from(mesh.getVerticesData(VertexBuffer.PositionKind)!), N0 = Float32Array.from(mesh.getVerticesData(VertexBuffer.NormalKind)!);
+  const P = new Float32Array(P0), N = new Float32Array(N0), W = new Float32Array(P0.length / 3);
+  let zs = 0, zn = 0;
+  for (let k = 0; k < W.length; k++) {
+    const y = P0[k * 3 + 1], t = Math.min(1, Math.max(0, (at - y) / 0.14 + 0.5));
+    W[k] = t * t * (3 - 2 * t);
+    if (Math.abs(y - at) < 0.05) { zs += P0[k * 3 + 2]; zn++; }
+  }
+  const z = zn ? zs / zn : 0;   // the joint's middle, front to back
+  mesh.setVerticesData(VertexBuffer.PositionKind, P, true);
+  mesh.setVerticesData(VertexBuffer.NormalKind, N, true);
+  let last = 0;
+  return Object.assign((a: number) => {
+    if (Math.abs(a - last) < 1e-3) return;
+    last = a;
+    for (let k = 0; k < W.length; k++) {
+      if (W[k] === 0) continue;
+      const b = a * W[k], c = Math.cos(b), s = Math.sin(b), i = k * 3;
+      const dy = P0[i + 1] - at, dz = P0[i + 2] - z;
+      P[i + 1] = at + dy * c + dz * s; P[i + 2] = z + dz * c - dy * s;
+      const ny = N0[i + 1], nz = N0[i + 2];
+      N[i + 1] = ny * c + nz * s; N[i + 2] = nz * c - ny * s;
+    }
+    mesh.updateVerticesData(VertexBuffer.PositionKind, P);
+    mesh.updateVerticesData(VertexBuffer.NormalKind, N);
+  }, { at, z });
 }
