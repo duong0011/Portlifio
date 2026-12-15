@@ -1,5 +1,6 @@
-// The Tết fair on the riverside: four game booths on the river side of the promenade, between the food stalls (darts,
-// ring toss, smash the pot, sack race), and a fishing spot at the railing where the walk down from the meadow meets the
+// The Tết fair: four game booths spread over the meadow, one in each of its quarters (darts, ring toss, smash the pot,
+// sack race), like the market's stalls along its paths (the riverside keeps only its food stalls, for the look), and a
+// fishing spot at the railing where the walk down from the meadow meets the
 // quay. Someone minds each one: they turn to the player coming up and wave when the player stands at the counter.
 // Walk up and press E (or the Play button over it) to play its mini game (src/game/minigames.js).
 // Generated: one vertex-coloured mesh for the booths, one for the signs (a text atlas), one for the bulbs, and each
@@ -24,22 +25,33 @@ import { Actor } from "./rig";
 export type GameId = "darts" | "rings" | "fishing" | "pot" | "sack";
 interface Spot {
   id: GameId; sign: string; verb: string;
-  /** Along the quay, and how far from the waterline toward the camera (the riverside's "lateral"). */
+  /** Along the quay, and how far from the waterline toward the camera (the riverside's "lateral"): the fishing spot. */
   x: number; lateral: number;
+  /** A booth on the meadow instead: where it stands and its turn (0: its front, +z, toward the camera). */
+  field?: { x: number; z: number; yaw: number };
   /** The keeper: kit character, where they stand (booth frame: +x along the quay, +z toward the promenade) and facing. */
   keeper: string; kx: number; kz: number; kyaw: number;
   /** Where the player stands to play, in the booth frame. */
   px: number; pz: number;
 }
-// the food stalls stand at x = -90, -70 … 70 and people look at the river from the railing at -57, -36, -15.5, 4.5, 21,
-// 38, 59: the booths take gaps between stalls that nobody stands behind, 2.5 m off the middle of the festoon span (the
-// lamps are 10 m apart at -95 … 95 + 5: a red lantern hangs low in the middle); the fishing spot is at the foot of the walk down
-const BOOTH = 1.75, SIGN_W = 2.0;
+// the booths: spread over the meadow, one to each quarter (Owen 2026-12-15: not side by side, not in a row along the
+// river): outside the ring by the campfire and by the market, inside it either side of Sân Đình; each at least 4 m from
+// any stall, tree or post and 7 m from any activity or hidden find, turned a little toward the middle, the way people
+// come. The fishing spot is at the foot of the walk down, on the quay
+const SIGN_W = 2.0;
+const FIELD = {
+  darts: { x: -53, z: -18, yaw: 0.55 }, rings: { x: -23, z: -22.5, yaw: 0.45 },
+  sack: { x: 24.5, z: -22.5, yaw: -0.45 }, pot: { x: 47, z: -12, yaw: -0.6 },
+};
+/** Trodden earth in front of each meadow booth, where the players stand (the grass's paths: [a x, a z, b x, b z,
+ *  width], from just in front of the counter to past the playing spot; the grass draws 40 at most). */
+export const BOOTH_GROUND: readonly (readonly [number, number, number, number, number])[] = Object.values(FIELD).map(({ x, z, yaw }) =>
+  [x + Math.sin(yaw) * 0.9, z + Math.cos(yaw) * 0.9, x + Math.sin(yaw) * 2.1, z + Math.cos(yaw) * 2.1, 2.8] as const);
 export const SPOTS: Spot[] = [
-  { id: "darts", sign: "NÉM PHI TIÊU", verb: "Play darts", x: -22.5, lateral: BOOTH, keeper: "man_tshirt", kx: 0.72, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
-  { id: "rings", sign: "NÉM VÒNG", verb: "Play ring toss", x: -42.5, lateral: BOOTH, keeper: "woman_jacket", kx: -0.85, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
-  { id: "sack", sign: "NHẢY BAO BỐ", verb: "Sack race", x: -62.5, lateral: BOOTH, keeper: "teen_girl", kx: 0.8, kz: -0.3, kyaw: 0, px: 0, pz: 1.55 },
-  { id: "pot", sign: "ĐẬP NIÊU", verb: "Smash the pot", x: 42.5, lateral: BOOTH, keeper: "worker", kx: -0.62, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "darts", sign: "NÉM PHI TIÊU", verb: "Play darts", x: 0, lateral: 0, field: FIELD.darts, keeper: "man_tshirt", kx: 0.72, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "rings", sign: "NÉM VÒNG", verb: "Play ring toss", x: 0, lateral: 0, field: FIELD.rings, keeper: "woman_jacket", kx: -0.85, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "sack", sign: "NHẢY BAO BỐ", verb: "Sack race", x: 0, lateral: 0, field: FIELD.sack, keeper: "teen_girl", kx: 0.8, kz: -0.3, kyaw: 0, px: 0, pz: 1.55 },
+  { id: "pot", sign: "ĐẬP NIÊU", verb: "Smash the pot", x: 0, lateral: 0, field: FIELD.pot, keeper: "worker", kx: -0.62, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
   { id: "fishing", sign: "CÂU CÁ", verb: "Go fishing", x: -0.5, lateral: 0, keeper: "grandpa", kx: -1.0, kz: 0.92, kyaw: Math.PI, px: 0.25, pz: 1.0 },
 ];
 const REACH = 1.3;      // how close to the playing spot the player must be
@@ -48,9 +60,13 @@ export type Fair = ReturnType<typeof createFair>;
 export function createFair(scene: Scene, camera: Camera, player: Player, river: Riverside, kit: Kit, onPlay: (id: GameId) => void) {
   const engine = scene.getEngine();
   const canvas = engine.getRenderingCanvas()!;
-  // the riverside's frame on the quay at x: +x along the waterline, +z away from the water, y up
+  // a spot's frame: on the meadow, its own; on the quay, the riverside's at x (+x along the waterline, +z away from the
+  // water, y up)
   const slope = (x: number) => (river.bankZ(x + 0.01) - river.bankZ(x - 0.01)) / 0.02;
+  /** The frame's turn as a yaw (Babylon's RotationY(y) is rotation.y = y). */
+  const yawOf = (s: Spot) => s.field ? s.field.yaw : -Math.atan(slope(s.x));
   const frameOf = (s: Spot) => {
+    if (s.field) return Matrix.RotationY(s.field.yaw).multiply(T(s.field.x, 0, s.field.z));
     const a = Math.atan(slope(s.x));
     return Matrix.RotationY(-a).multiply(T(s.x - Math.sin(a) * s.lateral, 0, river.bankZ(s.x) + Math.cos(a) * s.lateral));
   };
@@ -197,7 +213,7 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
     const root = new TransformNode("fair_keeper_" + s.id, scene);
     const pos = toWorld(s, s.kx, s.kz);
     root.position.copyFrom(pos);
-    const baseYaw = s.kyaw - Math.atan(slope(s.x));   // the frame's turn: Babylon's RotationY(-a) is a yaw of -a
+    const baseYaw = s.kyaw + yawOf(s);
     root.rotation.y = baseYaw;
     const actor = new Actor(asset, scene, `${root.name}_rig`, { parent: root, material: keeperMat });
     for (const m of actor.meshes) glow?.addExcludedMesh(m);
@@ -297,9 +313,9 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
   scene.onBeforeRenderObservable.add(tick);
 
   return {
-    /** For tests: which game the player stands at, and where to stand for each. */
+    /** For tests: which game the player stands at, and where to stand for each (the festival's markers and map too). */
     get near() { return near?.id ?? null; },
-    spot: (id: GameId) => { const k = SPOTS.findIndex((s) => s.id === id); return { x: spotsW[k].x, z: spotsW[k].z }; },
+    spot: (id: GameId) => { const k = SPOTS.findIndex((s) => s.id === id); return k < 0 ? null : { x: spotsW[k].x, z: spotsW[k].z }; },
     dispose() {
       scene.onBeforeRenderObservable.removeCallback(tick);
       removeEventListener("keydown", onKey, true);

@@ -88,7 +88,7 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
    *  ends so they join without corners (grass.setPaths), and grows no blades on them. */
   const paths: [number, number, number, number, number][] = [];
   const strip = (a: XZ, b: XZ, w: number) => {
-    // one straight on from the last (the ring's sides, cut at the cross paths): one segment (the grass takes 32 at most)
+    // one straight on from the last (the ring's sides, cut at the cross paths): one segment (the grass takes 40 at most)
     const l = paths[paths.length - 1];
     if (l && l[4] === w && l[2] === a[0] && l[3] === a[1]) {
       const ux = l[2] - l[0], uz = l[3] - l[1], vx = b[0] - a[0], vz = b[1] - a[1];

@@ -260,7 +260,7 @@ void main() {
  *  festival). Each is (centre x, z, half size x, z) for a rectangle, or (centre x, z, radius, -1) for a circle. */
 const CLEAR_MAX = 4;
 /** Paths the festival lays on the meadow (dirt strips): no blades grow on them, at most PATH_MAX segments. */
-const PATH_MAX = 32;
+export const PATH_MAX = 40;
 const clearGLSL = `
 uniform vec4 uClear[${CLEAR_MAX}];
 float cleared(vec2 p, float margin) {

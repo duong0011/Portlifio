@@ -3,7 +3,7 @@ import { HOTSPOTS, SHORT } from "./hotspots.js";
 import { painters } from "./painters.js";
 import { sfx, setSound } from "./sound.js";
 import { World } from "../world/world";
-import { createFair, SPOTS } from "../world/fair";
+import { BOOTH_GROUND, createFair, SPOTS } from "../world/fair";
 import { openMiniGame, closeMiniGame, loadBest } from "./minigames.js";
 import { createLookLock, createLookHint } from "../world/pointerLock";
 
@@ -106,8 +106,8 @@ if (FESTIVAL) { const i = SPOTS.findIndex((s) => s.id === "fishing"); if (i >= 0
 const FESTIVAL_BOOTH = { darts: "A03", rings: "A04" };
 /** The fair's other booths, by name on the festival's minimap. */
 const FAIR_NAME = { sack: "Nhảy bao bố", pot: "Đập niêu" };
-/** Where the player stands at a fair booth (fair.ts's frame on the quay, near enough for the festival's markers). */
-const boothAt = (id) => { const s = SPOTS.find((q) => q.id === id); return s && world.river ? [s.x + s.px, world.river.bankZ(s.x) + s.lateral + s.pz] : null; };
+/** Where the player stands at a fair booth (fair.ts: spread over the meadow), for the festival's markers and map. */
+const boothAt = (id) => { const p = fair?.spot(id); return p ? [p.x, p.z] : null; };
 const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "Tết Bên Sông" };
 
 async function go(name) {
@@ -163,7 +163,8 @@ async function go(name) {
       staged.then(() => Promise.all([import("../festival/festival"), import("../festival/layout")])).then(([{ createFestival }, { GRASS_CLEAR }]) => {
         if (!here()) return;
         world.grass?.setClear(GRASS_CLEAR);   // the canal and the pond: no grass or soil over the sunken water
-        world.grass?.setPaths?.(stage?.paths ?? []);   // and no blades on the dirt paths
+        // no blades on the dirt paths and the trodden earth before the fair's booths (the grass draws 40 at most)
+        world.grass?.setPaths?.([...(stage?.paths ?? []), ...BOOTH_GROUND]);
         const booths = {};
         for (const [id, act] of Object.entries(FESTIVAL_BOOTH)) { const b = boothAt(id); if (b) booths[act] = b; }
         // A13's first-person sky: where the fireworks burst, the mouse look (captured while it is on)
