@@ -4,16 +4,16 @@
   "height": 1.6527,
   "clips": {
    "Idle": {
-    "frames": 120,
+    "frames": 132,
     "fps": 30,
     "loop": true
    },
    "Walk": {
-    "frames": 34,
+    "frames": 37,
     "fps": 30,
     "loop": true,
-    "stride": 0.8274,
-    "speed": 0.73
+    "stride": 0.4728,
+    "speed": 0.3833
    },
    "Talk": {
     "frames": 90,
@@ -26,7 +26,7 @@
     "loop": true
    },
    "Eat": {
-    "frames": 42,
+    "frames": 50,
     "fps": 30,
     "loop": false
    },
@@ -47,16 +47,16 @@
   "height": 1.2983,
   "clips": {
    "Idle": {
-    "frames": 120,
+    "frames": 144,
     "fps": 30,
     "loop": true
    },
    "Walk": {
-    "frames": 24,
+    "frames": 26,
     "fps": 30,
     "loop": true,
-    "stride": 0.9756,
-    "speed": 1.2195
+    "stride": 0.7994,
+    "speed": 0.9224
    },
    "Talk": {
     "frames": 90,
@@ -69,7 +69,7 @@
     "loop": true
    },
    "Eat": {
-    "frames": 42,
+    "frames": 50,
     "fps": 30,
     "loop": false
    }
@@ -80,16 +80,16 @@
   "height": 1.195,
   "clips": {
    "Idle": {
-    "frames": 120,
+    "frames": 142,
     "fps": 30,
     "loop": true
    },
    "Walk": {
-    "frames": 24,
+    "frames": 25,
     "fps": 30,
     "loop": true,
-    "stride": 0.7106,
-    "speed": 0.8883
+    "stride": 0.5009,
+    "speed": 0.6011
    },
    "Talk": {
     "frames": 90,
@@ -102,7 +102,7 @@
     "loop": true
    },
    "Eat": {
-    "frames": 42,
+    "frames": 50,
     "fps": 30,
     "loop": false
    }
@@ -113,16 +113,16 @@
   "height": 1.6769,
   "clips": {
    "Idle": {
-    "frames": 120,
+    "frames": 150,
     "fps": 30,
     "loop": true
    },
    "Walk": {
-    "frames": 30,
+    "frames": 27,
     "fps": 30,
     "loop": true,
-    "stride": 0.959,
-    "speed": 0.959
+    "stride": 0.6682,
+    "speed": 0.7424
    },
    "Talk": {
     "frames": 90,
@@ -135,7 +135,7 @@
     "loop": true
    },
    "Eat": {
-    "frames": 42,
+    "frames": 50,
     "fps": 30,
     "loop": false
    },

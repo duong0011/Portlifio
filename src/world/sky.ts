@@ -120,6 +120,11 @@ void main() {
   float along = smoothstep(-1.0, -0.6, vUV.y) * (1.0 - smoothstep(0.6, 1.0, vUV.y));
   float streak = noise(vec2(vUV.x * 3.0 + uTime * 0.35, vUV.y * 26.0 - uTime * 0.6));
   streak = smoothstep(0.55, 0.9, streak) * (0.6 + 0.4 * sin(uTime * 2.3 + vUV.y * 40.0));
+  // the bands broken into glints of uneven length (a finer noise on the same rows), stronger in clusters, with short
+  // sparkles between them, so they never run as long parallel bars across the path
+  float cluster = noise(vec2(vUV.x * 2.0 + 7.0, vUV.y * 5.0 - uTime * 0.15));
+  streak *= smoothstep(0.3, 0.7, noise(vec2(vUV.x * 11.0 - uTime * 0.2, vUV.y * 26.0 - uTime * 0.6 + 3.1))) * (0.4 + 0.8 * cluster);
+  streak += smoothstep(0.86, 0.97, noise(vec2(vUV.x * 24.0 + uTime * 0.5, vUV.y * 70.0 - uTime * 1.3))) * cluster;
   gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * streak * across * along * 0.55, 1.0);
 }`;
 
@@ -304,6 +309,7 @@ function skyMesh(scene: Scene, name: string, data: { positions: number[]; uvs: n
   return mesh;
 }
 
+export type Sky = ReturnType<typeof createSky>;
 export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   const engine = scene.getEngine();
   const L = engine.getRenderWidth() < engine.getRenderHeight() ? LAYOUT.phone : LAYOUT.desktop;
@@ -336,6 +342,14 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     const b = (0.12 + rand() * 0.3) * Math.min(1, 0.35 + el / 6);
     const warm = rand();
     addStar(az, el, 0.22 + rand() * 0.18, [b * (0.85 + 0.15 * warm), b * 0.92, b * (1.05 - 0.15 * warm)], rand());
+  }
+  // the high sky, seen only when the camera looks up (A13, stargazing from the hill's bench): stars on up to 85°, a few
+  // brighter ones among them; their own seed, so everything placed after this keeps its random numbers
+  let seedUp = 11;
+  const randUp = () => ((seedUp = (seedUp * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 300; i++) {
+    const az = -75 + randUp() * 150, el = 28 + randUp() * 57, b = 0.14 + randUp() * 0.3 + (randUp() < 0.08 ? 0.4 : 0), warm = randUp();
+    addStar(az, el, 0.22 + randUp() * 0.2, [b * (0.85 + 0.15 * warm), b * 0.92, b * (1.05 - 0.15 * warm)], randUp());
   }
 
   const lineSets: Vector3[][] = [];
@@ -576,5 +590,10 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     });
     if (moving) { meteorMesh.updateVerticesData("position", mPos); meteorMesh.updateVerticesData("color", mCol); }
   });
-  return { dispose() { scene.onBeforeRenderObservable.remove(tick); for (const m of [stars, lines, moon, meteorMesh, glint, heart]) m?.dispose(); moonLight.dispose(); } };
+  // where the fireworks burst, for the stargazing on the hill (festival/stargaze.ts): the plane's centre from the camera
+  // target (the sky goes along with the target, so this holds wherever the player is), its right and up in metres per
+  // degree, and the highest any burst reaches on it (degrees: a shell's height plus its radius, the heart's top)
+  const fireworks = { at: hc.subtract(origin), right: hf.right.clone(), up: hf.up.clone(),
+    top: Math.max(Hh.el + Hh.width * 1.06, ...SHELLS.map((q) => q[2] + q[3])) };
+  return { fireworks, dispose() { scene.onBeforeRenderObservable.remove(tick); for (const m of [stars, lines, moon, meteorMesh, glint, heart]) m?.dispose(); moonLight.dispose(); } };
 }

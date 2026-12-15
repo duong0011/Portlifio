@@ -19,6 +19,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Geo, type Riverside } from "../world/riverside";
 import type { Kit } from "../world/kit";
 import type { Player } from "../world/player";
+import type { Sky } from "../world/sky";
 import { ACTIVITIES, ACTIVITY, DEFAULT_PART, NIGHT, PART, PARTS, PHASES, EVENTS, type ActivityId, type Slot } from "./data.ts";
 import { createStore, TOTAL, WISH_MAX, type LanternState, type SaveV2 } from "./save.ts";
 import { createNight, formatClock } from "./night.ts";
@@ -27,12 +28,14 @@ import { journalView } from "./journal.ts";
 import { describe, equip, openTable, pips, release } from "./lantern.ts";
 import { restKit } from "./kits.ts";
 import { createGround } from "./ground.ts";
-import { ANCHOR, AXIS, CANAL, HILL, HUB, PIER, POND, atPier, zoneAt, type XZ } from "./layout.ts";
+import { ANCHOR, AXIS, CANAL, HILL, HUB, PIER, POND, STAR_BENCH, atPier, zoneAt, type XZ } from "./layout.ts";
 import { DISHES, MOOD_LIGHT, MOOD_TEXT, hangWish, hintFor, moodAt, taste, type Mood } from "./slice.ts";
 import { buildLantern, disposeLanternMaterials } from "./lanternModel.ts";
 import { openDarts } from "./darts.ts";
-import { openDrum, openFlowers, openLoto, openPostcard, openRings, openStars, openWord, openWrap, type GameHooks, type GameResult } from "./games.ts";
-import { LIXI_COSMETIC, SECRETS, fireflyCount, lionAt, nextConstellation, secretCarpOk } from "./rules.ts";
+import { ICON } from "./icons.ts";
+import { openDrum, openFlowers, openLoto, openPostcard, openRings, openWord, openWrap, type GameHooks, type GameResult } from "./games.ts";
+import { openStargaze, type StarLook } from "./stargaze.ts";
+import { LIXI_COSMETIC, SECRETS, fireflyCount, lionAt, secretCarpOk } from "./rules.ts";
 
 /** The hub's lantern table (block-out position) and its top's height. */
 const TABLE: XZ = [-6, -23];
@@ -52,47 +55,16 @@ const BRIDGE_TOP = { x: (CANAL.x0 + CANAL.x1) / 2, z: CANAL.bridgeZ };
 const ZONE_NAME = { garden: "Vườn Xuân", market: "Chợ Bến", hub: "Sân Đình", games: "Sân Hội", river: "Bờ Sông" } as const;
 const SLOT_NAME: Record<Slot, string> = { frame: "Khung", offering: "Lễ vật", word: "Lời gửi (chữ)", wish: "Lời gửi (ước)", light: "Ánh sáng" };
 
+// the HUD, the prompt, toasts, the countdown and the panel are styled by the game's UI kit (src/game/ui.css); here only
+// what is the festival's own
 const css = `
-.fest-hud{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 4px);transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:14px;background:rgba(11,13,18,.84);border:1px solid rgba(232,182,74,.45);color:#f4ead2;font:600 12px Inter,sans-serif;white-space:nowrap}
-.fest-hud b.clock{font:700 17px var(--mono,monospace);color:#ffd86b}
-.fest-hud .phase{color:#cbbf9f;font-weight:500}
-.fest-hud .pips{display:flex;gap:4px}
-.fest-hud .pips i{width:11px;height:11px;border-radius:50%;border:1px solid #e8b64a;display:block}
-.fest-hud .pips i.on{background:#ffd86b;box-shadow:0 0 6px #ffd86b}
-.fest-hud button{font:600 11.5px Inter,sans-serif;color:#ffd86b;background:#6e1c18;border:1px solid #e8b64a;border-radius:99px;padding:4px 10px;cursor:pointer}
-.fest-hud button[hidden]{display:none}
-.fest-act{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;border:1px solid #ffd86b;background:rgba(11,13,18,.86);color:#ffd86b;font:600 12.5px Inter,sans-serif;cursor:pointer}
-.fest-act.on{display:inline-flex}
-.fest-act kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:4px;background:#ffd86b;color:#14161c;font:700 11px var(--mono,monospace)}
-.fest-act .bar{width:70px;height:5px;border-radius:3px;background:#3a2f22;overflow:hidden}.fest-act .bar i{display:block;height:100%;background:#ffd86b;width:0}
-.fest-toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:9;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
-.fest-toast div{padding:7px 14px;border-radius:12px;background:#fbf6e8;color:#1c1d22;font:600 13px Inter,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.35);animation:festIn .25s ease-out;max-width:86vw;white-space:normal;text-align:center}
-@keyframes festIn{from{opacity:0;transform:translateY(-6px)}}
-.fest-count{position:fixed;inset:0;z-index:9;display:none;place-items:center;pointer-events:none;font:800 min(30vw,180px) "Space Grotesk",Inter,sans-serif;color:#ffd86b;text-shadow:0 0 30px rgba(255,200,80,.6)}
-.fest-count.on{display:grid}
-@media (max-width:900px){.fest-hud{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);flex-wrap:wrap;justify-content:center;max-width:94vw;row-gap:6px}.fest-act{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 140px)}.fest-panel{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 140px)}}
-.fest-panel{position:fixed;right:14px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 60px);z-index:9;width:min(330px,92vw);max-height:70vh;overflow:auto;padding:12px 14px;border-radius:14px;background:#15131c;border:1px solid rgba(232,182,74,.5);color:#f4ead2;font:13px Inter,sans-serif;display:none}
-.fest-panel.on{display:block}
-.fest-panel h4{margin:0 0 8px;color:#ffd86b;font:700 15px "Space Grotesk",Inter,sans-serif}
-.fest-panel .slot{margin:8px 0}.fest-panel .slot span{display:block;color:#cbbf9f;font-size:11.5px;margin-bottom:3px}
-.fest-panel .opts{display:flex;flex-wrap:wrap;gap:4px}
-.fest-panel .opts button{font:12px Inter,sans-serif;padding:3px 8px;border-radius:99px;border:1px solid #6b5a3a;background:#221d16;color:#f4ead2;cursor:pointer}
-.fest-panel .opts button.on{background:#e8b64a;color:#1c1d22;border-color:#e8b64a}
-.fest-panel .opts button:disabled{opacity:.35;cursor:default}
-.fest-panel .row{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
-.fest-panel .row button{font:600 12px Inter,sans-serif;padding:5px 12px;border-radius:99px;border:1px solid #e8b64a;background:#6e1c18;color:#ffd86b;cursor:pointer}
-.fest-panel .row button:disabled{opacity:.4;cursor:default}
-.fest-panel .preview{margin-top:8px;color:#ffd86b;font-size:12px}
-.fest-panel textarea{width:100%;box-sizing:border-box;min-height:70px;resize:vertical;border-radius:8px;border:1px solid #6b5a3a;background:#221d16;color:#f4ead2;font:13px Inter,sans-serif;padding:7px}
-.fest-panel .count{color:#cbbf9f;font-size:11px;text-align:right}
-.fest-panel ol{margin:0;padding-left:0;list-style:none;display:grid;gap:3px}
-.fest-panel li{display:flex;gap:8px;align-items:center}.fest-panel li .st{width:16px;text-align:center}
-.fest-panel li.planned{opacity:.5}
-.fest-panel .set{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0;font-size:12px}
-.fest-panel .set label{display:flex;gap:5px;align-items:center;cursor:pointer}
-.fest-panel h5{margin:12px 0 4px;color:#ffd86b;font:700 12.5px Inter,sans-serif}
 .fest-fade{position:fixed;inset:0;z-index:9;background:#fff3d6;opacity:0;pointer-events:none;transition:opacity .9s}
 .fest-fade.on{opacity:.85}
+/* A13 on the hill: the see-through star dialog has the screen to itself (the game's bars, the grass stats, Vịt and its
+   bubble, toasts and prompts too) */
+body.fest-sky .fest-hud,body.fest-sky .fest-act,body.fest-sky .fest-panel,body.fest-sky .fest-toast,body.fest-sky .walk-help,
+body.fest-sky .talk-bubble,body.fest-sky .talk-prompt,body.fest-sky .hud-top,body.fest-sky .hud-bottom,body.fest-sky .field-ui,
+body.fest-sky #duckie,body.fest-sky #bubble{visibility:hidden}
 `;
 
 type Near = ActivityId | "table" | `dish:${string}` | null;
@@ -104,10 +76,19 @@ export interface FestivalOpts {
   booths?: Partial<Record<ActivityId, XZ>>;
   /** The field's kit models (world/kit.ts): the lion and the markers use them when they are there, boxes otherwise. */
   kit?: Kit;
+  /** A13's first-person sky (stargaze.ts): where the field's fireworks burst (sky.ts), its pointer lock. */
+  stargaze: { fireworks: Sky["fireworks"]; look: StarLook };
 }
 
-export function createFestival(scene: Scene, river: Riverside, player: Player, opts: FestivalOpts = {}) {
+export function createFestival(scene: Scene, river: Riverside, player: Player, opts: FestivalOpts) {
+  if (!opts.stargaze?.fireworks || !opts.stargaze.look) throw new Error("festival: opts.stargaze needs the sky's fireworks and the pointer lock (A13)");
   const anchor = (id: ActivityId): XZ => opts.booths?.[id] ?? ANCHOR[id];
+  /** A13's seat: the hill's stone bench (its top from the kit's model, else stage.ts's stand-in stone), facing the river
+   *  and the sky over it. Measured on the skinned SitIdle pose (rig_v2): the trousers' lowest point is 0.438 m over the
+   *  root, 2.2 cm under the rig's seatHeight, so the seat is given 2.5 cm higher than the stone to rest on it; the hips
+   *  3 cm forward of the bench's middle, so the thighs (sloping down to the knees) dip only a little at its front edge. */
+  const benchTop = opts.kit?.get("env_stone_bench")?.max.y ?? 0.32;
+  const STAR_SEAT = { x: STAR_BENCH.c[0] + Math.sin(STAR_BENCH.yaw) * 0.03, z: STAR_BENCH.c[1] + Math.cos(STAR_BENCH.yaw) * 0.03, yaw: STAR_BENCH.yaw, y: STAR_BENCH.y + benchTop + 0.025 };
   // ------------------------------------------------------------ services
   let storage: Storage | null = null;
   try { storage = window.localStorage; } catch { /* blocked */ }
@@ -154,21 +135,39 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   // ------------------------------------------------------------ DOM
   const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement = document.body) => { const e = document.createElement(tag); e.className = cls; parent.appendChild(e); return e; };
+  /** Text that changes only now and then, set per frame: the DOM is touched only when it does change. */
+  const setText = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text; };
   const button = (parent: HTMLElement, text: string, fn: () => void, cls = "") => { const b = el("button", cls, parent); b.type = "button"; b.textContent = text; b.onclick = fn; return b; };
+  // the HUD (ui.css): the player's card at the top-left (the lantern as the portrait, the clock on its name plate, the
+  // phase, the lantern's four parts as a bar) and a dock of icon buttons down the right edge
   const hud = el("div", "fest-hud");
-  const clock = el("b", "clock", hud);
-  const phaseEl = el("span", "phase", hud);
-  const pipsEl = el("span", "pips", hud);
+  el("span", "portrait plaque", hud).innerHTML = ICON.lotus;
+  const card = el("div", "card dialog-box", hud);
+  const clock = el("b", "clock name-tab", card);
+  const phaseEl = el("span", "phase", card);
+  const lvEl = el("span", "lv", card);
+  const pipsEl = el("span", "pips bar seg", card);
   const pipEls = ["Khung", "Lễ vật", "Lời gửi", "Ánh sáng"].map((t) => { const i = el("i", "", pipsEl); i.title = t; return i; });
-  const journalBtn = button(hud, "", () => (panelKind === "journal" ? closePanel() : showJournal()));
-  const tableBtn = button(hud, "Ghép đèn", () => (panelKind === "table" ? closePanel() : showTable()));
-  const skipBtn = button(hud, "Đón giao thừa ngay", () => { if (night.skip()) { toast("Đã tới 23:55. Ra bến để đón giao thừa."); say(hintFor(save)); persist(); } });
-  const nextBtn = button(hud, "Đêm mới", () => { night.nextNight(); mung1 = false; drawReleased(); clearSkyLanterns(); persist(); toast(`Đêm ${save.night.index} bắt đầu: 21:00`); });
-  const mungBtn = button(hud, "Mùng Một", () => goMung1());
-  const actBtn = el("button", "fest-act"); actBtn.type = "button";
+  const dock = el("nav", "fest-dock"); dock.setAttribute("aria-label", "Tết Bên Sông");
+  /** An icon button: the picture, its label plaque, a red count badge (hidden while 0). */
+  const iconButton = (icon: string, text: string, fn: () => void) => {
+    const b = button(dock, "", fn, "icon-btn");
+    el("span", "ico", b).innerHTML = icon;
+    const label = el("span", "label plaque", b); label.textContent = text;
+    const badge = el("span", "badge", b); badge.hidden = true; badge.setAttribute("aria-hidden", "true");
+    return Object.assign(b, { label, badge });
+  };
+  const journalBtn = iconButton(ICON.journal, "Sổ Tết", () => (panelKind === "journal" ? closePanel() : showJournal()));
+  const tableBtn = iconButton(ICON.lantern, "Ghép đèn", () => (panelKind === "table" ? closePanel() : showTable()));
+  const skipBtn = iconButton(ICON.clock, "Đón giao thừa ngay", () => { if (night.skip()) { toast("Đã tới 23:55. Ra bến để đón giao thừa."); say(hintFor(save)); persist(); } });
+  const nextBtn = iconButton(ICON.moon, "Đêm mới", () => { night.nextNight(); mung1 = false; drawReleased(); clearSkyLanterns(); persist(); toast(`Đêm ${save.night.index} bắt đầu: 21:00`); });
+  const mungBtn = iconButton(ICON.envelope, "Mùng Một", () => goMung1());
+  /** Stamps in the journal not yet looked at: the Sổ Tết button's badge. */
+  let seenStamps = save.completedActivityIds.length;
+  const actBtn = el("button", "fest-act plaque"); actBtn.type = "button";
   const toasts = el("div", "fest-toast");
   const count = el("div", "fest-count");
-  const panel = el("div", "fest-panel");
+  const panel = el("div", "fest-panel dialog-box framed");
   const fade = el("div", "fest-fade");
 
   function toast(text: string) {
@@ -192,16 +191,15 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   }
   function showJournal() {
     if (panelKind && panelKind !== "journal") closePanel();
-    panelKind = "journal"; panel.replaceChildren();
+    panelKind = "journal"; panel.replaceChildren(); seenStamps = save.completedActivityIds.length;
     el("h4", "", panel).textContent = `Sổ Tết · ${save.completedActivityIds.length}/${TOTAL}`;
     const ol = el("ol", "", panel);
     for (const a of journalView(save)) {
       const li = el("li", a.status === "planned" ? "planned" : "", ol);
-      el("span", "st", li).textContent = a.done ? "✓" : "·";
+      el("span", a.done ? "st done" : "st", li).textContent = a.done ? "✓" : "·";
       el("span", "", li).textContent = `${a.id} ${a.name}${a.status === "planned" ? " (sắp ra mắt)" : ""}${a.best !== null ? ` · ${a.best}` : ""}`;
     }
     if (save.foodTasted.length) el("div", "preview", panel).textContent = `Đã nếm: ${DISHES.filter((d) => save.foodTasted.includes(d.id)).map((d) => d.name).join(", ")}`;
-    if (save.constellations.length) el("div", "preview", panel).textContent = `Chòm sao đã nối: ${save.constellations.length}/3`;
     el("div", "preview", panel).textContent = `Bí mật: ${save.secrets.length}/${SECRETS.length}${save.secrets.length ? ` · ${SECRETS.filter((x) => save.secrets.includes(x.id)).map((x) => x.name).join(", ")}` : ""}`;
     if (save.released.length) el("div", "preview", panel).textContent = `Hoa đăng đã thả: ${save.released.length} chiếc (sông giữ 7 chiếc gần nhất)`;
     // settings (GDD v2: assist, the clock's three speeds, reduced motion)
@@ -463,10 +461,19 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       case "A04": return startGame(id, (h) => openRings(h, { ...common(), best: save.bestScores.A04 ?? null, goldAt: def.goldAt }));
       case "A06": return startGame(id, (h) => openLoto(h, { ...common(), seed: save.night.index * 977 + Math.floor(save.night.clockMin) }));
       case "A09": return startGame(id, (h) => openWord(h, common()));
-      case "A11": return startGame(id, (h) => openDrum(h, { ...common(), best: save.bestScores.A11 ?? null }));
+      // a good move on the drum makes the lion in the yard leap too (lionKick, in tick)
+      case "A11": return startGame(id, (h) => openDrum(h, { ...common(), best: save.bestScores.A11 ?? null, onMove: (j) => { if (j === "perfect" || j === "great") lionKick = performance.now() / 1000; } }));
       case "A13": {
-        const c = nextConstellation(save.constellations, save.night.index);
-        return startGame(id, (h) => openStars(h, { ...common(), constellation: c.id }), () => { if (!save.constellations.includes(c.id)) save.constellations.push(c.id); toast(`Đã nối ${c.name}`); });
+        // sat on the hill's bench, in first person, looking round the field's own sky; up and back again after (the HUD
+        // comes back once the camera is home: skyHold, in tick)
+        return startGame(id, (h) => {
+          document.body.classList.add("fest-sky"); skyHold = false;
+          const g = openStargaze(scene, player, { ...h, onClose: (finished) => { skyHold = true; stargaze = null; player.lookUp(null); player.standUp(); h.onClose(finished); } },
+            { fireworks: opts.stargaze.fireworks, look: opts.stargaze.look });
+          player.sitOn(STAR_SEAT); player.lookUp(g.view);
+          stargaze = g;
+          return g;
+        });
       }
       case "A15": return startGame(id, (h) => openFlowers(h, common()));
       default: return false;
@@ -543,7 +550,11 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     return n ? `${STAY[n as ActivityId]!.verb} · ${ACTIVITY.get(n as ActivityId)!.name}` : "";
   };
   const mtx = new Matrix();
+  let lionKick = -9;   // when the drum game (A11) last made the lion leap
+  let skyHold = false;   // A13 is over, the HUD stays hidden until the camera is back where it started
+  let stargaze: ReturnType<typeof openStargaze> | null = null;   // A13 while it is on (tests read it)
   const tick = () => {
+    if (skyHold && !player.lookingUp) { skyHold = false; document.body.classList.remove("fest-sky"); }
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000), t = performance.now() / 1000;
     const st = player.state, pier = atPier(st.x, st.z, river.bankZ), calm = save.settings.reducedMotion;
     const out = night.tick({ dt, atPier: pier, paused: !!panelKind || !!game });
@@ -630,11 +641,14 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     if (run && bar) bar.style.width = `${Math.round(run.kit.progress * 100)}%`;
 
     // HUD
-    clock.textContent = night.label;
-    phaseEl.textContent = `${mung1 ? "Mùng Một" : PHASES.find((p) => p.id === night.phase)?.name ?? "Năm mới"} · ${ZONE_NAME[zoneAt(st.x, st.z, river.bankZ)]}`;
+    setText(clock, night.label);
+    setText(phaseEl, `${mung1 ? "Mùng Một" : PHASES.find((p) => p.id === night.phase)?.name ?? "Năm mới"} · ${ZONE_NAME[zoneAt(st.x, st.z, river.bankZ)]}`);
     const p = pips(save.lantern);
     [p.frame, p.offering, p.message, p.light].forEach((on, i) => pipEls[i].classList.toggle("on", on));
-    journalBtn.textContent = `Sổ Tết ${save.completedActivityIds.length}/${TOTAL}`;
+    const stamps = save.completedActivityIds.length, lit = pipEls.filter((i) => i.classList.contains("on")).length;
+    setText(journalBtn.label, `Sổ Tết ${stamps}/${TOTAL}`);
+    setText(journalBtn.badge, String(stamps - seenStamps)); journalBtn.badge.hidden = stamps <= seenStamps;
+    setText(lvEl, `Hoa đăng ${lit}/4`);
     skipBtn.hidden = !night.canSkip;
     nextBtn.hidden = !save.night.midnightDone;
     mungBtn.hidden = !save.night.midnightDone || mung1;
@@ -656,7 +670,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     }
     // the lion: walks its route by the clock, dances in the yard, lies down to rest
     const L = lionAt(save.night.clockMin), amp = calm ? 0.3 : 1;
-    const hop = L.mode === "perform" ? Math.abs(Math.sin(t * 5.4)) * 0.35 * amp : L.mode === "parade" ? Math.abs(Math.sin(t * 7)) * 0.08 * amp : 0;
+    const kick = t - lionKick < 0.5 ? Math.sin(((t - lionKick) / 0.5) * Math.PI) * 0.6 * amp : 0;
+    const hop = kick + (L.mode === "perform" ? Math.abs(Math.sin(t * 5.4)) * 0.35 * amp : L.mode === "parade" ? Math.abs(Math.sin(t * 7)) * 0.08 * amp : 0);
     lion.position.set(L.x, hop + (L.mode === "rest" ? -0.25 : 0), L.z);
     lion.rotation.y = L.heading + (L.mode === "perform" ? Math.sin(t * 1.3) * 0.6 * amp : 0);
     lionHead.rotation.set(L.mode === "rest" ? 0.25 : Math.sin(t * (L.mode === "perform" ? 6 : 2)) * 0.18 * amp, Math.sin(t * 1.7) * 0.3 * amp, 0);
@@ -688,6 +703,10 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     save, night, host, ground, store,
     get near() { return near; },
     get game() { return game; },
+    /** For tests: A13's first-person sky while it is on (its view, probe, testTurn). */
+    get stargaze() { return stargaze; },
+    /** Esc is the festival's here (a panel to close, a staying run to cancel): game.js's Esc → menu leaves it alone. */
+    get takesEsc() { return !!panelKind || !!run; },
     get mood() { return mung1 ? "mung1" : mood; },
     interact,
     /** Play a dialog activity from someone else's booth (the fair's darts and ring toss). */
@@ -702,6 +721,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     dispose() {
       persist();
       game?.close();
+      document.body.classList.remove("fest-sky");
       if (panelKind) closePanel();
       scene.onBeforeRenderObservable.removeCallback(tick);
       removeEventListener("keydown", onKey, true);
@@ -710,7 +730,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       for (const { l, base } of lights) l.intensity = base;
       player.setGround(null);
       river.obstacles.push(...cleared);
-      for (const e of [hud, actBtn, toasts, count, panel, fade, style]) e.remove();
+      for (const e of [hud, dock, actBtn, toasts, count, panel, fade, style]) e.remove();
       clearSkyLanterns();
       root.dispose(false, false);
       for (const m of [skyMat, skyKitMat, glowMat, fireflyMat, kitMat, kitGlowMat, carpMat, emberMat, ...Object.values(mats)]) m.dispose();

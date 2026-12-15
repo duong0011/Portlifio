@@ -42,13 +42,14 @@ import "@babylonjs/core/Rendering/depthRendererSceneComponent";
 import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
-import { createSky } from "./sky";
+import { createSky, type Sky } from "./sky";
 import { createRiverside, type Riverside } from "./riverside";
 import { createPlayer, type Player } from "./player";
 import { loadKits, type Kit } from "./kit";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 import { rigDuong, type DuongRig } from "./duong";
 import { loadRigs, type Rigs } from "./rig";
+import { createBlobShadows } from "./blobShadow";
 export type { Kind, Mode, FreeRect };
 
 // the stylised field models (Blender, public/assets/models/kit_v2, remodelled in blender-remodel/; the first low-poly kit
@@ -118,6 +119,8 @@ export class World {
   /** The field's riverside and model kit (for the Tết fair's booths, world/fair.ts); null in the other rooms. */
   river: Riverside | null = null;
   kit: Kit | null = null;
+  /** The field's night sky (sky.ts): where its fireworks burst, for the stargazing on the hill. */
+  sky: Sky | null = null;
   hotspots = new Map<string, { node: TransformNode; meshes: AbstractMesh[] }>();
   /** Which hs_<id> nodes are clickable; other hs_ nodes in a GLB stay plain props. */
   knows: (id: string) => boolean = () => true;
@@ -166,7 +169,7 @@ export class World {
     const old = this.scene;
     this.grass?.dispose(); this.grass = null;
     this.player?.dispose(); this.player = null;
-    this.river = null; this.kit = null;
+    this.river = null; this.kit = null; this.sky = null;
     this.video = null;
     this.hotspots.clear();
     this.painted.clear();
@@ -219,8 +222,10 @@ export class World {
       const me = rigs.get("player");
       if (me) this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, me);
       else console.error("no rig/characters_P.glb: no player");
+      // fake shadows under everyone's feet (the field has no shadow maps), on the ground the player walks on
+      createBlobShadows(scene, (x, z) => this.player?.floorAt(x, z) ?? river.groundY(x, z));
     }
-    if (room === "field") createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
+    if (room === "field") this.sky = createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
     this.setupLabels();
     this.sync(state);
     startLoop(room, scene);

@@ -39,6 +39,10 @@ const SFX = {
   door: () => tone(220, 0, 0.25, { type: "triangle", gain: 0.35, slide: 120 }),
   whoosh: () => { tone(160, 0, 0.5, { type: "sine", gain: 0.3, slide: 520 }); tone(90, 0.05, 0.45, { type: "triangle", gain: 0.2, slide: 260 }); },
   success: () => [523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.11, 0.2, { gain: 0.35 })),
+  // the lion drum (festival A11): the big drum's "tùng", the rim's "cắc" on the beat, a soft count tick
+  drum: () => { tone(110, 0, 0.28, { type: "sine", gain: 0.9, slide: -55 }); tone(70, 0, 0.32, { type: "triangle", gain: 0.5, slide: -20 }); },
+  cac: () => tone(1250, 0, 0.045, { type: "square", gain: 0.12 }),
+  tick: () => tone(880, 0, 0.03, { type: "triangle", gain: 0.12 }),
 };
 
 export function sfx(name) {

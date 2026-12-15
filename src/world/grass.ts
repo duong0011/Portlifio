@@ -52,6 +52,7 @@ export const GRASS = {
   // Palette of the grass fix guide (§5.3) taken 10% darker for the night field and converted through the field's tone
   // mapping, so the colours on screen land on it. The ground and the root end of every blade share groundDark/Light.
   groundDark: new Color3(0.135, 0.223, 0.075), groundLight: new Color3(0.21, 0.332, 0.116),
+  dirtDark: new Color3(0.17, 0.125, 0.085), dirtLight: new Color3(0.255, 0.195, 0.135),   // the paths (setPaths), as the ground
   rootColor: new Color3(0.16, 0.265, 0.096), midColor: new Color3(0.25, 0.40, 0.135),
   tipColor: new Color3(0.391, 0.58, 0.188), tipColor2: new Color3(0.46, 0.56, 0.17),   // tipColor2: a few sun-dried clumps
   rootBlend: 0.75, rootAO: 0.08, rootAOFade: 0.4,   // root colour pulled toward the ground under it; mild shade at the root
@@ -144,7 +145,6 @@ uniform vec3 uBend;               // max bend, press down, recovery seconds
 uniform float uMacroScale;
 uniform vec4 uFocus;              // centre of the grass tile (x, z), ring fade start, ring fade end (distance from it)
 uniform vec2 uArea;               // grass stops this far from the bank line (the path's land edge), fading over y metres
-${clearGLSL}
 uniform vec4 uMeadow;             // swathe scale, dry scale, dry threshold, hue jitter
 uniform vec3 uLush;
 uniform vec3 uPale;
@@ -158,6 +158,7 @@ varying vec3 vTint;               // per blade (all computed at the root, once p
 varying vec3 vVar;                //   tint = swathe and hue, vVar = brightness, soil relief, share of the dry tip colour
 varying float vDry;               //   how dry the blade is
 ${macroGLSL}
+${clearGLSL}
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -175,7 +176,7 @@ void main() {
   float keep = 1.0 - smoothstep(uFocus.z, uFocus.w, max(abs(rel.x), abs(rel.y)));
   float bank = -54.0 + 1.5 * sin(0.045 * rootXZ.x + 2.2) + 0.7 * sin(0.11 * rootXZ.x + 0.7);   // = riverside bankZ
   keep *= clamp((rootXZ.y - bank - uArea.x) / uArea.y, 0.0, 1.0);
-  keep *= 1.0 - max(cleared(rootXZ, 0.25), onPath(rootXZ, 0.1));
+  keep *= 1.0 - max(cleared(rootXZ, 0.25), onPath(rootXZ, 0.22 * mHash(rootXZ * 3.7) - 0.06));
   if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress) * keep) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vFog = 0.0; vMacro = 0.0; vPress = 0.0;
     vTint = vec3(1.0); vVar = vec3(0.0); vDry = 0.0; return;
@@ -273,8 +274,10 @@ float cleared(vec2 p, float margin) {
 }
 uniform vec4 uPath[${PATH_MAX}];       // path segments: a.xz, b.xz (a zero segment is unused)
 uniform vec4 uPathW[${PATH_MAX / 4}];  // their half widths, four to a vec4
-float onPath(vec2 p, float margin) {
-  float c = 0.0;
+// how far p is outside the paths (negative inside): each segment is a capsule, so where two meet the dirt runs on
+// round, with no corner sticking out; the edge wanders a little (cNoise), the same for the soil and the blades
+float pathEdge(vec2 p) {
+  float e = 1e4;
   for (int i = 0; i < ${PATH_MAX}; i++) {
     vec4 s = uPath[i];
     vec4 w4 = uPathW[i / 4];
@@ -283,10 +286,11 @@ float onPath(vec2 p, float margin) {
     if (hw <= 0.0) continue;
     vec2 ab = s.zw - s.xy;
     float t = clamp(dot(p - s.xy, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-    c = max(c, step(length(p - s.xy - ab * t), hw + margin));
+    e = min(e, length(p - s.xy - ab * t) - hw);
   }
-  return c;
-}`;
+  return e + (cNoise(p * 0.9 + 7.1) - 0.5) * 0.35 + (cNoise(p * 3.1) - 0.5) * 0.12;
+}
+float onPath(vec2 p, float margin) { return step(pathEdge(p), margin); }`;
 const soilVertex = `
 precision highp float;
 attribute vec3 position;
@@ -309,9 +313,11 @@ uniform vec4 uMeadow;
 uniform vec3 uLush;
 uniform vec3 uPale;
 uniform vec3 uDryColor;
+uniform vec3 uDirt0;              // the dirt paths: darker, damp earth
+uniform vec3 uDirt1;              //   and the dry, trodden earth
 varying vec3 vPos;
-${clearGLSL}
 ${macroGLSL}
+${clearGLSL}
 float hash(vec2 p) { return mHash(p); }
 vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 // short blades lying in the ground plane, one per cell, leaning away from the camera (-z) the way upright blades look
@@ -354,6 +360,19 @@ void main() {
   // farther away the blades are finer than a pixel: the detail fades out to the plain shared colour, no shimmer
   detail = mix(0.5, detail, near);
   c *= 1.0 + (detail * 2.0 - 1.0) * uMacro.y;
+  // the dirt paths: trodden earth with a soft, wandering edge into the grass, patches of darker damp earth, a few
+  // pebbles; the same relief shading as the meadow after it, so the path lies in the ground instead of on it
+  float pe = pathEdge(p);
+  float dirt = 1.0 - smoothstep(-0.18, 0.12, pe);
+  if (dirt > 0.0) {
+    vec3 dc = mix(uDirt0, uDirt1, smoothstep(0.25, 0.75, 0.6 * cNoise(p * 0.45 + 3.3) + 0.4 * cNoise(p * 1.7)));
+    dc *= 0.9 + 0.2 * cNoise(p * 9.0) * near;                                 // grain
+    dc = mix(dc, c * 0.8, smoothstep(-0.55, 0.0, pe) * 0.45);                 // grass worn into the edge
+    vec2 sq = p / 0.32, sid = floor(sq), sr = hash2(sid + 9.0);               // pebbles
+    float peb = (1.0 - smoothstep(0.05, 0.09, length(sq - sid - 0.2 - 0.6 * sr))) * step(hash(sid + 3.0), 0.12);
+    dc = mix(dc, uDirt1 * 1.35, peb * close * 0.8);
+    c = mix(c, dc, dirt);
+  }
   // relief: the bumped normal against the flat one under the dusk light, faded out before it gets finer than a pixel
   float bumpFade = 1.0 - smoothstep(14.0, 32.0, d);
   if (bumpFade > 0.0) {
@@ -368,7 +387,7 @@ void main() {
   if (hash(fid + 5.0) < 0.07) {
     float spot = 1.0 - smoothstep(0.028, 0.048, length((fq - fid - 0.15 - 0.7 * fr) * 0.55));
     vec3 petal = fr.x < 0.5 ? vec3(0.95, 0.93, 0.82) : (fr.y < 0.5 ? vec3(0.98, 0.80, 0.22) : vec3(0.86, 0.55, 0.78));
-    c = mix(c, petal * 0.72, spot * close);
+    c = mix(c, petal * 0.72, spot * close * (1.0 - dirt));
   }
   c = mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d));
   gl_FragColor = vec4(mix(c, uSky, clamp((d - uSkyFog.x) / max(uSkyFog.y - uSkyFog.x, 0.1), 0.0, 1.0)), 1.0);
@@ -461,7 +480,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   // same distance fog as the grass, so gaps read as low grass instead of a flat plane
   const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
     attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uGroundDark", "uGroundLight", "uMacro", "uFogColor", "uSky", "uSkyFog", "uBump",
-      "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW"],
+      "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW", "uDirt0", "uDirt1"],
   });
   setMeadow(soil);
   const clearAreas = new Array<number>(CLEAR_MAX * 4).fill(0);
@@ -476,6 +495,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   soil.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
   soil.setColor3("uGroundDark", GRASS.groundDark);
   soil.setColor3("uGroundLight", GRASS.groundLight);
+  soil.setColor3("uDirt0", GRASS.dirtDark);
+  soil.setColor3("uDirt1", GRASS.dirtLight);
   soil.setVector2("uMacro", new Vector2(GRASS.macroScale, GRASS.detailStrength));
   soil.setColor3("uFogColor", GRASS.fogColor);
   // the field's dusk light comes from beyond the river, low: the relief shows as light fronts and shaded backs
@@ -718,8 +739,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
       areas.slice(0, CLEAR_MAX).forEach((a, i) => a.forEach((v, k) => { clearAreas[i * 4 + k] = v; }));
       for (const m of [matChunked, matNaive, soil]) setClearOn(m);
     },
-    /** Paths laid on the meadow, where no blades grow: segments [a x, a z, b x, b z, width], at most PATH_MAX (the
-     *  soil stays, the path's own strip covers it). An empty list lets the grass grow everywhere again. */
+    /** Paths laid on the meadow, where no blades grow and the ground is drawn as dirt: segments [a x, a z, b x, b z,
+     *  width] (rounded ends, a zero segment is a disc), at most PATH_MAX. An empty list gives the meadow back. */
     setPaths(paths: readonly (readonly [number, number, number, number, number])[]) {
       pathSegs.fill(0); pathW.fill(0);
       paths.slice(0, PATH_MAX).forEach(([ax, az, bx, bz, w], i) => { pathSegs.splice(i * 4, 4, ax, az, bx, bz); pathW[i] = w / 2; });

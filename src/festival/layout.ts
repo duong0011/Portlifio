@@ -17,6 +17,9 @@ export const PIER = { half: 5, length: 12, top: 0.3 };
 /** The canal: water from the bank into the market; the promenade bridges its mouth, a footbridge crosses at bridgeZ. */
 export const CANAL = { x0: 56, x1: 68, south: -24, bridgeZ: -36, bridgeHalf: 1.5 };
 export const HILL = { c: [28, -3.5] as XZ, r: 6, top: 1.5, h: 2.5 };
+/** The stone bench at the hill's top (stage.ts puts it there): its middle, the way a sitter faces (the river and the sky
+ *  over it), the height of its foot. A13 sits the player on it to look at the stars. */
+export const STAR_BENCH = { c: [HILL.c[0] - 0.6, HILL.c[1] + 0.4] as XZ, yaw: Math.PI, y: HILL.top - 0.07 };
 export const POND = { c: [-26, -3.5] as XZ, r: 4 };
 /** Where the field's grass and soil are cut away so the sunken water shows (grass.setClear): the canal from its south
  *  wall to past the bank, and the pond. */

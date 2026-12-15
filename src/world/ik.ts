@@ -43,11 +43,11 @@ export function rotateWorld(n: TransformNode, D: Matrix) {
  * Two-bone IK: a (upper) and b (lower) turned so that c's origin (the end: ankle, wrist) reaches the target, keeping
  * the bend in the plane it already has (or toward `hint`, a world direction, when the limb is nearly straight).
  */
-export function twoBone(a: TransformNode, b: TransformNode, c: TransformNode, target: Vector3, hint: Vector3) {
+export function twoBone(a: TransformNode, b: TransformNode, c: TransformNode, target: Vector3, hint: Vector3, maxReach = 0.9995) {
   const A = posOf(a), B = posOf(b), C = posOf(c);
   const l1 = Vector3.Distance(A, B), l2 = Vector3.Distance(B, C);
   const toT = target.subtract(A);
-  const d = Math.min((l1 + l2) * 0.9995, Math.max(Math.abs(l1 - l2) + 1e-3, toT.length()));
+  const d = Math.min((l1 + l2) * maxReach, Math.max(Math.abs(l1 - l2) + 1e-3, toT.length()));
   const dn = toT.normalize();
   const ab = B.subtract(A);
   let pp = ab.subtract(dn.scale(Vector3.Dot(ab, dn)));
@@ -65,6 +65,7 @@ export function twoBone(a: TransformNode, b: TransformNode, c: TransformNode, ta
 const turnY = (v: Vector3, a: number) => { const c = Math.cos(a), s = Math.sin(a); return new Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); };
 const yawOf = (v: Vector3) => Math.atan2(v.x, v.z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const DROP = 0.035;   // how far the hips may be let down to reach a planted foot
 const smooth = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 
 type Side = {
@@ -73,6 +74,7 @@ type Side = {
   lock: { x: number; z: number; yaw: number } | null;             // where the ball of the foot is planted, the foot's yaw
   step: { u: number; dur: number; dx: number; dz: number; dyaw: number; lift: number } | null;  // a correction fading out
   dx: number; dz: number; dyaw: number; lift: number;             // this frame's correction to the clip's foot
+  up: boolean;                                                    // off the ground this frame (the clip's swing or a step)
 };
 
 /**
@@ -84,12 +86,13 @@ export class Feet {
   private hips: TransformNode;
   /** the body's lean into a turn (a world up direction for the hips), set by the caller */
   readonly lean = new Vector3(0, 1, 0);
+  private dropS = 0;   // how far the hips are let down, eased (never more than DROP)
   constructor(bones: Map<string, TransformNode>, private forward: () => Vector3) {
     const get = (n: string) => { const b = bones.get(n); if (!b) throw new Error(`ik: no bone ${n}`); return b; };
     this.hips = get("hips");
     this.sides = ["L", "R"].map((s) => {
       const foot = get(`foot.${s}`), toe = get(`toe.${s}`);
-      return { thigh: get(`thigh.${s}`), shin: get(`shin.${s}`), foot, toe, ball0: 0, ankle0: 0, lock: null, step: null, dx: 0, dz: 0, dyaw: 0, lift: 0 };
+      return { thigh: get(`thigh.${s}`), shin: get(`shin.${s}`), foot, toe, ball0: 0, ankle0: 0, lock: null, step: null, dx: 0, dz: 0, dyaw: 0, lift: 0, up: false };
     });
   }
   /** The feet's heights over the ground in the rest pose (call once, the skeleton at rest, its root on the ground at y). */
@@ -97,9 +100,10 @@ export class Feet {
     for (const s of this.sides) { s.ball0 = posOf(s.toe).y - groundY; s.ankle0 = posOf(s.foot).y - groundY; }
   }
   /** Lets go of both feet (a teleport): they take the pose's place at once. */
-  reset() { for (const s of this.sides) { s.lock = null; s.step = null; } }
+  reset() { for (const s of this.sides) { s.lock = null; s.step = null; } this.dropS = 0; }
 
-  update(dt: number, floor: (x: number, z: number) => number, moving: boolean, weight = 1) {
+  /** `moving`: the body travels (a foot may be left further behind); `turning`: it is coming round a sharp turn. */
+  update(dt: number, floor: (x: number, z: number) => number, moving: boolean, weight = 1, turning = false) {
     if (weight <= 0) { this.reset(); return; }
     // the lean into a turn, before the legs are solved (they then keep the feet where they are)
     if (Math.abs(this.lean.x) + Math.abs(this.lean.z) > 1e-4) rotateWorld(this.hips, fromTo(UP, this.lean));
@@ -108,16 +112,25 @@ export class Feet {
       return { A, B, R: worldRot(s.foot), yaw: yawOf(B.subtract(A)) };
     });
     const stepping = () => this.sides.some((s) => s.step && s.step.lift > 0);
+    // each leg's hip and length, for how far a planted foot can be held
+    const legs = this.sides.map((s) => {
+      const H = posOf(s.thigh), K = posOf(s.shin), A = posOf(s.foot);
+      return { H, L: Vector3.Distance(H, K) + Vector3.Distance(K, A) };
+    });
     this.sides.forEach((s, i) => {
       const { A, B, yaw } = fk[i];
       const g = floor(B.x, B.z);
       const contact = B.y - g < s.ball0 + 0.025 && A.y - g < s.ankle0 + 0.05;
+      s.up = !contact;
+      const other = this.sides[1 - i];
       if (s.lock) {
         s.dx = s.lock.x - B.x; s.dz = s.lock.z - B.z; s.dyaw = wrap(s.lock.yaw - yaw);
         const off = Math.hypot(s.dx, s.dz);
-        const far = off > (moving ? 0.3 : 0.1) || Math.abs(s.dyaw) > (moving ? 0.7 : 0.38);
-        const other = this.sides[1 - i];
-        if (!contact) this.release(s, moving ? 0.2 : 0.24, off > 0.04 ? Math.min(0.06, 0.02 + off * 0.25) : 0);
+        const far = off > (moving ? (turning ? 0.16 : 0.3) : 0.1) || Math.abs(s.dyaw) > (moving ? 0.7 : 0.38);
+        // held out of reach: the leg near straight with the foot well off the pose (setting off, a sharp turn)
+        const reach = off > 0.04 && Vector3.Distance(legs[i].H, A.add(new Vector3(s.dx, 0, s.dz))) > 0.95 * legs[i].L;
+        if (!contact) this.release(s, moving ? 0.12 : 0.24, off > 0.04 ? Math.min(0.06, 0.02 + off * 0.25) : 0);
+        else if (reach && other.lock) this.release(s, 0.2, 0.04 + Math.min(0.03, off * 0.15));
         else if (far && other.lock && !stepping()) {
           // left behind: a step, unless the other foot is the one further off and can go first
           const oo = Math.hypot(other.lock.x - fk[1 - i].B.x, other.lock.z - fk[1 - i].B.z);
@@ -131,9 +144,12 @@ export class Feet {
           s.dx = s.step.dx * k; s.dz = s.step.dz * k; s.dyaw = s.step.dyaw * k;
           s.lift = Math.sin(Math.PI * s.step.u) * s.step.lift;
           if (s.step.u >= 1) s.step = null;
+          // a correction sliding along the ground (no lift) while the pose has the foot down again: plant it where it is
+          else if (contact && s.step.lift < 1e-4) { s.step = null; s.lock = { x: B.x + s.dx, z: B.z + s.dz, yaw: yaw + s.dyaw }; }
         } else { s.dx = s.dz = s.dyaw = s.lift = 0; }
-        if (!s.step && contact) s.lock = { x: B.x, z: B.z, yaw };
+        if (!s.step && !s.lock && contact) s.lock = { x: B.x, z: B.z, yaw };
       } else s.lift = 0;
+      if (s.lift > 0.005) s.up = true;
     });
 
     // the targets: the clip's foot turned about its ball and moved by the correction, never into the ground
@@ -156,15 +172,18 @@ export class Feet {
       const hz = Math.hypot(T.x - H.x, T.z - H.z);
       if (Vector3.Distance(H, T) > L) drop = Math.max(drop, (H.y - T.y) - Math.sqrt(Math.max(0, L * L - hz * hz)));
     });
-    if (drop > 1e-4) {
-      drop = Math.min(drop, 0.12);
+    // let down a little at most, and eased both ways (no sag of a hand's width, no pop back up in one frame)
+    const want = Math.min(drop, DROP);
+    this.dropS += Math.max(-0.6 * dt, Math.min(1.5 * dt, want - this.dropS));   // down quickly, back up gently
+    if (this.dropS > 1e-4) {
       const p = this.hips.parent as TransformNode | null, W = posOf(this.hips);
-      W.y -= drop;
+      W.y -= this.dropS;
       this.hips.position.copyFrom(p ? Vector3.TransformCoordinates(W, refresh(p).clone().invert()) : W);
     }
     const fwd = this.forward();
     this.sides.forEach((s, i) => {
-      twoBone(s.thigh, s.shin, s.foot, targets[i].T, fwd);
+      // a planted foot is reached for in full; a swinging one keeps its knee a little bent (no snap to straight)
+      twoBone(s.thigh, s.shin, s.foot, targets[i].T, fwd, s.up ? 0.99 : 0.9995);
       setWorldRot(s.foot, targets[i].Rw);
     });
   }
@@ -179,4 +198,11 @@ export function reach(upper: TransformNode, lower: TransformNode, hand: Transfor
   if (w <= 1e-3) return;
   const from = posOf(hand);
   twoBone(upper, lower, hand, Vector3.Lerp(from, to, w), hint);
+}
+
+/** Turns a bone about the world vertical by angle a (the sense of a yaw of atan2(x, z)). */
+export function yawBone(n: TransformNode, a: number) {
+  if (Math.abs(a) < 1e-5) return;
+  const f = new Vector3(0, 0, 1);
+  rotateWorld(n, fromTo(f, turnY(f, a)));
 }

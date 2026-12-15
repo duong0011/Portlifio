@@ -12,12 +12,12 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Geo, T, lin, type Riverside, type StallKind } from "./riverside";
 import type { Grass } from "./grass";
 import { Actor, type RigAsset } from "./rig";
-import { Feet, posOf, reach } from "./ik";
+import { Feet, posOf, reach, yawBone } from "./ik";
 
 const WALK = 1.75, RUN = 5.0, TURN = 6, STAND_TURN = 4.2, REACH = 2.2, KEEP_TALKING = 3.4;
 const BOUNDS = { minX: -94, maxX: 84, maxZ: 3 };   // the riverside from the first stall to past the last bench
 const SIT_FORWARD = 0.09, BITE_TILT = 0.35;   // the hips a little forward of the seat's middle; the food tipped for a bite
-const EAT_RATE = 0.75;   // the Eat clip played a little slower than authored: the hand comes up to the mouth unhurried
+const EAT_RATE = 0.6;   // the Eat clip played a little slower than authored: the hand comes up to the mouth unhurried
 
 export type Player = ReturnType<typeof createPlayer>;
 export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass | null, river: Riverside, rig: RigAsset) {
@@ -77,7 +77,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   // the feet kept on the ground: planted where they touch down, a step when left behind
   const feet = new Feet(actor.bones, () => new Vector3(Math.sin(yaw), 0, Math.cos(yaw)));
   feet.calibrate(0);
-  const upperArmR = bone("upper_arm.R");
+  const upperArmR = bone("upper_arm.R"), chest = bone("chest");
 
   const pos = new Vector3(1.4, 0, -6.2);
   let yaw = Math.PI;   // facing the river
@@ -223,7 +223,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     sitPrev = { clip: name[sitting.phase], t: sitting.t, w: 1 };
     sitting.phase = phase; sitting.t = 0;
   };
-  let glide: { x0: number; z0: number; x1: number; z1: number; t: number } | null = null;   // a step clear of the bench, after standing
+  let glide: { x0: number; z0: number; x1: number; z1: number; t: number; dur: number } | null = null;   // a step clear of the bench, after standing
   function sit(s: Riverside["seats"][number]) {
     stopTalking();
     seat = s; speed = 0; glide = null; faceTo = null; sitPrev = null;
@@ -234,12 +234,38 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     if (!seat || sitting.phase === "up") return;
     sitPhase("up");
   }
-  function stood() {   // StandUp done: off the bench, a step forward clear of it
+  // a seat that is not a riverside bench (the festival's stone bench on the star hill): walk up to where the feet go,
+  // round the seat's end when coming from behind it, then sit as on a bench; on getting up, the same way back to where
+  // the walk started, turning to face the way the player faced there (away)
+  let walkTo: { path: [number, number][]; t: number; then: () => void } | null = null;
+  let away: { path: [number, number][]; yaw: number } | null = null;
+  function sitOn(s: Riverside["seats"][number]) {
+    stopTalking(); faceTo = null;
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), d = SIT_FORWARD + SEAT_BACK, x1 = s.x + fx * d, z1 = s.z + fz * d;
+    const path: [number, number][] = [[x1, z1]];
+    if ((pos.x - s.x) * fx + (pos.z - s.z) * fz < 0.2) {   // behind the seat: round its nearer end (1.3 m out from its middle)
+      const side = (pos.x - s.x) * fz - (pos.z - s.z) * fx >= 0 ? 1 : -1, ex = s.x + side * fz * 1.3, ez = s.z - side * fx * 1.3;
+      path.unshift([ex, ez], [ex + fx * 0.6, ez + fz * 0.6]);
+    }
+    away = { path: [...path.slice(0, -1).reverse(), [pos.x, pos.z]], yaw };
+    if (Math.hypot(x1 - pos.x, z1 - pos.z) < 0.3) { walkTo = null; return sit(s); }
+    walkTo = { path, t: 0, then: () => sit(s) };
+  }
+  function goBack() {
+    if (!away) return;
+    const yaw0 = away.yaw, [hx, hz] = away.path[away.path.length - 1];
+    // arrived (within the walk's 12 cm): the last bit as a small step onto the very spot, then turn round to the old way
+    walkTo = { path: away.path, t: 0, then: () => { faceTo = yaw0; speed = 0; glide = { x0: pos.x, z0: pos.z, x1: hx, z1: hz, t: 0, dur: 0.3 }; } };
+    away = null;
+  }
+  function stood() {   // StandUp done: off the bench, a step forward clear of it (or back to where sitOn started)
     seat = null;
     const x0 = pos.x, z0 = pos.z;
     collide();
-    glide = { x0, z0, x1: pos.x, z1: pos.z, t: 0 };
+    const L = Math.hypot(pos.x - x0, pos.z - z0);
+    glide = L > 0.05 ? { x0, z0, x1: pos.x, z1: pos.z, t: 0, dur: Math.min(0.5, Math.max(0.35, L / 0.7)) } : null;
     pos.x = x0; pos.z = z0;
+    goBack();
   }
   // what E (or the button over it) does here: get up, sit down, buy from a vendor, talk
   type Act = { label: string; run: () => void; at: [number, number, number] };
@@ -288,7 +314,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const ahead2 = new Vector3();
   let turning = false;
   // the clips' clocks and weights (each eased, so one way of moving blends into the next)
-  let cycle = 0, idleT = 0, talkT = 0, talkW = 0, sitW = 0, moveW = 0, runW = 0, lastYaw = yaw, turnRate = 0, leanX = 0, leanZ = 0;
+  let lead = 0, cycle = 0, idleT = 0, talkT = 0, talkW = 0, sitW = 0, moveW = 0, runW = 0, lastYaw = yaw, turnRate = 0, leanX = 0, leanZ = 0;
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   // where the walk sets off from a stand: a little before the left foot leaves the ground (sampled from the clip)
   const startPhase = (() => {
@@ -302,6 +328,16 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const approach = (v: number, to: number, rate: number, dt: number) => v + (to - v) * Math.min(1, dt * rate);
   const smooth = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
   let probe: { bite: number; lips: Vector3; tip: Vector3; wrist: Vector3 } | null = null;   // the last bite, for tests
+  // the sky from a seat, in first person (lookUp, the festival's stargazing on the hill): once the sit has settled the
+  // camera comes in to the eyes (GAZE.up over and GAZE.ahead in front of the head bone) over GAZE.ease seconds, by way
+  // of a three-quarter view, and looks the way the caller's view says (a heading as the player's yaw, a pitch up); the
+  // player is hidden once the camera is in the head. Under the blend, the framing the camera had when it started (alpha,
+  // beta, radius, its target as an offset from the player, so it comes along on the walk to the seat), put back exactly
+  // at the end with the limits
+  const GAZE = { up: 0.1, ahead: 0.1, r: 0.6, ease: 1.5, settle: 0.6, side: 0.5, hide: 0.8 };
+  type View = { yaw: number; pitch: number };
+  let gaze: { view: View | null; last: View; u: number; eye: Vector3 | null; hidden: boolean; alpha: number; beta: number; radius: number; off: Vector3; lim: [number | null, number | null, number | null, number | null] } | null = null;
+  const hideSelf = (h: boolean) => { for (const m of actor.meshes) m.isVisible = !h; if (food) food.mesh.isVisible = !h; };
   const palm = new Vector3(), mouthW = new Vector3(), tmpM = new Matrix(), tmpQ = new Quaternion();
 
   const tick = () => {
@@ -318,10 +354,20 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     if (seat && il > 0.05) stand();
     let target = il > 0.05 ? (keys.has("Shift") || il > 0.95 && touch ? RUN : WALK) * Math.min(1, il) : 0;
     if (il > 0.05) faceTo = null;
+    // walking up to a seat by itself (sitOn): each point of the way in turn, at a walk; the keys take over at once
+    let auto: number | null = null;
+    if (il > 0.05) walkTo = null;
+    if (walkTo && !seat) {
+      walkTo.t += dt;
+      const [wx, wz] = walkTo.path[0], d = Math.hypot(wx - pos.x, wz - pos.z);
+      if (d < (walkTo.path.length > 1 ? 0.35 : 0.12) || walkTo.t > 6) walkTo.path.shift();
+      if (!walkTo.path.length || walkTo.t > 6) { const then = walkTo.then; walkTo = null; then(); }
+      else { const [nx, nz] = walkTo.path[0]; auto = Math.atan2(nx - pos.x, nz - pos.z); target = WALK * Math.min(1, 0.3 + Math.hypot(nx - pos.x, nz - pos.z) * 0.8); }
+    }
     let brake = 5.5;
-    if (il > 0.05 && !seat) {
+    if ((il > 0.05 || auto !== null) && !seat) {
       const dx = (right.x * ix + ahead2.x * iy) / il, dz = (right.z * ix + ahead2.z * iy) / il;
-      const want = Math.atan2(dx, dz);
+      const want = auto ?? Math.atan2(dx, dz);
       const d = wrap(want - yaw);
       // a sharp turn: brake to a jog first, keeping to the heading until then, then come round
       if (Math.abs(d) > 1.05) turning = true; else if (Math.abs(d) < 0.3) turning = false;
@@ -335,7 +381,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       // turning to someone talked to, on the spot
       const d = wrap(faceTo - yaw);
       yaw += Math.max(-STAND_TURN * dt, Math.min(STAND_TURN * dt, d * Math.min(1, dt * TURN)));
-      if (Math.abs(d) < 0.02) faceTo = null;
+      if (Math.abs(d) < 0.02) { yaw += wrap(faceTo - yaw); faceTo = null; }   // the last degree straight onto it
     }
     if (seat) target = 0;
     // a person's pick-up and slowing down
@@ -353,7 +399,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       glide = null;
     } else if (glide) {
       const e0 = smooth(glide.t);
-      glide.t = Math.min(1, glide.t + dt / 0.5);
+      glide.t = Math.min(1, glide.t + dt / glide.dur);
       const e = smooth(glide.t), L = Math.hypot(glide.x1 - glide.x0, glide.z1 - glide.z0);
       pos.x = glide.x0 + (glide.x1 - glide.x0) * e; pos.z = glide.z0 + (glide.z1 - glide.z0) * e;
       if (dt > 0) gait = L * (e - e0) / dt;
@@ -397,7 +443,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
 
     // the pose: standing (idle or talking), walking and running in step, or the bench's clip; then the arm with the food
     const stillW = (1 - moveW) * (1 - sitW), walkW = moveW * (1 - runW) * (1 - sitW), runL = moveW * runW * (1 - sitW);
-    if (sitPrev) { sitPrev.w -= dt / 0.2; if (sitPrev.w <= 0) sitPrev = null; }
+    if (sitPrev) { sitPrev.w -= dt / 0.35; if (sitPrev.w <= 0) sitPrev = null; }
     const prevW = sitPrev ? smooth(sitPrev.w) : 0;
     const sitClip = !seat && sitW < 0.01 ? null : sitting.phase === "down" ? "SitDown" : sitting.phase === "up" ? "StandUp" : "SitIdle";
     const layers = [
@@ -417,7 +463,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
         food.t += dt;
         const u = Math.min(1, food.t / dur);
         bite = eatUp(u);
-        eat = smooth(u / 0.18) * smooth((1 - u) / 0.18);   // the clip takes the arm over, then gives it back
+        eat = smooth(u / 0.24) * smooth((1 - u) / 0.24);   // the clip takes the arm over, then gives it back
         if (food.t >= dur) { food.t = -1; food.bites++; food.next = 4 + Math.random() * 3; if (food.bites >= 6) finishFood(); }
       }
     }
@@ -432,7 +478,11 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     const floor = floorAt(pos.x, pos.z);
     root.position.set(pos.x, floor + (seat ? Math.max(0, seat.y - floor - SEAT_H) * sitW : 0), pos.z);
     root.rotation.y = yaw;
-    feet.update(dt, floorAt, speed > 0.3 || !!glide);
+    feet.update(dt, floorAt, speed > 0.3 || !!glide, 1, turning && speed > 0.3);
+    // turning on the spot: the head and shoulders lead the hips round a little
+    lead = approach(lead, gait < 0.5 && !seat ? Math.max(-0.2, Math.min(0.2, turnRate * 0.06)) : 0, 10, dt);
+    yawBone(chest, lead * 0.45);
+    yawBone(head, lead * 0.55);
     grass?.setCenter(pos.x, pos.z);   // the grass is densest around the player
     // a foot lands each step, left and right in turn: the grass parts under the lower one
     if (Math.floor(cycle * 2) !== before && moveW > 0.3 && !seat) {
@@ -451,7 +501,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
         mouthW.subtractInPlace(Vector3.TransformNormal(food.at, tmpM));
         const hint = new Vector3(-Math.cos(yaw) * 0.6 - Math.sin(yaw) * 0.2, -1, Math.sin(yaw) * 0.6 - Math.cos(yaw) * 0.2);
         reach(upperArmR, forearmR, handR, mouthW.subtract(palmAt().dir.scale(0.06)), bite, hint);
-        if (bite > 0.99) reach(upperArmR, forearmR, handR, mouthW.subtract(palmAt().dir.scale(0.06)), 1, hint);   // the wrist's turn changed the palm a little
+        // at the mouth: a couple more passes, since bringing the wrist round turns the palm a little too
+        if (bite > 0.99) for (let k = 0; k < 3; k++) reach(upperArmR, forearmR, handR, mouthW.subtract(palmAt().dir.scale(0.06)), 1, hint);
       }
       const { h, dir } = palmAt();
       palm.copyFrom(h).addInPlace(dir.scaleInPlace(0.06));
@@ -475,6 +526,34 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       camera.target.x += (tx - camera.target.x) * k;
       camera.target.z += (tz - camera.target.z) * k;
     }
+    // the first-person sky from the seat (lookUp): in to the eyes once sat, out again on standing up (or lookUp(null)),
+    // back to the framing it started from once the player is back where the walk to the seat began
+    if (gaze) {
+      const v = gaze.view;
+      if (v) { gaze.last.yaw = v.yaw; gaze.last.pitch = v.pitch; }
+      const up = !!v && !!seat && sitting.phase === "idle" && (sitting.t > GAZE.settle || gaze.u > 0);   // once the sit has settled
+      gaze.u = Math.min(1, Math.max(0, gaze.u + (up ? dt : -dt) / GAZE.ease));
+      const w = smooth(gaze.u), h = posOf(head), fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const ex = h.x + fx * GAZE.ahead, ey = h.y + GAZE.up, ez = h.z + fz * GAZE.ahead;
+      if (!gaze.eye) gaze.eye = new Vector3(ex, ey, ez);
+      else gaze.eye.set(approach(gaze.eye.x, ex, 4, dt), approach(gaze.eye.y, ey, 4, dt), approach(gaze.eye.z, ez, 4, dt));   // without the idle's bob
+      const cp = Math.cos(gaze.last.pitch), dx = Math.sin(gaze.last.yaw) * cp, dy = Math.sin(gaze.last.pitch), dz = Math.cos(gaze.last.yaw) * cp;
+      const aG = Math.atan2(-dz, -dx), e = gaze.eye;   // the orbit's angles for a camera at the eye looking along d
+      const bx = pos.x + gaze.off.x, by = gaze.off.y, bz = pos.z + gaze.off.z;
+      camera.target.set(bx + (e.x + dx * GAZE.r - bx) * w, by + (e.y + dy * GAZE.r - by) * w, bz + (e.z + dz * GAZE.r - bz) * w);
+      camera.alpha = gaze.alpha + wrap(aG - gaze.alpha) * w + GAZE.side * Math.sin(Math.PI * w);   // a three-quarter view on the way
+      camera.beta = gaze.beta + (Math.PI / 2 + gaze.last.pitch - gaze.beta) * w;
+      camera.radius = gaze.radius + (GAZE.r - gaze.radius) * w;
+      camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;   // the mouse turns the view, not the orbit
+      if ((w > GAZE.hide) !== gaze.hidden) { gaze.hidden = w > GAZE.hide; hideSelf(gaze.hidden); }
+      if (!v && gaze.u <= 0 && !seat && !walkTo && faceTo === null && !glide) {   // out, and back where it started
+        [camera.lowerBetaLimit, camera.upperBetaLimit, camera.lowerRadiusLimit, camera.upperRadiusLimit] = gaze.lim;
+        camera.alpha = gaze.alpha; camera.beta = gaze.beta; camera.radius = gaze.radius;
+        if (gaze.hidden) hideSelf(false);
+        gaze = null;
+      }
+      camSet = camera.alpha;
+    }
 
     // who is close enough to talk to; at a stall the vendor comes first (the customers there stand nearer)
     const around = river.near(pos.x, pos.z, REACH);
@@ -492,7 +571,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       : vendor ? { label: "Buy", run: () => talk(vendor.i), at: [vendor.x, vendor.head + 0.3, vendor.z] }
       : near ? { label: "Talk", run: () => talk(near!.i), at: [near.x, near.head + 0.3, near.z] }
       : null;
-    const show = act && !talking;
+    const show = act && !talking && !blocked();   // not over a dialog (the stargazing one shows the sky through)
     prompt.classList.toggle("on", !!show);
     if (show) {
       if (act!.label !== actLabel) { actLabel = act!.label; prompt.innerHTML = touch ? actLabel : `<kbd>E</kbd> ${actLabel}`; }
@@ -503,14 +582,38 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
 
   return {
     /** For tests (window.__world.player): put the player somewhere, see what it is doing. */
-    teleport(x: number, z: number, faceYaw = yaw) { seat = null; glide = null; faceTo = null; pos.x = x; pos.z = z; yaw = lastYaw = faceYaw; follow = true; feet.reset(); },
+    teleport(x: number, z: number, faceYaw = yaw) { seat = null; glide = null; faceTo = null; walkTo = null; away = null; pos.x = x; pos.z = z; yaw = lastYaw = faceYaw; follow = true; feet.reset(); },
     get state() { return { x: pos.x, z: pos.z, yaw, seated: !!seat, sitting: seat ? sitting.phase : null, food: food ? food.bites : null, action: act?.label ?? null, talking: talking?.i ?? null }; },
     act: () => action(),
     /** Walkable ground with height (festival/ground.ts); null goes back to the flat field. */
     setGround(g: typeof ground) { ground = g; },
+    /** The floor's height at (x, z): the ground's, the promenade's paving (for blobShadow.ts). */
+    floorAt: (x: number, z: number) => floorAt(x, z),
+    /** Sit on a seat that is not one of the riverside's benches (the star hill's stone bench), walking up to it first. */
+    sitOn(s: Riverside["seats"][number]) { sitOn(s); },
+    /** Get up from the seat (or stop walking up to it); a seat from sitOn is then walked away from, back to where it started. */
+    standUp() { if (seat) stand(); else { walkTo = null; goBack(); } },
+    /** Look at the sky in first person once sat, the way `view` says (read every frame: the caller turns it), or (null)
+     *  ease back out to the framing the camera had before. */
+    lookUp(view: View | null) {
+      if (gaze) { gaze.view = view; return; }
+      if (!view) return;
+      gaze = { view, last: { ...view }, u: 0, eye: null, hidden: false, alpha: camera.alpha, beta: camera.beta, radius: camera.radius,
+        off: camera.target.subtract(new Vector3(pos.x, 0, pos.z)), lim: [camera.lowerBetaLimit, camera.upperBetaLimit, camera.lowerRadiusLimit, camera.upperRadiusLimit] };
+      camera.upperBetaLimit = Math.PI - 0.02;
+      camera.lowerRadiusLimit = Math.min(camera.lowerRadiusLimit ?? GAZE.r, GAZE.r);
+    },
+    /** How far the camera has come in to the eyes (0 following the player, 1 in first person). */
+    get gaze() { return gaze ? smooth(gaze.u) : 0; },
+    /** The camera is still under lookUp's control (looking up, or on its way back to the framing it started from). */
+    get lookingUp() { return !!gaze; },
     get gait() { return { cycle, speed, moveW, runW, sitW, talkW }; },
     /** For tests: the last frame of a bite (the lips, the food's bite point, the wrist). */
     get bite() { return probe; },
+    /** For tests: hands the player a stall's food, as its vendor would. */
+    give(kind: StallKind) { give(kind); },
+    /** For tests: the feet's IK state (planted, stepping, this frame's correction). */
+    get feet() { return feet.sides.map((s) => ({ lock: !!s.lock, step: s.step ? { u: s.step.u, lift: s.step.lift } : null, dx: s.dx, dz: s.dz, up: s.up })); },
     dispose() {
       scene.onBeforeRenderObservable.removeCallback(tick);
       removeEventListener("keydown", onDown);

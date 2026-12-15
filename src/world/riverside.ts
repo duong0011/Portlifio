@@ -13,9 +13,12 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Frustum } from "@babylonjs/core/Maths/math.frustum";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { Kit, Model } from "./kit";
 import { bakeClips, packBakes, type Rigs } from "./rig";
+import { createRiverWater } from "./riverWater";
+import { addBlobSource, ADULT, BLOB_R } from "./blobShadow";
 
 // ------------------------------------------------------------ layout (metres; the camera looks toward -z)
 /** The near waterline: the quay's edge. The promenade runs along it; "lateral" distances are measured from it toward the camera. */
@@ -33,7 +36,10 @@ const MEADOW_TREES: [number, number, string][] = [
   [31, -18, "env_tree_tall"], [39, -30, "env_tree_round"], [34, -42, "env_tree_small"], [47, -24, "env_tree_round"],
 ];                // benches, bins and planters along the promenade's lawn edge, lateral
 const STALLS = [-90, -70, -50, -30, -10, 10, 30, 50, 70];
-const BRIDGE = { deckBottom: 2.55, deckTop: 3.25, roadTop: 3.37, zNear: -68.62, zFar: -71.38, roadNear: -69.1, roadFar: -70.9, ends: [-18, 22], scale: 0.37, pylon: 2.5 };
+const BRIDGE = { deckBottom: 2.55, deckTop: 3.25, roadTop: 3.37, zNear: -68.62, zFar: -71.38, roadNear: -69.1, roadFar: -70.9, ends: [-18, 22], scale: 0.37,
+  // two pylons, one either side of the start view (about 37° off its centre), so the fireworks over the middle of the
+  // river show clear between them (their outermost shells burst about 27° out)
+  pylons: [-50, 50] };
 
 const COMMON = `
 float bankZ(float x) { return -54.0 + 1.5 * sin(0.045 * x + 2.2) + 0.7 * sin(0.11 * x + 0.7); }
@@ -198,7 +204,8 @@ void main() {
   float start = aClip.x, count = aClip.y, rate = aClip.z;
   if (uHold.w > 0.5 && abs(aInst.z - uHold.x) < 0.5) { x = uHold.y; a = uHold.z; start = aClip.w; count = uTalk; rate = 30.0; }
   float f = mod(uTime * rate + aInst.x * count, count), f0 = floor(f), k = f - f0, f1 = mod(f0 + 1.0, count);
-  mat4 m = skin(start + f0) * (1.0 - k) + skin(start + f1) * k;
+  // far ones (aInst.w, set each frame by cullCrowd): one baked frame, half the bone fetches
+  mat4 m = aInst.w > 0.5 ? skin(start + f0) : skin(start + f0) * (1.0 - k) + skin(start + f1) * k;
   float sc = aInst.y;
   vec3 p = (m * vec4(position, 1.0)).xyz * sc;
   vec3 n = mat3(m) * normal;
@@ -443,20 +450,24 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   const oldRiver = scene.getMeshByName("field_river");
   const soil = scene.getMeshByName("field_ground")?.material ?? null;
 
-  // the river, now as long as the view, between the curved quay and the far bank (it keeps the Blender water material)
+  // the river, now as long as the view, between the curved quay and the far bank, in the night river water of
+  // riverWater.ts (its waterlines: the quay's edge and the far bank's edge, where the strip ends)
   if (oldRiver) {
-    const river = keep(strip("field_river", scene, (x) => bankZ(x) + 0.3, (x) => farZ(x) - 0.4, 0.02, 2));
-    river.material = oldRiver.material;
     oldRiver.name = "field_river_blender";
     oldRiver.setEnabled(false);
   }
+  const river = keep(strip("field_river", scene, (x) => bankZ(x) + 0.3, (x) => farZ(x) - 0.4, 0.02, 2));
+  const water = createRiverWater(scene, camera, river, { near: bankZ, far: (x) => farZ(x) - 0.4 }, LAMP);
+  owned.push(water);
+  // the Blender model's ripple lines would sit still on the flowing water: the shader draws the ripples now
+  scene.getMeshByName("field_river_ripples")?.setEnabled(false);
   // ground on both banks, in the field's soil material: the near bank up to the promenade, the far bank to the tree line
   if (soil) {
     keep(strip("field_bank_near", scene, (x) => -30, (x) => bankZ(x) + PROM.to + 0.1, 0.0, 2)).material = soil;
     keep(strip("field_bank_far", scene, (x) => farZ(x) - 0.2, () => -94, 0.0, 2)).material = soil;
   }
   // the ripples, trees and hedge of the Blender model cover only its 100 m: repeat them on both sides
-  for (const n of ["field_river_ripples", ...(kit.has("env_tree_round") ? [] : ["field_tree_line_1", "field_tree_line_2", "field_low_hedge"])]) {
+  for (const n of kit.has("env_tree_round") ? [] : ["field_tree_line_1", "field_tree_line_2", "field_low_hedge"]) {
     const src = scene.getMeshByName(n);
     if (!src) continue;
     for (const dx of [-92, 92]) {
@@ -671,6 +682,11 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     g.push(pp);
   });
   const crowdMeshes: Mesh[] = [];
+  // what each crowd mesh's people are (who, inst, clips: as set here and by release) and what goes to the GPU each frame
+  // (gpu: only those in view, packed at the front; cullCrowd)
+  type Drawn = { mesh: Mesh; n: number; who: Float32Array; inst: Float32Array; clips: Float32Array | null; rigged: boolean; head: Float32Array;
+    gpu: { who: Float32Array; inst: Float32Array; clips: Float32Array | null } };
+  const drawn: Drawn[] = [];
   // the rigged ones: each model's clips baked into one texture of bone matrices; what each person plays: a walker its
   // Walk, a vendor its Serve, a watcher looking out over the river, anyone else standing (each one's own phase)
   const clipOf = (pp: Person, model: string) => {
@@ -710,10 +726,12 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
       Matrix.IdentityReadOnly.copyToArray(mats, k * 16);
       pp.mesh = mesh; pp.inst = k; pp.who = who;
     });
-    mesh.thinInstanceSetBuffer("matrix", mats, 16, true);
-    mesh.thinInstanceSetBuffer("aWho", who, 4, false);
-    mesh.thinInstanceSetBuffer("aInst", inst, 4, true);
-    mesh.thinInstanceSetBuffer("aClip", clips, 4, true);
+    const gpu = { who: who.slice(), inst: inst.slice(), clips: clips.slice() };
+    mesh.thinInstanceSetBuffer("matrix", mats, 16, true);   // all identity: the shader places them (so any packing fits)
+    mesh.thinInstanceSetBuffer("aWho", gpu.who, 4, false);
+    mesh.thinInstanceSetBuffer("aInst", gpu.inst, 4, false);
+    mesh.thinInstanceSetBuffer("aClip", gpu.clips, 4, false);
+    drawn.push({ mesh, n: list.length, who, inst, clips, rigged: true, gpu, head: Float32Array.from(list, (pp) => pp.head!) });
     crowdMeshes.push(mesh);
   });
   for (const [model, list] of groups) {
@@ -728,9 +746,11 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
       Matrix.IdentityReadOnly.copyToArray(mats, k * 16);
       pp.mesh = mesh; pp.inst = k; pp.who = who;
     });
+    const gpu = { who: who.slice(), inst: inst.slice(), clips: null };
     mesh.thinInstanceSetBuffer("matrix", mats, 16, true);
-    mesh.thinInstanceSetBuffer("aWho", who, 4, false);
-    mesh.thinInstanceSetBuffer("aInst", inst, 4, true);
+    mesh.thinInstanceSetBuffer("aWho", gpu.who, 4, false);
+    mesh.thinInstanceSetBuffer("aInst", gpu.inst, 4, false);
+    drawn.push({ mesh, n: list.length, who, inst, clips: null, rigged: false, gpu, head: Float32Array.from(list, (pp) => pp.head!) });
     crowdMeshes.push(mesh);
   }
 
@@ -739,8 +759,9 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   const bridgeMat = scene.getMaterialByName("PF_Field_Bridge"), roadMat = scene.getMaterialByName("PF_Field_Stay"), lanternMat = scene.getMaterialByName("PF_Field_Lantern");
   if (kit.has("env_bridge_deck")) {
     // the kit's bridge, scaled down to the scene's (its deck 9 m above the water becomes the old deck height): deck
-    // modules all the way across, a pier under every other joint, one pylon where the Blender bridge had its own, with
-    // a fan of stay cables; the city skyline on the far bank behind it
+    // modules all the way across, a pier under every other joint, two pylons (BRIDGE.pylons, either side of the view so
+    // nothing stands in front of the fireworks) each with its own fan of stay cables down to the deck on both sides; the
+    // city skyline on the far bank behind it
     for (const n of ["field_bridge_markers", "field_bridge_stays", "field_bridge_structure"]) {
       scene.getMeshByName(n)?.setEnabled(false);
       scene.getTransformNodeByName(n)?.setEnabled(false);
@@ -750,12 +771,14 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     const at = (x: number, y: number, z: number) => Matrix.Scaling(S, S, S).multiply(T(x, y, z));
     for (let x = -SPAN, k = 0; x < SPAN; x += step, k++) {
       place("env_bridge_deck", at(x + step / 2, top, zMid));
-      if (k % 2 === 0 && Math.abs(x - BRIDGE.pylon) > step) place("env_bridge_pier", at(x, top, zMid));
+      if (k % 2 === 0 && BRIDGE.pylons.every((px) => Math.abs(x - px) > step)) place("env_bridge_pier", at(x, top, zMid));
     }
-    if (place("env_bridge_pylon", at(BRIDGE.pylon, top, zMid))) {
-      const head = new Vector3(BRIDGE.pylon, top + 34 * S, zMid), STEEL = lin("#C9CED6");
+    const STEEL = lin("#C9CED6");
+    for (const px of BRIDGE.pylons) {
+      if (!place("env_bridge_pylon", at(px, top, zMid))) break;
+      const head = new Vector3(px, top + 34 * S, zMid);
       for (let j = 1; j <= 9; j++) for (const side of [-1, 1]) for (const edge of [-1, 1]) {
-        const foot = new Vector3(BRIDGE.pylon + side * j * 2.4, top + 0.25, zMid + edge * 6.6 * S);
+        const foot = new Vector3(px + side * j * 2.4, top + 0.25, zMid + edge * 6.6 * S);
         const d = foot.subtract(head), len = d.length();
         const m = Matrix.RotationYawPitchRoll(Math.atan2(d.x, d.z), -Math.asin(d.y / len), 0).multiply(T((head.x + foot.x) / 2, (head.y + foot.y) / 2, (head.z + foot.z) / 2));
         props.box(0.035, 0.035, len, m, STEEL);
@@ -839,6 +862,60 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     rigPeopleMat.setFloat("uTime", time);
     carsMat.setFloat("uTime", time);
     carsMat.setMatrix("view", camera.getViewMatrix());
+    cullCrowd();
+  };
+  // each frame, only the people in view go to the GPU: within CROWD_FAR of the camera and in its frustum (where the
+  // shader will put them: their place along the quay at this time, or where the held one stopped). The rigged ones past
+  // CROWD_NEAR play one baked frame (aInst.w). Everyone stays in who/inst/clips (release() writes there); the GPU's
+  // buffers are packed from them.
+  const CROWD_FAR = 55, CROWD_NEAR = 24;
+  const planes = Frustum.GetPlanes(Matrix.Identity()), centre = new Vector3();
+  const crowdDrawn = { near: 0, far: 0, of: 0 };
+  // where the ones drawn are this frame (x, z, head height, speed along the quay): their blob shadows (blobShadow.ts)
+  const placed = new Float32Array(drawn.reduce((n, d) => n + d.n, 0) * 4);
+  let nPlaced = 0;
+  const unblob = addBlobSource(scene, { emit: (add) => {
+    for (let i = 0; i < nPlaced; i++) {
+      const x = placed[i * 4], sp = placed[i * 4 + 3], s = bankSlope(x), l = Math.hypot(1, s), dir = Math.sign(sp);
+      add(x, 0, placed[i * 4 + 1], BLOB_R * Math.min(1.15, placed[i * 4 + 2] / ADULT), sp ? dir / l : 0, sp ? (dir * s) / l : 0, sp ? 1.15 : 1);
+    }
+  } });
+  const crowdCull = { on: true };   // off: everyone drawn in full (to measure what the culling saves)
+  const cullCrowd = () => {
+    const cam = scene.activeCamera ?? camera;
+    Frustum.GetPlanesToRef(cam.getTransformationMatrix(), planes);
+    const eye = cam.globalPosition;
+    crowdDrawn.near = crowdDrawn.far = crowdDrawn.of = 0;
+    nPlaced = 0;
+    for (const d of drawn) {
+      let k = 0;
+      for (let i = 0; i < d.n; i++) {
+        const sp = d.who[i * 4 + 1], sc = d.inst[i * 4 + 1];
+        let x = sp ? wrap(d.who[i * 4] + sp * time) : d.who[i * 4];
+        if (held && held.i === d.inst[i * 4 + 2]) x = held.x;
+        centre.set(x, 0.9 * sc, bankZ(x) + d.who[i * 4 + 2]);
+        const dist = Vector3.Distance(centre, eye);
+        if (dist > CROWD_FAR && crowdCull.on) continue;
+        let inside = true;
+        for (let p = 0; p < 6 && inside; p++) inside = planes[p].dotCoordinate(centre) > -1.5 * sc;
+        if (!inside && crowdCull.on) continue;
+        d.gpu.who.set(d.who.subarray(i * 4, i * 4 + 4), k * 4);
+        d.gpu.inst.set(d.inst.subarray(i * 4, i * 4 + 4), k * 4);
+        if (d.clips && d.gpu.clips) d.gpu.clips.set(d.clips.subarray(i * 4, i * 4 + 4), k * 4);
+        const far = d.rigged && dist > CROWD_NEAR && crowdCull.on;
+        placed.set([x, centre.z, d.head[i], held && held.i === d.inst[i * 4 + 2] ? 0 : sp], nPlaced++ * 4);
+        if (far) d.gpu.inst[k * 4 + 3] = 1;
+        if (far) crowdDrawn.far++; else crowdDrawn.near++;
+        k++;
+      }
+      crowdDrawn.of += d.n;
+      d.mesh.thinInstanceCount = k;
+      d.mesh.isVisible = k > 0;
+      if (!k) continue;
+      d.mesh.thinInstanceBufferUpdated("aWho");
+      d.mesh.thinInstanceBufferUpdated("aInst");
+      if (d.clips) d.mesh.thinInstanceBufferUpdated("aClip");
+    }
   };
   scene.onBeforeRenderObservable.add(tick);
   // ------------------------------------------------------------ for the player: where everyone is, holding one to talk
@@ -860,7 +937,11 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   ];
   return {
     bankZ,
+    /** The river's water (riverWater.ts): `water.setLights([...])` mirrors other lights on it (a pier's lanterns). */
+    water,
     obstacles,
+    /** How many of the crowd were drawn last frame (near: in full; far: one baked frame), of how many. */
+    crowdDrawn, crowdCull,
     /** The rigged characters (rig.ts), for whoever else puts people here. */
     rigs,
     /** People near (x, z) within reach, nearest first: index, position, head height. */
@@ -872,8 +953,9 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
       });
       return out.sort((a, b) => a.d - b.d);
     },
-    /** Standing people block the way; walkers step through. */
-    standing: () => people.filter((pp) => !pp.speed).map((pp) => ({ x: pp.x, z: bankZ(pp.x) + pp.lateral, r: 0.3 })),
+    /** Standing people block the way; walkers step through. The vendors stand inside their stalls, which keep the
+     *  player out already: a circle of theirs within the stall's would push a player who reaches it out the far side. */
+    standing: () => people.filter((pp) => !pp.speed && pp.kind !== "vendor").map((pp) => ({ x: pp.x, z: bankZ(pp.x) + pp.lateral, r: 0.3 })),
     lines: (i: number) => lineSets[i],
     /** What person i sells (a vendor), else null. */
     sells: (i: number) => people[i].kind === "vendor" ? kindOf[people[i].stall!] : null,
@@ -904,6 +986,6 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
       held = null;
       for (const m of [peopleMat, rigPeopleMat]) m.setVector4("uHold", new Vector4(-1, 0, 0, 0));
     },
-    dispose() { scene.onBeforeRenderObservable.removeCallback(tick); for (const m of owned) m.dispose(); },
+    dispose() { scene.onBeforeRenderObservable.removeCallback(tick); unblob(); for (const m of owned) m.dispose(); },
   };
 }

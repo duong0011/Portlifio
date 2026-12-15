@@ -10,9 +10,9 @@ import { createActivityHost } from "../src/festival/activity.ts";
 import { cueKit, dragKit } from "../src/festival/kits.ts";
 import { release } from "../src/festival/lantern.ts";
 import {
-  BRANCH_SPOTS, CONSTELLATIONS, LION, LION_ROUTE, RING_PEGS, WORDS, WRAP_ORDER, WRAP_SQUARE, WRAP_TIES, brushGuide, drumChart,
-  lionAt, lionPace, lotoCall, lotoKinh, lotoMark, lotoRound, lotoScore, lotoState, nextConstellation, placeBlossom, ringLanding,
-  ringScoreAt, secretCarpOk, skyStars, wrapAdd, wrapNext, wrapState,
+  BRANCH_SPOTS, LION, LION_ROUTE, RING_PEGS, WORDS, WRAP_ORDER, WRAP_SQUARE, WRAP_TIES, brushGuide, comboScore, danceDone, danceKey, danceState, danceStrike, danceUpdate, drumMeasures, judgeTiming,
+  lionAt, lionPace, lotoCall, lotoKinh, lotoMark, lotoRound, lotoScore, lotoState, placeBlossom, ringLanding,
+  ringScoreAt, secretCarpOk, wrapAdd, wrapNext, wrapState,
 } from "../src/festival/rules.ts";
 
 const trace = (guide: [number, number][], steps = 200) => {
@@ -40,12 +40,56 @@ test("A04 ring toss: ringers score their bottle, near misses lean for 5, wide mi
   assert.ok(gold <= 150 && gold >= 60);
 });
 
-test("A11 drum: the chart is 22 cues over about 12 s; perfect play scores 100, no presses 0 and still completes", () => {
-  const chart = drumChart();
-  assert.equal(chart.length, 22);
-  assert.ok(chart[chart.length - 1] < 14);
-  const all = cueKit(chart); for (const t of chart) all.press(t); assert.equal(all.score(), 100);
-  const none = cueKit(chart); none.update(99); assert.equal(none.done, true); assert.equal(none.score(), 0);
+test("A11 drum dance: 16 measures of 3 to 7 arrows over about 40 s, the same song for the same seed", () => {
+  const ms = drumMeasures(7);
+  assert.equal(ms.length, 16);
+  assert.equal(ms[0].arrows.length, 3); assert.equal(ms[15].arrows.length, 7);
+  for (let i = 1; i < ms.length; i++) { assert.ok(ms[i].arrows.length >= ms[i - 1].arrows.length); assert.ok(ms[i].open > ms[i - 1].hit && ms[i].open < ms[i].hit); }
+  assert.ok(ms[15].hit > 35 && ms[15].hit < 45, `${ms[15].hit}`);
+  assert.deepEqual(drumMeasures(7), ms);
+  assert.notDeepEqual(drumMeasures(8).map((m) => m.arrows), ms.map((m) => m.arrows));
+  for (const m of ms) for (let k = 2; k < m.arrows.length; k++) assert.ok(!(m.arrows[k] === m.arrows[k - 1] && m.arrows[k] === m.arrows[k - 2]));
+});
+
+test("A11 drum dance: timing windows (±45 Perfect, ±90 Great, ±140 Cool, ±200 Bad, else Miss); assist widens them by half", () => {
+  const cases: [number, string][] = [[0, "perfect"], [30, "perfect"], [-45, "perfect"], [60, "great"], [-90, "great"], [120, "cool"], [-140, "cool"], [180, "bad"], [200, "bad"], [201, "miss"], [-400, "miss"]];
+  for (const [ms, j] of cases) assert.equal(judgeTiming(ms), j, `${ms} ms`);
+  assert.equal(judgeTiming(60, true), "perfect"); assert.equal(judgeTiming(290, true), "bad"); assert.equal(judgeTiming(301, true), "miss");
+});
+
+test("A11 drum dance: combo grows on Perfect/Great only; the score is 0..100 with a chain bonus", () => {
+  const all = comboScore(Array(16).fill("perfect"));
+  assert.equal(all.score, 100); assert.equal(all.best, 16); assert.equal(all.perfects, 16);
+  assert.equal(comboScore(Array(16).fill("miss")).score, 0);
+  const c = comboScore(["perfect", "great", "perfect", "cool", "perfect", "perfect"]);
+  assert.equal(c.best, 3); assert.equal(c.combo, 2); assert.equal(c.perfects, 2);
+  // a chain is worth more than the same judgements broken up
+  assert.ok(comboScore(["great", "great", "great", "great", "miss", "miss"]).score > comboScore(["great", "miss", "great", "miss", "great", "great"]).score);
+});
+
+test("A11 drum dance: a scripted run (typed rows, strikes at injected errors) is judged by those errors; no fail state", () => {
+  const s = danceState(3);
+  const errs = [30, 120, null, -60, 0, 250, 170, -20, 40, 45, 85, 130, -190, 10, 5, -44];
+  const want = ["perfect", "cool", "miss", "great", "perfect", "miss", "bad", "perfect", "perfect", "perfect", "great", "cool", "bad", "perfect", "perfect", "perfect"];
+  s.measures.forEach((m, i) => {
+    let t = Math.max(m.open, m.hit - 1.5);
+    if (i === 6) { assert.equal(danceKey(s, t, m.arrows[0] === "up" ? "down" : "up"), "wrong"); t += 0.05; }   // a wrong key empties the row
+    m.arrows.forEach((a, k) => assert.equal(danceKey(s, t + k * 0.05, a), k === m.arrows.length - 1 ? "done" : "ok"));
+    const e = errs[i];
+    if (e === null) danceUpdate(s, m.hit + 0.25);
+    else if (Math.abs(e) > 200) { assert.equal(danceStrike(s, m.hit + e / 1000), null); danceUpdate(s, m.hit + 0.3); }
+    else danceStrike(s, m.hit + e / 1000);
+  });
+  assert.deepEqual(s.judges, want);
+  assert.ok(danceDone(s)); assert.equal(s.wrong, 1);
+  // an unfinished row struck on the beat is a Miss; a strike outside the window is ignored
+  const u = danceState(3), m0 = u.measures[0];
+  danceKey(u, 0.5, m0.arrows[0]);
+  assert.equal(danceStrike(u, m0.hit - 0.5), null);
+  assert.equal(danceStrike(u, m0.hit), "miss");
+  // nobody playing: the song still ends, all Miss, score 0
+  const idle = danceState(1); danceUpdate(idle, 99);
+  assert.ok(danceDone(idle)); assert.equal(comboScore(idle.judges).score, 0);
 });
 
 test("A08 bánh chưng: fill in order (wrong items only counted), fold, two ties; the pot is ready by 23:45 at the latest", () => {
@@ -71,16 +115,6 @@ test("A09 the scholar's word: six words, each a traceable brush stroke; the part
   for (const w of WORDS) assert.ok(trace(brushGuide(w.part)).complete);
   const save = fresh();
   assert.equal(record(save, { activityId: "A09", runId: "x", outcome: "complete", completed: true, choice: "word.tam" }).newParts[0], "word.tam");
-});
-
-test("A13 stargazing: three constellations in turn, each joinable; the faint stars keep off them", () => {
-  assert.equal(nextConstellation([]).id, CONSTELLATIONS[0].id);
-  assert.equal(nextConstellation([CONSTELLATIONS[0].id]).id, CONSTELLATIONS[1].id);
-  assert.ok(nextConstellation(CONSTELLATIONS.map((c) => c.id)));
-  for (const c of CONSTELLATIONS) {
-    assert.ok(trace(c.stars).complete, c.id);
-    for (const f of skyStars(c.id)) for (const s of c.stars) assert.ok(Math.hypot(f.p[0] - s[0], f.p[1] - s[1]) >= 0.06);
-  }
 });
 
 test("A06 lô tô: one row is always called in full; marking on time completes it (kinh), a missed call counts", () => {

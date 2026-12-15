@@ -131,6 +131,8 @@ export function overlay(pose: Pose, clip: Clip, t: number, w: number, mask: Set<
 export type Layer = { clip: string; t: number; w: number };
 /** A rigged character in the scene, skinned by Babylon, posed by mixing its clips. */
 export class Actor {
+  /** Every Actor not yet disposed (blobShadow.ts puts a shadow under each). */
+  static readonly all = new Set<Actor>();
   readonly root: TransformNode;
   readonly bones = new Map<string, TransformNode>();
   readonly meshes: Mesh[] = [];
@@ -152,6 +154,11 @@ export class Actor {
     if (opts.parent) this.root.parent = opts.parent;
     for (const r of made.rootNodes) r.parent = this.root;
     const prefix = `${name}_`;
+    // a batch GLB (char_<id>, several to a file) stands its characters side by side, 1.2 m apart along x: bring this
+    // one back over the root, or every character but the first stands that far off its spot (a fair keeper beside its
+    // booth). Duong's own file places him in hs_duong's space on purpose: his stays.
+    const own = made.rootNodes.flatMap((r) => [r, ...descendants(r)]).find((n) => n.name === `${prefix}${node.name}`);
+    if (node.name.startsWith("char_") && own instanceof TransformNode) { own.position.x = 0; own.position.z = 0; }
     for (const r of made.rootNodes) for (const n of descendants(r)) {
       const bare = n.name.startsWith(prefix) ? n.name.slice(prefix.length) : n.name;
       if (n instanceof Mesh && n.skeleton) this.meshes.push(n);
@@ -175,6 +182,8 @@ export class Actor {
       }
     }
     for (const b of this.bones.values()) b.rotationQuaternion ??= Quaternion.FromEulerVector(b.rotation);
+    Actor.all.add(this);
+    this.root.onDisposeObservable.addOnce(() => Actor.all.delete(this));
   }
   clip(name: string) { return this.asset.clips.get(name); }
   /** Poses the skeleton: the layers mixed by weight, then each overlay laid on its masked bones. */
@@ -192,7 +201,7 @@ export class Actor {
       if (p) n.position.copyFrom(p);
     }
   }
-  dispose() { this.root.dispose(false, false); }
+  dispose() { Actor.all.delete(this); this.root.dispose(false, false); }
 }
 
 /** A skinned primitive's material colour baked into vertex colours (for one shared flat material). */
@@ -206,6 +215,9 @@ function bakeColors(m: Mesh) {
   }
   m.setVerticesData(VertexBuffer.ColorKind, out, false, 4);
   m.useVertexColors = true;
+  // The baked alpha is always 1, but an RGBA COLOR_0 makes Babylon flag vertex alpha and draw the body in the
+  // transparent pass, where its own inner faces show through (the "see-through" player): keep it opaque.
+  m.hasVertexAlpha = false;
 }
 
 // ------------------------------------------------------------------------------------------------ crowd bake

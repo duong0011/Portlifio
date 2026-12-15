@@ -5,6 +5,7 @@ import { sfx, setSound } from "./sound.js";
 import { World } from "../world/world";
 import { createFair, SPOTS } from "../world/fair";
 import { openMiniGame, closeMiniGame } from "./minigames.js";
+import { createLookLock, createLookHint } from "../world/pointerLock";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -108,6 +109,10 @@ const boothAt = (id) => { const s = SPOTS.find((q) => q.id === id); return s && 
 const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the grass field" };
 
 async function go(name) {
+  // mouse look (world/pointerLock.ts): let go of it on the way out of the field; the field picked again while there
+  // (the menu's Grass shader) looks around again
+  if (name !== "field") look.release();
+  else if (name === sceneName) look.resume();
   if (name === sceneName || going) return;
   // every room change after the first load is a trip: fly up to the way out (the studio's window to the field, its door
   // to the arcade, the arcade's exit; the field pushes into the grass), a fade in that portal's colours (dusk sky for
@@ -119,6 +124,9 @@ async function go(name) {
   closePanel();
   if (dlg.open) closePlayer();
   closeMiniGame();
+  // asked for now, inside the click that goes to the field: the browser grants the lock only in a user gesture, and the
+  // field takes seconds to load (refused: the next click on the canvas takes it)
+  if (name === "field") look.lock();
   fair?.dispose(); fair = null;
   festival?.dispose(); festival = null;
   stage?.dispose(); stage = null;
@@ -147,16 +155,18 @@ async function go(name) {
     if (import.meta.env.DEV) window.__fair = fair;
     if ((FESTIVAL || BLOCKOUT) && world.player && world.river) {
       const at = sceneName, here = () => sceneName === at && world.room === "field";
-      const look = BLOCKOUT
+      const staged = BLOCKOUT
         ? import("../world/blockout").then(({ createBlockout }) => { if (here()) blockout = createBlockout(world.scene, world.camera, world.river, world.player, world.grass); })
-        : import("../festival/stage").then(({ createStage }) => { if (here()) stage = createStage(world.scene, world.river, { ownBooths: false, kit: world.kit }); });
-      look.then(() => Promise.all([import("../festival/festival"), import("../festival/layout")])).then(([{ createFestival }, { GRASS_CLEAR }]) => {
+        : import("../festival/stage").then(({ createStage }) => { if (here()) stage = createStage(world.scene, world.river, { ownBooths: false, kit: world.kit, player: world.player }); });
+      staged.then(() => Promise.all([import("../festival/festival"), import("../festival/layout")])).then(([{ createFestival }, { GRASS_CLEAR }]) => {
         if (!here()) return;
         world.grass?.setClear(GRASS_CLEAR);   // the canal and the pond: no grass or soil over the sunken water
         world.grass?.setPaths?.(stage?.paths ?? []);   // and no blades on the dirt paths
         const booths = {};
         for (const [id, act] of Object.entries(FESTIVAL_BOOTH)) { const b = boothAt(id); if (b) booths[act] = b; }
-        festival = createFestival(world.scene, world.river, world.player, { say: (t) => speak(esc(t)), booths, kit: world.kit });
+        // A13's first-person sky: where the fireworks burst, the mouse look (captured while it is on)
+        festival = createFestival(world.scene, world.river, world.player, { say: (t) => speak(esc(t)), booths, kit: world.kit,
+          stargaze: { fireworks: world.sky?.fireworks, look } });
         if (import.meta.env.DEV) window.__festival = festival;
       });
     }
@@ -491,7 +501,7 @@ function closePanel() {
   world.setSelected(null);
   refreshLabels();
 }
-panel.querySelector(".panel-close").addEventListener("click", closePanel);
+panel.querySelector(".panel-close").addEventListener("click", () => { closePanel(); look.resume(); });
 
 panelBody.addEventListener("click", (e) => {
   const t = e.target;
@@ -564,6 +574,23 @@ soundBtn.addEventListener("click", () => {
   paintSound();
   sfx("pickup");
 });
+
+// Mouse look on the field (world/pointerLock.ts): the pointer locked to the canvas turns the camera; Esc (the browser
+// lets go of the lock) goes straight back to the studio, as does Esc with nothing to close (Owen: the main screen, not
+// the menu). Never while something needs the cursor. The lock also goes when the window loses focus (another tab or
+// app): that stays on the field.
+// Made here, before the festival's and the fair's Esc/E handlers (window, capture phase), so its Esc check runs first.
+const lookHint = createLookHint();
+const look = createLookLock({
+  canvas, doc: document, win: window,
+  enabled: !matchMedia("(pointer: coarse)").matches && "requestPointerLock" in canvas,
+  active: () => sceneName === "field" && world.room === "field" && !going,
+  blocked: () => !panel.hidden || !!document.querySelector("dialog[open], .fest-panel.on"),
+  takesEsc: () => !!festival?.takesEsc,
+  onEscape: () => setTimeout(() => { if (document.hasFocus() && !document.hidden && sceneName === "field") go("studio"); }, 60),
+  onState: (s) => lookHint.set(s),
+});
+if (import.meta.env.DEV) window.__look = look;
 
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || dlg.open) return;

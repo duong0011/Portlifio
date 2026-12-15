@@ -2,43 +2,36 @@
 // of help, a canvas (or a panel), a status bar and an end row (Chơi lại / Xong). ✕ or Esc before the end cancels the run.
 // The dialog blocks the player's keys (player.ts skips input while a dialog is open). Every game can be played with the
 // pointer and with the keyboard; the drag games trace themselves while Space is held (an alternative to dragging).
-// A04 ring toss · A11 lion drum · A08 bánh chưng · A09 the scholar's word · A13 stargazing · A06 lô tô · A15 flowers,
+// A04 ring toss · A11 lion drum · A08 bánh chưng · A09 the scholar's word · A06 lô tô · A15 flowers (A13's stars are in 3D: stargaze.ts),
 // and the 14/14 postcard. Rules live in rules.ts and kits.ts.
-import { cueKit, dragKit, throwKit, type P2 } from "./kits.ts";
+import { dragKit, throwKit, type P2 } from "./kits.ts";
+import { sfx } from "../game/sound.js";
 import {
-  BRANCH_SPOTS, CONSTELLATIONS, FLOWERS, LOTO, RING_PEGS, RINGS, WORDS, WRAP_NAME, WRAP_ORDER, WRAP_SQUARE, WRAP_TIES, brushGuide,
-  drumChart, lotoCall, lotoKinh, lotoMark, lotoRound, lotoScore, lotoState, partName, placeBlossom, ringLanding, ringScoreAt,
-  ringWobble, skyStars, wrapAdd, wrapNext, wrapState, type WrapItem,
+  BRANCH_SPOTS, FLOWERS, LOTO, RING_PEGS, RINGS, WORDS, WRAP_NAME, WRAP_ORDER, WRAP_SQUARE, WRAP_TIES, brushGuide,
+  ARROWS, DRUM, comboScore, danceDone, danceKey, danceRow, danceState, danceStrike, danceUpdate, drumBeat, drumMeasureLen,
+  DANCE_WINDOW, lotoCall, lotoKinh, lotoMark, lotoRound, lotoScore, lotoState, partName, placeBlossom, ringLanding, ringScoreAt,
+  ringWobble, wrapAdd, wrapNext, wrapState, type Arrow, type DanceJudge, type WrapItem,
 } from "./rules.ts";
 import type { LanternState } from "./save.ts";
 
 export interface GameResult { score?: number; choice?: string }
 export interface GameHooks { onFinish(r: GameResult): void; onReplay?(): void; onClose(finished: boolean): void }
-export interface GameOpts { assist?: boolean; best?: number | null; goldAt?: number }
+export interface GameOpts { assist?: boolean; best?: number | null; goldAt?: number; /** A11: each judged move (the lion can answer it). */ onMove?(j: DanceJudge): void }
 
+// the layout; the look (the framed board, the title's name plate, the chunky buttons, the lô tô tiles) is the game's UI kit
+// (src/game/ui.css)
 const css = `
-dialog.fest-game{padding:14px;border:1px solid rgba(232,182,74,.5);border-radius:14px;background:#15131c;color:#f4ead2;width:min(480px,94vw);font:13px Inter,sans-serif}
-dialog.fest-game::backdrop{background:rgba(5,6,10,.55)}
-.fest-game h3{margin:0 30px 4px 0;font:700 17px "Space Grotesk",Inter,sans-serif;color:#ffd86b}
-.fest-game p.help{margin:0 0 8px;color:#cbbf9f;font-size:12.5px}
-.fest-game canvas{display:block;width:100%;height:auto;border-radius:10px;touch-action:none;outline:none;background:#1d1a24}
-.fest-game .x{position:absolute;right:10px;top:8px;border:1px solid #e8b64a;background:#6e1c18;color:#ffd86b;border-radius:99px;width:28px;height:28px;cursor:pointer}
-.fest-game .bar{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-weight:600;min-height:18px}
-.fest-game .row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
+dialog.fest-game{width:min(480px,94vw)}
+.fest-game canvas{display:block;width:100%;height:auto;touch-action:none;outline:none;background:#2b2f40}
+.fest-game .bar{display:flex;justify-content:space-between;gap:8px;min-height:18px}
+.fest-game .row{display:flex;flex-wrap:wrap;justify-content:center}
 .fest-game .row[hidden]{display:none}
-.fest-game button.b{font:600 12.5px Inter,sans-serif;padding:6px 12px;border-radius:99px;border:1px solid #e8b64a;background:#6e1c18;color:#ffd86b;cursor:pointer}
-.fest-game button.b.alt{background:#221d16;color:#f4ead2;border-color:#6b5a3a}
-.fest-game button.b.on{background:#e8b64a;color:#1c1d22}
-.fest-game button.b:disabled{opacity:.4;cursor:default}
-.fest-game .card{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px}
-.fest-game .card button{font:700 18px var(--mono,monospace);padding:10px 0;border-radius:8px;border:1px solid #6b5a3a;background:#f4ead2;color:#1c1d22;cursor:pointer}
-.fest-game .card button.on{background:#b5352b;color:#ffd86b;border-color:#e8b64a}
+.fest-game .card{display:grid;grid-template-columns:repeat(5,1fr)}
 .fest-game .card button.shake{animation:festShake .25s}
 @keyframes festShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 .fest-game .caller{display:flex;align-items:center;justify-content:center;gap:12px;margin:4px 0}
-.fest-game .caller b{font:800 40px "Space Grotesk",Inter,sans-serif;color:#ffd86b;min-width:70px;text-align:center}
-.fest-game .caller .line{color:#cbbf9f;font-style:italic;max-width:260px}
-.fest-game .timer{height:5px;border-radius:3px;background:#3a2f22;overflow:hidden}.fest-game .timer i{display:block;height:100%;background:#ffd86b}
+.fest-game .caller b{min-width:70px;text-align:center}
+.fest-game .caller .line{max-width:260px}
 `;
 let styleRefs = 0, styleEl: HTMLStyleElement | null = null;
 
@@ -192,7 +185,7 @@ export function openRings(hooks: GameHooks, opts: GameOpts) {
       text(g, kit.charging ? "Thả để ném: lực càng mạnh vòng bay càng xa" : "Giữ để nạp lực", W / 2, H - 38, "600 12px Inter", MUTED);
     } else if (sh.finished) {
       g.fillStyle = "rgba(10,10,14,.6)"; g.fillRect(0, H / 2 - 36, W, 72);
-      text(g, `${total()} điểm`, W / 2, H / 2 - 6, "800 28px 'Space Grotesk',Inter", GOLD);
+      text(g, `${total()} điểm`, W / 2, H / 2 - 6, "800 30px 'Baloo 2',system-ui,sans-serif", GOLD);
       text(g, total() >= (opts.goldAt ?? 90) ? "Viền vàng cho khung Cá chép!" : "Được khung Cá chép cho hoa đăng.", W / 2, H / 2 + 22, "600 13px Inter", CREAM);
     }
     sh.status[0].textContent = `Điểm: ${total()}`; sh.status[1].textContent = `Vòng: ${RINGS.count - throws.length}`;
@@ -203,49 +196,160 @@ export function openRings(hooks: GameHooks, opts: GameOpts) {
 }
 
 // ============================================================ A11 Trống múa lân
-export function openDrum(hooks: GameHooks, opts: GameOpts & { withLion?: boolean }) {
-  const W = 420, H = 260;
-  const sh = shell("fest-drum", "Trống múa lân", "Gõ trống khi nốt chạm vòng tròn: Space, Enter hoặc bấm vào trống. Lỡ nhịp không sao, lân vẫn múa.", hooks, { w: W, h: H });
+const ARROW_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.6 21.4 12.2h-5.7v9.2H8.3v-9.2H2.6z"/></svg>`;
+const ARROW_NAME: Record<Arrow, string> = { left: "trái", up: "lên", right: "phải", down: "xuống" };
+const KEY_ARROW: Record<string, Arrow> = { ArrowLeft: "left", ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", KeyA: "left", KeyW: "up", KeyD: "right", KeyS: "down" };
+const JUDGE_TEXT: Record<DanceJudge, string> = { perfect: "Perfect", great: "Great", cool: "Cool", bad: "Bad", miss: "Miss" };
+/**
+ * A11 Trống múa lân: a dance on the drum's beat (rules.ts drumMeasures). Each measure shows a row of arrows to type
+ * (arrows or WASD; a wrong key empties the row), then the drum is struck (Space, the drum button or the stage) as the
+ * metronome's cursor crosses the gold zone on the 4th beat. Perfect / Great / Cool / Bad / Miss by the strike's timing;
+ * Perfect and Great chains build the combo. No fail state: the song plays to its end (about 40 s).
+ */
+export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
+  const W = 420, H = 190;
+  const sh = shell("fest-drum", "Trống múa lân", "Gõ đúng hàng mũi tên (phím mũi tên hoặc W A S D), rồi đánh trống (Space) khi kim chạy tới vạch vàng ở nhịp 4. Gõ sai thì gõ lại. Lỡ nhịp không sao, lân vẫn múa.", hooks, { w: W, h: H });
   const g = sh.g!, cv = sh.cv!;
-  const chart = drumChart(), HIT = 90, SPEED = 210;
-  let kit = cueKit(chart, { assist: opts.assist }), t = -0.6, flash = 0, judge = "", judgeT = 0;
-  const hit = () => {
-    if (sh.finished || t < 0) return;
-    const j = kit.press(t); flash = 1;
-    if (j) { judge = j === "perfect" ? "Tùng!" : "Cắc"; judgeT = 0.5; }
-  };
-  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); hit(); });
-  sh.dlg.addEventListener("keydown", (e) => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); hit(); } });
-  sh.onReplay(() => { kit = cueKit(chart, { assist: opts.assist }); t = -0.6; });
-  sh.start((dt) => {
-    if (!sh.finished) { t += dt; kit.update(t); if (t > chart[chart.length - 1] + 1.2) sh.finish({ score: kit.score() }); }
-    flash = Math.max(0, flash - dt * 4); judgeT -= dt;
-    g.fillStyle = "#1d1a24"; g.fillRect(0, 0, W, H);
-    // the lane and the drum
-    g.fillStyle = "#2a2230"; g.fillRect(0, 70, W, 60);
-    g.fillStyle = flash > 0 ? `rgba(255,216,107,${0.3 + flash * 0.5})` : "#6e1c18"; g.beginPath(); g.arc(HIT, 100, 30, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
-    for (const c of kit.cues) {
-      if (c.judge && c.judge !== "miss") continue;
-      const x = HIT + (c.at - t) * SPEED; if (x < -20 || x > W + 20) continue;
-      g.fillStyle = c.judge === "miss" ? "#5b4436" : RED; g.beginPath(); g.arc(x, 100, 14, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = GOLD; g.lineWidth = 2; g.stroke();
-    }
-    if (judgeT > 0) text(g, judge, HIT, 48, "800 20px 'Space Grotesk',Inter", GOLD);
-    // the lion: its head bobs on each beat struck
-    const bob = Math.sin(t * Math.PI * 2 * (104 / 60)) * 4 + flash * 10, lx = 300, ly = 200 - bob;
-    g.fillStyle = "#c0392b"; g.beginPath(); g.ellipse(lx, ly, 46, 32, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = GOLD; g.beginPath(); g.ellipse(lx, ly - 26, 40, 10, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#fff"; for (const s of [-1, 1]) { g.beginPath(); g.arc(lx + s * 16, ly - 6, 8, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = "#111"; for (const s of [-1, 1]) { g.beginPath(); g.arc(lx + s * 16, ly - 6, 4, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = "#7be07b"; g.fillRect(lx - 30, ly + 14, 60, 6);
-    text(g, t < 0 ? "Chuẩn bị…" : sh.finished ? `${kit.score()} điểm · combo ${kit.bestCombo}` : `Combo ${kit.combo}`, 110, 205, "700 16px Inter", CREAM);
-    sh.status[0].textContent = `Tùng ${kit.tally.perfect} · Cắc ${kit.tally.good} · Lỡ ${kit.tally.miss}`;
-    sh.status[1].textContent = sh.finished ? "Được khung Đầu lân" : "";
-    sh.status[2].textContent = opts.best != null ? `Kỷ lục: ${opts.best}` : "";
+  sh.body.classList.add("dance");
+  const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement) => { const e = document.createElement(tag); e.className = cls; parent.appendChild(e); return e; };
+  const pop = mk("div", "dance-pop", sh.body); pop.setAttribute("aria-live", "polite");
+  const comboEl = mk("div", "dance-combo", sh.body);
+  const rowEl = mk("div", "dance-row", sh.body); rowEl.setAttribute("aria-label", "Hàng mũi tên");
+  const track = mk("div", "dance-track", sh.body); track.setAttribute("aria-hidden", "true");
+  const zone = mk("i", "zone", track);
+  for (let b = 0; b < DRUM.beats; b++) mk("i", "beat", track).style.left = `${(b / DRUM.beats) * 100}%`;
+  const cursor = mk("b", "cursor", track);
+  const pad = mk("div", "dance-pad", sh.body);
+  const keyBtns = new Map<Arrow, HTMLButtonElement>();
+  for (const a of ARROWS) {
+    const b = mk("button", `dance-key a-${a}`, pad); b.type = "button"; b.innerHTML = ARROW_SVG; b.setAttribute("aria-label", `Mũi tên ${ARROW_NAME[a]}`);
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); key(a); });
+    keyBtns.set(a, b);
+  }
+  const drumBtn = mk("button", "dance-drum", pad); drumBtn.type = "button"; drumBtn.textContent = "Tùng!"; drumBtn.setAttribute("aria-label", "Đánh trống (Space)");
+  drumBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); strike(); });
+  // the hit zone: Cool's window wide, Perfect's a brighter core
+  const mLen = drumMeasureLen(), beat = drumBeat(), hitAt = DRUM.hitBeat / DRUM.beats;
+  const k = opts.assist ? 1.5 : 1;
+  zone.style.left = `${(hitAt - (DANCE_WINDOW.cool * k) / 1000 / mLen) * 100}%`; zone.style.width = `${((2 * DANCE_WINDOW.cool * k) / 1000 / mLen) * 100}%`;
+  zone.style.setProperty("--core", `${(DANCE_WINDOW.perfect / DANCE_WINDOW.cool) * 100}%`);
+
+  let s = danceState(opts.seed ?? Math.floor(Math.random() * 1e9), opts.assist), t0 = performance.now(), lastBeat = -1;
+  let rowKey = "", lion = 0, droop = 0, flash = 0;
+  const now = () => (performance.now() - t0) / 1000;
+  const lastHit = () => s.measures[s.measures.length - 1].hit;
+  function setPop(text: string, cls: string) {
+    pop.textContent = text; pop.className = `dance-pop ${cls}`;
+    void pop.offsetWidth; pop.classList.add("on");
+  }
+  function key(a: Arrow, t = now()) {
+    if (sh.finished) return;
+    const r = danceKey(s, t, a);
+    keyBtns.get(a)!.classList.remove("hit"); void keyBtns.get(a)!.offsetWidth; keyBtns.get(a)!.classList.add("hit");
+    if (r === "wrong") { rowEl.classList.remove("wrong"); void rowEl.offsetWidth; rowEl.classList.add("wrong"); sfx("deny"); }
+    else if (r) sfx("click");
+  }
+  function judged(j: DanceJudge) {
+    const c = comboScore(s.judges);
+    setPop(j === "perfect" && c.perfects > 1 ? `Perfect ×${c.perfects}` : JUDGE_TEXT[j], j);
+    if (j === "perfect" || j === "great") lion = 1; else if (j === "cool") lion = 0.5; else droop = 1;
+    opts.onMove?.(j);
+  }
+  function strike(t = now()) {
+    if (sh.finished) return;
+    flash = 1; sfx("drum");
+    const j = danceStrike(s, t);
+    if (j) judged(j);
+  }
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); strike(); });
+  sh.dlg.addEventListener("keydown", (e) => {
+    const a = KEY_ARROW[e.code];
+    if (a) { e.preventDefault(); if (!e.repeat) key(a); }
+    else if (e.code === "Space" || e.code === "Enter") { if (e.target instanceof HTMLButtonElement && e.target.closest(".row")) return; e.preventDefault(); if (!e.repeat) strike(); }
   });
-  return { dialog: sh.dlg, close: sh.close, get score() { return kit.score(); },
-    testPlay() { for (const c of chart) kit.press(c); t = chart[chart.length - 1] + 2; sh.finish({ score: kit.score() }); } };
+  sh.onReplay(() => { s = danceState(Math.floor(Math.random() * 1e9), opts.assist); t0 = performance.now(); lastBeat = -1; rowKey = ""; pop.className = "dance-pop"; cv.focus(); });
+
+  function paintRow(t: number) {
+    const live = danceRow(s, t), i = live ? s.m : s.m - 1, m = s.measures[Math.max(0, i)];
+    const state = sh.finished ? "past" : !live ? (i >= 0 ? "past" : "wait") : s.typed >= m.arrows.length ? "ready" : "typing";
+    const key_ = `${i}:${live ? s.typed : -1}:${state}`;
+    if (key_ === rowKey) return;
+    rowKey = key_;
+    rowEl.dataset.state = state;
+    if (state === "wait") { rowEl.replaceChildren(); return; }
+    const lit = live ? s.typed : m.arrows.length;
+    rowEl.replaceChildren(...m.arrows.map((a, n) => {
+      const sp = document.createElement("span"); sp.className = `dance-arrow a-${a}${n < lit ? " lit" : ""}${n === lit && state === "typing" ? " next" : ""}`;
+      sp.innerHTML = ARROW_SVG; return sp;
+    }));
+  }
+  const drawLion = (t: number) => {
+    // the stage: a red carpet, the drum on the left, the lion dancing on the right
+    g.fillStyle = "#2b2f40"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#6e1c18"; g.fillRect(0, H - 46, W, 46); g.fillStyle = "rgba(255,210,63,.35)"; g.fillRect(0, H - 46, W, 3);
+    // the drum
+    const dx = 96, dy = H - 70, sq = 1 + flash * 0.08;
+    g.save(); g.translate(dx, dy); g.scale(sq, 1 / sq);
+    g.lineWidth = 4; g.strokeStyle = "#2e1709";
+    g.fillStyle = "#c8322b"; g.beginPath(); g.ellipse(0, 18, 48, 16, 0, 0, Math.PI); g.lineTo(-48, -14); g.ellipse(0, -14, 48, 16, 0, Math.PI, 0, true); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = flash > 0.05 ? `rgb(255,${Math.round(243 - flash * 30)},${Math.round(214 - flash * 150)})` : "#f3dfb2";
+    g.beginPath(); g.ellipse(0, -14, 48, 16, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = "#ffd23f"; for (const x of [-30, -10, 10, 30]) { g.beginPath(); g.arc(x, 6, 3, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+    // the lion: bobs on the beat; a good strike makes it leap and shake its head, a miss makes it droop
+    const bob = Math.abs(Math.sin((t / beat) * Math.PI)) * 4, leap = Math.sin(Math.min(1, 1 - lion) * Math.PI) * 26 * (lion > 0 ? 1 : 0);
+    const lx = 300, ly = H - 66 - bob - leap + droop * 10, tilt = lion > 0 ? Math.sin(t * 30) * 0.25 * lion : -droop * 0.25;
+    g.save(); g.translate(lx, ly); g.rotate(tilt);
+    g.lineWidth = 4; g.strokeStyle = "#2e1709";
+    g.fillStyle = "#c8322b"; g.beginPath(); g.ellipse(0, 0, 50, 36, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = "#ffd23f"; g.beginPath(); g.ellipse(0, -30, 44, 12, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = "#fff3d6"; for (const e of [-1, 1]) { g.beginPath(); g.arc(e * 18, -6, 10, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    g.fillStyle = "#2e1709"; for (const e of [-1, 1]) { g.beginPath(); g.arc(e * 18 + (lion > 0 ? 2 : 0), -6 + droop * 3, 4.5, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = "#fff3d6"; g.beginPath(); g.ellipse(0, 22, 26, 7 + lion * 6, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.restore();
+    // the dancers' legs under the cloth
+    g.strokeStyle = "#2e1709"; g.lineWidth = 7; g.lineCap = "round";
+    for (const [k2, x] of [[0, lx - 26], [1, lx - 8], [0, lx + 10], [1, lx + 28]]) { const sw = Math.sin((t / beat) * Math.PI + k2 * Math.PI) * (4 + lion * 6); g.beginPath(); g.moveTo(x, ly + 30); g.lineTo(x + sw, H - 18); g.stroke(); }
+    if (t < DRUM.countIn * mLen && !sh.finished) text(g, `Chuẩn bị… ${Math.min(DRUM.beats, Math.floor(t / beat) + 1)}`, W / 2, 26, "800 20px 'Baloo 2',system-ui,sans-serif", GOLD);
+  };
+  sh.start((dt) => {
+    const t = now();
+    if (!sh.finished) {
+      const missed = danceUpdate(s, t);
+      if (missed) judged("miss");
+      const b = Math.floor(t / beat);
+      if (b !== lastBeat && b >= 0) { lastBeat = b; sfx(b % DRUM.beats === DRUM.hitBeat ? "cac" : "tick"); }
+      if (danceDone(s) && t > lastHit() + 0.8) {
+        const c = comboScore(s.judges);
+        sh.finish({ score: c.score });
+        setPop(`${c.score} điểm`, "result");
+      }
+    }
+    lion = Math.max(0, lion - dt * 2.2); droop = Math.max(0, droop - dt * 1.6); flash = Math.max(0, flash - dt * 5);
+    drawLion(t);
+    paintRow(t);
+    cursor.style.left = `${sh.finished ? hitAt * 100 : ((t % mLen) / mLen) * 100}%`;
+    const c = comboScore(s.judges);
+    comboEl.textContent = c.combo >= 2 ? `Combo ${c.combo}` : "";
+    sh.status[0].textContent = `Điểm: ${c.score}`;
+    sh.status[1].textContent = sh.finished ? `Combo cao nhất ${c.best} · Được khung Đầu lân` : `Nhịp ${Math.min(s.measures.length, s.m + 1)}/${s.measures.length}`;
+    sh.status[2].textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, sh.finished ? c.score : 0)}` : "";
+  });
+  return { dialog: sh.dlg, close: sh.close, get score() { return comboScore(s.judges).score; },
+    /** For tests: the judgements so far, the song, and the clock moved to t (s from the start; the song goes on from there). */
+    get judges() { return [...s.judges]; }, get measures() { return s.measures; }, get typed() { return s.typed; }, get clock() { return now(); },
+    testJump(t: number) { t0 = performance.now() - t * 1000; },
+    /** For tests: the whole song at once, each row typed then struck at its beat + errs[i] ms (null: no strike). */
+    testRun(errs: (number | null)[]) {
+      s.measures.forEach((m, i) => {
+        const at = Math.max(m.open, m.hit - 1.2);
+        m.arrows.forEach((a, n) => key(a, at + n * 0.05));
+        const e = errs[i] ?? null;
+        if (e !== null) strike(m.hit + e / 1000);
+        if (danceUpdate(s, m.hit + 0.35)) judged("miss");
+      });
+      t0 = performance.now() - (lastHit() + 1) * 1000;
+    } };
 }
 
 // ============================================================ A08 Gói bánh chưng
@@ -325,32 +429,6 @@ export function openWord(hooks: GameHooks, opts: GameOpts) {
   });
   return { dialog: sh.dlg, close: sh.close,
     testWrite(part: string) { const w = WORDS.find((q) => q.part === part)!; btns[WORDS.indexOf(w)].click(); tr.traceAll(); } };
-}
-
-// ============================================================ A13 Ngắm sao
-export function openStars(hooks: GameHooks, opts: GameOpts & { constellation: string }) {
-  const W = 420, H = 360;
-  const c = CONSTELLATIONS.find((q) => q.id === opts.constellation) ?? CONSTELLATIONS[0];
-  const sh = shell("fest-stars", "Ngắm sao trên đồi", `Kéo một đường qua các sao sáng theo thứ tự số để nối thành ${c.name} (giữ Space để tự nối).`, hooks, { w: W, h: H });
-  const g = sh.g!, faint = skyStars(c.id);
-  let t = 0;
-  const tr = traceInput(sh, () => c.stars, { tol: 0.04, assist: opts.assist, need: 0.85 }, () => sh.finish({ score: tr.kit.score(), choice: c.id }, false));
-  sh.start((dt) => {
-    t += dt; tr.update(dt);
-    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#0b1030"); sky.addColorStop(1, "#1d1a34"); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    for (const f of faint) { g.fillStyle = `rgba(230,235,255,${0.35 + 0.25 * Math.sin(t * 2 + f.p[0] * 40)})`; g.beginPath(); g.arc(f.p[0] * W, f.p[1] * H, f.r, 0, Math.PI * 2); g.fill(); }
-    if (sh.finished) { g.strokeStyle = "rgba(207,227,255,.9)"; g.lineWidth = 2; g.beginPath(); c.stars.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); g.stroke(); }
-    else drawInk(g, tr.ink, W, H, "rgba(207,227,255,.75)", 2.5);
-    c.stars.forEach(([x, y], i) => {
-      g.fillStyle = "#fff"; g.shadowColor = "#cfe3ff"; g.shadowBlur = 12; g.beginPath(); g.arc(x * W, y * H, 4.2, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
-      if (!sh.finished) text(g, String(i + 1), x * W + 11, y * H - 10, "600 11px Inter", "rgba(255,216,107,.85)");
-    });
-    // the hill's silhouette
-    g.fillStyle = "#0e1a12"; g.beginPath(); g.moveTo(0, H); g.quadraticCurveTo(W * 0.5, H - 70, W, H - 20); g.lineTo(W, H); g.fill();
-    if (sh.finished) { text(g, c.name, W / 2, 26, "800 20px 'Space Grotesk',Inter", GOLD); text(g, c.note, W / 2, H - 22, "500 12px Inter", CREAM); }
-    sh.status[0].textContent = c.name; sh.status[1].textContent = sh.finished ? "Được Ánh sao bạc" : `${Math.round(Math.min(1, tr.kit.coverage / 0.85) * 100)}%`; sh.status[2].textContent = "";
-  });
-  return { dialog: sh.dlg, close: sh.close, testJoin() { tr.traceAll(); } };
 }
 
 // ============================================================ A06 Lô tô
@@ -461,7 +539,7 @@ export function openPostcard(hooks: GameHooks, p: { lantern: LanternState; wish:
     g.fillStyle = "#0d2430"; g.fillRect(0, H * 0.68, W, H * 0.32);
     for (let k = 0; k < 8; k++) { g.fillStyle = "rgba(255,200,96,.18)"; g.fillRect(W * 0.38 + k * 4 - 16, H * 0.7 + k * 9, 64 - k * 6, 3); }
     drawLantern2D(g, p.lantern, W * 0.42, H * 0.6, 58, p.gold);
-    text(g, "Chúc mừng năm mới", W * 0.42, 52, "800 34px 'Space Grotesk',Inter", GOLD);
+    text(g, "Chúc mừng năm mới", W * 0.42, 52, "800 36px 'Baloo 2',system-ui,sans-serif", GOLD);
     g.strokeStyle = "rgba(232,182,74,.6)"; g.lineWidth = 2; g.strokeRect(12, 12, W - 24, H - 24);
     g.fillStyle = "rgba(251,246,232,.92)"; g.fillRect(W * 0.7, 80, W * 0.26, H - 130);
     text(g, `Đêm giao thừa thứ ${p.night}`, W * 0.83, 104, "700 13px Inter", "#1c1d22");

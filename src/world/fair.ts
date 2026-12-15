@@ -225,8 +225,10 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
     return n.getWorldMatrix().getTranslation();
   };
 
-  // the booths block the way like the stalls (the player collides with the riverside's obstacles every frame)
-  const ours = [...added, ...keepers.flatMap((k) => (k ? [{ x: k.pos.x, z: k.pos.z, r: 0.3 }] : []))];
+  // the booths block the way like the stalls (the player collides with the riverside's obstacles every frame). The
+  // keepers stand inside their booths, which already keep the player out: a circle of their own there would push a
+  // player who touches it straight through the booth to its far side (Owen 2026-12-15), so they have none
+  const ours = [...added];
   river.obstacles.push(...ours);
 
   // ------------------------------------------------------------ walking up: Play button, E

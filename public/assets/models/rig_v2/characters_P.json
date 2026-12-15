@@ -4,23 +4,23 @@
   "height": 1.9114,
   "clips": {
    "Idle": {
-    "frames": 120,
+    "frames": 149,
     "fps": 30,
     "loop": true
    },
    "Walk": {
-    "frames": 26,
+    "frames": 28,
     "fps": 30,
     "loop": true,
-    "stride": 1.2849,
-    "speed": 1.4825
+    "stride": 1.1853,
+    "speed": 1.27
    },
    "Run": {
-    "frames": 16,
+    "frames": 30,
     "fps": 30,
     "loop": true,
-    "stride": 2.443,
-    "speed": 4.5807
+    "stride": 2.2078,
+    "speed": 2.2078
    },
    "Talk": {
     "frames": 90,
@@ -33,12 +33,12 @@
     "loop": true
    },
    "Eat": {
-    "frames": 42,
+    "frames": 50,
     "fps": 30,
     "loop": false
    },
    "SitDown": {
-    "frames": 24,
+    "frames": 30,
     "fps": 30,
     "loop": false
    },
@@ -48,12 +48,12 @@
     "loop": true
    },
    "StandUp": {
-    "frames": 24,
+    "frames": 30,
     "fps": 30,
     "loop": false
    }
   },
-  "seatHeight": 0.45,
+  "seatHeight": 0.46,
   "seatBack": 0.1538
  }
 }

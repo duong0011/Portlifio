@@ -6,17 +6,13 @@ import { throwKit } from "./kits.ts";
 import { DARTS, DART_RINGS, dartLanding, dartScore, dartSway } from "./slice.ts";
 
 const S = 420, C = { x: 210, y: 190 }, R = 150;
+// the layout; the look (the framed board, the title's name plate, the chunky buttons) is the game's UI kit (src/game/ui.css)
 const css = `
-dialog#fest-darts{padding:14px;border:1px solid rgba(232,182,74,.5);border-radius:14px;background:#15131c;color:#f4ead2;width:min(460px,94vw);font:13px Inter,sans-serif}
-#fest-darts::backdrop{background:rgba(5,6,10,.55)}
-#fest-darts h3{margin:0 30px 4px 0;font:700 17px "Space Grotesk",Inter,sans-serif;color:#ffd86b}
-#fest-darts p{margin:0 0 8px;color:#cbbf9f;font-size:12.5px}
-#fest-darts canvas{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:10px;touch-action:none;cursor:crosshair;outline:none}
-#fest-darts .x{position:absolute;right:10px;top:8px;border:1px solid #e8b64a;background:#6e1c18;color:#ffd86b;border-radius:99px;width:28px;height:28px;cursor:pointer}
-#fest-darts .bar{display:flex;justify-content:space-between;margin-top:8px;font-weight:600}
-#fest-darts .end{display:none;gap:8px;justify-content:center;margin-top:10px}
+dialog#fest-darts{width:min(460px,94vw)}
+#fest-darts canvas{display:block;width:100%;height:auto;aspect-ratio:1;touch-action:none;cursor:crosshair;outline:none}
+#fest-darts .bar{display:flex;justify-content:space-between}
+#fest-darts .end{display:none;gap:10px;justify-content:center;margin-top:12px}
 #fest-darts .end.on{display:flex}
-#fest-darts .end button{font:600 13px Inter,sans-serif;padding:6px 14px;border-radius:99px;border:1px solid #e8b64a;background:#6e1c18;color:#ffd86b;cursor:pointer}
 `;
 
 export interface DartsHooks { onFinish(score: number): void; onReplay(): void; onClose(finished: boolean): void }
@@ -88,7 +84,7 @@ export function openDarts(hooks: DartsHooks, opts: { assist?: boolean; best?: nu
       g.fillStyle = "#cbbf9f"; g.fillText(kit.charging ? "Thả để ném" : "Giữ để nạp lực", S / 2, S - 42);
     } else {
       g.fillStyle = "rgba(10,10,14,.6)"; g.fillRect(0, S / 2 - 40, S, 80);
-      g.fillStyle = "#ffd86b"; g.font = "800 30px 'Space Grotesk',Inter,sans-serif"; g.fillText(`${score()} điểm`, S / 2, S / 2 + 4);
+      g.fillStyle = "#ffd86b"; g.font = "800 32px 'Baloo 2',system-ui,sans-serif"; g.fillText(`${score()} điểm`, S / 2, S / 2 + 4);
       g.font = "600 13px Inter,sans-serif"; g.fillStyle = "#f4ead2";
       g.fillText(score() >= opts.goldAt ? "Viền vàng cho khung Ngôi sao!" : "Được khung Ngôi sao cho hoa đăng.", S / 2, S / 2 + 26);
     }

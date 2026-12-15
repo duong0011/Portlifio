@@ -161,7 +161,7 @@ function drawParts(c) {
   for (const p of parts) {
     const a = 1 - p.t / p.life;
     c.globalAlpha = Math.max(0, a);
-    if (p.text) { c.fillStyle = "#FFE08A"; c.font = "800 22px Inter, sans-serif"; c.textAlign = "center"; c.fillText(p.text, p.x, p.y); }
+    if (p.text) { c.fillStyle = "#FFE08A"; c.font = "800 24px 'Baloo 2', system-ui, sans-serif"; c.textAlign = "center"; c.fillText(p.text, p.x, p.y); }
     else { c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill(); }
   }
   c.globalAlpha = 1;

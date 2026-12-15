@@ -22,12 +22,19 @@ import type { Kit } from "../world/kit";
 import { ANCHOR, AXIS, CANAL, GATE, HILL, HUB, PIER, POND, RING, pathGraph, type XZ } from "./layout.ts";
 import { DISHES } from "./slice.ts";
 import { FOOTBRIDGE_RISE } from "./ground.ts";
+import { WindPlugin } from "./wind.ts";
+import { createKeepers, type KeeperSpot } from "./keepers.ts";
+import { buildMarket } from "./market.ts";
+import { createStrollers, type Footprint } from "./strollers.ts";
+import { Crowd } from "./crowd.ts";
 
 export interface StageOpts {
   /** Build the darts and ring toss booths in Sân Hội (false when the fair's booths are used). */
   ownBooths?: boolean;
   /** The field's kit (world.kit): its festival props (kit_v2 env_E8–E11) replace the boxes wherever the kit has them. */
   kit?: Kit | null;
+  /** The player (world.player): the stalls' keepers turn to them, strollers step round them. */
+  player?: { readonly state: { x: number; z: number } } | null;
 }
 
 const PALETTE = {
@@ -59,6 +66,8 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   const parts = new Map<StandardMaterial, Mesh[]>();
   const add = (m: Mesh, material: StandardMaterial) => { m.isPickable = false; const l = parts.get(material) ?? []; l.push(m); parts.set(material, l); return m; };
   const obstacles: { x: number; z: number; r: number }[] = [];
+  /** Who minds the stalls, the scholar at his desk (keepers.ts, drawn by the crowd at the end). */
+  const keeperSpots: KeeperSpot[] = [];
   const block = (x: number, z: number, r: number) => obstacles.push({ x, z, r });
   const box = (c: XZ, w: number, d: number, h: number, hex: string, y0 = 0, rotY = 0, o: Parameters<typeof mat>[1] = {}) => {
     const m = CreateBox("stage_box", { width: w, height: h, depth: d }, scene);
@@ -74,30 +83,45 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     const m = CreateSphere("stage_ball", { diameter: d, segments: 4 }, scene); m.position.set(c[0], y, c[1]);
     return add(m, mat(hex, o));
   };
-  /** A flat strip on the ground from a to b. */
-  /** The dirt paths laid on the meadow, [a x, a z, b x, b z, width]: the grass leaves them bare (grass.setPaths). */
+  /** The dirt paths laid on the meadow, [a x, a z, b x, b z, width]: the grass draws them into its ground, with round
+   *  ends so they join without corners (grass.setPaths), and grows no blades on them. */
   const paths: [number, number, number, number, number][] = [];
-  const strip = (a: XZ, b: XZ, w: number, hex: string, y = 0.03) => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (hex === PALETTE.earth) paths.push([a[0], a[1], b[0], b[1], w]);
-    return box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w, len + w * 0.5, 0.03, hex, y - 0.015, Math.atan2(b[0] - a[0], b[1] - a[1]));
+  const strip = (a: XZ, b: XZ, w: number) => {
+    // one straight on from the last (the ring's sides, cut at the cross paths): one segment (the grass takes 32 at most)
+    const l = paths[paths.length - 1];
+    if (l && l[4] === w && l[2] === a[0] && l[3] === a[1]) {
+      const ux = l[2] - l[0], uz = l[3] - l[1], vx = b[0] - a[0], vz = b[1] - a[1];
+      if (Math.abs(ux * vz - uz * vx) < 1e-6 * Math.hypot(ux, uz) * Math.hypot(vx, vz) && ux * vx + uz * vz > 0) { l[2] = b[0]; l[3] = b[1]; return; }
+    }
+    paths.push([a[0], a[1], b[0], b[1], w]);
   };
   // kit models (kit.ts: origin on the floor, facing +z), merged into one lit and one glowing mesh at the end
   const kitBody = new Geo(), kitGlow = new Geo();
   /** Puts kit model `name` at c, turned by rotY (0 faces +z) and raised by y; false when the kit lacks it (draw the boxes). */
-  const put = (name: string, c: XZ, rotY = 0, y = 0) => {
+  const dimmed = new Map<object, { p: number[]; n: number[]; c: number[]; i: number[] }>();
+  const footprints: Footprint[] = [];
+  const FOOTPRINT = /stall|stove|banhchung_table|lantern_table|lion_drum|loto_|ongdo_|stone_bench|flower_stand|pot_.*_axis/;
+  /** (dim: its glowing parts this bright, as a lantern post's: up close, at full brightness, it burnt out white) */
+  const put = (name: string, c: XZ, rotY = 0, y = 0, body = kitBody, glow = kitGlow, dim = 1) => {
     const model = opts.kit?.get(name);
     if (!model) return false;
     const m = Matrix.RotationY(rotY).multiply(Matrix.Translation(c[0], y, c[1]));
-    for (const part of model.parts) (part.glow ? kitGlow : kitBody).add(part, m);
+    // what stands on the ground by the walks: its bounds, for the strollers to keep clear of (strollers.ts)
+    if (FOOTPRINT.test(name)) footprints.push({ x: c[0], z: c[1], yaw: rotY, x0: model.min.x, x1: model.max.x, z0: model.min.z, z1: model.max.z });
+    for (const part of model.parts) {
+      if (!part.glow) { body.add(part, m); continue; }
+      let d = dim === 1 ? part : dimmed.get(part);
+      if (!d) dimmed.set(part, d = { ...part, c: part.c.map((v, i) => (i % 4 === 3 ? v : v * dim)) });
+      glow.add(d, m);
+    }
     return true;
   };
   const LANTERN_POST: Record<string, string> = { [ZONE_LIGHT.games]: "red", [ZONE_LIGHT.garden]: "green" };
   /** A post with a hanging lantern (zone colour). */
   const pools: [XZ, string][] = [];   // a pool of lantern light on the ground under each post (built at the end)
-  const lanternPost = (c: XZ, hex: string) => {
-    pools.push([c, hex]);
-    if (put(`env_lantern_post_${LANTERN_POST[hex] ?? "gold"}`, c, Math.atan2(HUB.c[0] - c[0], HUB.c[1] - c[1]))) return;
+  const lanternPost = (c: XZ, hex: string, pool = true) => {
+    if (pool) pools.push([c, hex]);
+    if (put(`env_lantern_post_${LANTERN_POST[hex] ?? "gold"}`, c, Math.atan2(HUB.c[0] - c[0], HUB.c[1] - c[1]), 0, kitBody, kitGlow, 0.75)) return;
     cyl(c, 0.08, 0.1, 2.3, PALETTE.darkwood);
     box([c[0], c[1]], 0.05, 0.05, 0.05, PALETTE.darkwood, 2.3);
     ball(c, 0.42, hex, 2.0, { glow: true });
@@ -105,13 +129,15 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
 
   // ------------------------------------------------------------ paths, and lanterns along them
   const g = pathGraph(bank);
-  strip([AXIS.x, AXIS.from], [AXIS.x, bank0 + 5.8], AXIS.width, PALETTE.earth);
+  /** Each designed path's width (edge "a-b"): the side paths narrow, the hub's cross paths 3 m, the ring 4 m. */
+  const pathWidth = (k: string) => ["G-T", "G-F", "W-FB0", "FB1-A15", "RW-W", "RE-E"].includes(k) ? 2.5 : ["H-XW", "XW-W", "H-XE", "XE-E"].includes(k) ? 3 : RING.width;
+  strip([AXIS.x, AXIS.from], [AXIS.x, bank0 + 5.8], AXIS.width);
   const skip = new Set(["S-G", "G-RS", "RS-H", "H-HN", "HN-PM", "PM-Q", "Q-PIER", "RNW-PM", "RNE-PM"]);
   for (const [a, b] of g.e) {
     const k = `${a}-${b}`; if (skip.has(k)) continue;
-    const w = ["G-T", "G-F", "W-FB0", "FB1-A15", "RW-W", "RE-E"].includes(k) ? 2.5 : ["H-XW", "XW-W", "H-XE", "XE-E"].includes(k) ? 3 : RING.width;
+    const w = pathWidth(k);
     if (k === "FB0-FB1") continue;   // the footbridge
-    strip(g.n[a], g.n[b], w, PALETTE.earth);
+    strip(g.n[a], g.n[b], w);
     // lanterns every 12 m on the ring's inner side
     const len = Math.hypot(g.n[b][0] - g.n[a][0], g.n[b][1] - g.n[a][1]);
     if (w !== RING.width || len < 6) continue;
@@ -162,7 +188,10 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     box([sx, sz], 2.0, 0.9, 0.35, PALETTE.darkwood, 0.05);
     box([sx, sz + 0.1], 0.7, 0.5, 0.01, PALETTE.paper, 0.4);
   }
-  if (!put("env_ongdo_seated", [sx - 0.2, sz - 0.9])) {
+  // him: the calligrapher writing (rig_v2's SitWrite, KayKit-based: cross-legged on the mat, brush on the paper), else
+  // the kit's still figure
+  if (river.rigs.get("calligrapher")?.clips.has("SitWrite")) keeperSpots.push({ who: "calligrapher", x: sx - 0.2, z: sz - 0.9, yaw: 0, clip: "SitWrite" });
+  else if (!put("env_ongdo_seated", [sx - 0.2, sz - 0.9])) {
     box([sx - 0.2, sz - 0.9], 0.5, 0.45, 0.55, PALETTE.cream, 0.05);
     ball([sx - 0.2, sz - 0.9], 0.3, "#c99a72", 0.82);
     cyl([sx - 0.2, sz - 0.9], 0.18, 0.18, 0.12, PALETTE.darkwood, 0.94, 8);
@@ -170,7 +199,8 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   block(sx, sz, 1.2);
   // the wish tree (A10): trunk, canopy, red tags
   const [wx, wz] = ANCHOR.A10;
-  if (!put("env_wish_tree", [wx, wz])) {
+  const treeBody = new Geo(), treeGlow = new Geo();   // its own meshes, swaying in the breeze (wind.ts)
+  if (!put("env_wish_tree", [wx, wz], 0, 0, treeBody, treeGlow)) {
     cyl([wx, wz], 0.35, 0.55, 2.6, PALETTE.darkwood);
     for (const [dx, dy, dz, d] of [[0, 3.1, 0, 2.6], [0.9, 2.7, 0.4, 1.8], [-0.8, 2.8, -0.3, 1.9], [0.2, 3.6, -0.5, 1.6]]) ball([wx + dx, wz + dz], d, PALETTE.leaf, dy);
     for (let k = 0; k < 14; k++) { const a = k * 2.4, r = 1.0 + (k % 3) * 0.3; box([wx + Math.cos(a) * r, wz + Math.sin(a) * r], 0.12, 0.02, 0.26, PALETTE.cloth, 1.9 + (k % 4) * 0.25); }
@@ -215,8 +245,11 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
       box([AXIS.x + s * (PIER.half - 0.1), (bank0 + pz1) / 2], 0.1, bank0 - pz1, 0.08, PALETTE.darkwood, PIER.top + 0.85);
       for (let z = bank0 - 1; z >= pz1; z -= 3) { box([AXIS.x + s * (PIER.half - 0.1), z], 0.14, 0.14, 0.9, PALETTE.darkwood, PIER.top); cyl([AXIS.x + s * (PIER.half - 0.4), z], 0.3, 0.3, 2.4, PALETTE.darkwood, -2.1, 8); }
     }
-    lanternPost([AXIS.x + s * (PIER.half - 0.2), pz1 + 0.4], ZONE_LIGHT.river);
+    // the pier head's lanterns stand over the water: no light pool on the ground (it read as a grey patch on the
+    // river), their light mirrored on the water instead (riverWater.ts)
+    lanternPost([AXIS.x + s * (PIER.half - 0.2), pz1 + 0.4], ZONE_LIGHT.river, false);
   }
+  river.water.setLights([-1, 1].map((s) => ({ x: AXIS.x + s * (PIER.half - 0.2), y: PIER.top + 2.0, z: pz1 + 0.4 })));
   if (!pier) {
     box([AXIS.x, pz1 + 0.07], PIER.half * 2, 0.14, 0.9, PALETTE.darkwood, PIER.top);   // the end rail
     box([AXIS.x, bank0 + 0.6], PIER.half * 2, 1.2, 0.04, PALETTE.wood, PIER.top / 2 - 0.02);   // the ramp (ground.ts raises the player over it)
@@ -269,6 +302,13 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     ball([c[0] + faceX * 1.7, c[1]], 0.35, ZONE_LIGHT.market, 2.2, { glow: true });
   };
   for (const z of [-46, -40, -30]) { stall([49, z], PALETTE.cloth, 1); block(49, z, 1.6); }
+  // who minds the stalls (keepers.ts): behind each market counter (the stall faces +x), beside the flower stands (they
+  // face -x), behind the bánh chưng wrapping table
+  keeperSpots.push(
+    { who: "vendor_banhmi", x: 49 - 0.45, z: -46 - 0.3, yaw: Math.PI / 2 },
+    { who: "vendor_tea", x: 49 - 0.45, z: -40 - 0.3, yaw: Math.PI / 2 },
+    { who: "vendor_corn", x: 49 - 0.45, z: -30 - 0.3, yaw: Math.PI / 2 },
+  );
   const [px, pz] = ANCHOR.A08;
   if (!put("env_banhchung_stove", [px, pz])) {
     box([px, pz], 4, 3, 0.6, PALETTE.brick);                          // the stove
@@ -277,7 +317,10 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   }
   block(px, pz, 1.8);
   paths.push([px, pz + 2.0, px, pz + 2.0, 2.0]);   // bare ground for the fire in front of the stove (festival.ts), so the grass hides no flame
-  if (put("env_banhchung_table", [px + 3.4, pz], -Math.PI / 2)) block(px + 3.4, pz, 1.0);   // the wrapping table beside it
+  if (put("env_banhchung_table", [px + 3.4, pz], -Math.PI / 2)) {   // the wrapping table beside it
+    block(px + 3.4, pz, 1.0);
+    keeperSpots.push({ who: "hijab_woman", x: px + 4.2, z: pz, yaw: -Math.PI / 2, open: true });
+  }
   for (const z of [-44, -40, -32, -28]) {
     if (!put(z < -36 ? "env_flower_stand_mai" : "env_flower_stand_dao", [75, z], -Math.PI / 2)) {
       box([75, z], 3, 2.4, 0.8, PALETTE.wood);
@@ -285,11 +328,16 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
       for (let k = 0; k < 5; k++) { const c: XZ = [74 + (k % 3) * 0.9, z - 0.7 + Math.floor(k / 3) * 1.2]; cyl(c, 0.35, 0.26, 0.3, PALETTE.brick, 0.8, 8); ball(c, 0.7, hex, 1.5); }
     }
     block(75, z, 1.3);
+    if (z === -44 || z === -32) keeperSpots.push({ who: z === -44 ? "grandma" : "woman_dress", x: 75, z: z + 1.95, yaw: -Math.PI / 2, open: true });
   }
   // the flower market is past the meadow's lanterns: posts along its walk, between the stands and the canal
   for (const z of [-47, -42, -30, -25]) { lanternPost([71, z], ZONE_LIGHT.market); block(71, z, 0.2); }
   // the flower market is past the canal and the ring's lanterns: a row behind the stands and a pair at its path
   for (const p of [[79.5, -24], [79.5, -36], [79.5, -46], [71, -33.5], [71, -38.5]] as XZ[]) { lanternPost(p, ZONE_LIGHT.market); block(p[0], p[1], 0.2); }
+
+  // ------------------------------------------------------------ chợ Tết: stalls along the paths (market.ts), each with its keeper
+  const market = opts.kit ? buildMarket({ scene, kit: opts.kit, nodes: g.n, width: (a, b) => pathWidth(`${a}-${b}`), body: kitBody, glow: kitGlow }) : null;
+  if (market) { obstacles.push(...market.obstacles); keeperSpots.push(...market.keepers); paths.push(...market.ground); footprints.push(...market.footprints); }   // (the ground under them bare)
 
   // ------------------------------------------------------------ Sân Hội: lion yard and drum, the lô tô stage, booths
   const [lx, lz] = ANCHOR.A11;
@@ -371,6 +419,16 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     one.alwaysSelectAsActiveMesh = false; one.refreshBoundingInfo(); one.freezeWorldMatrix();
     merged.push(one);
   }
+  // the wish tree: the kit's material with a breeze in its vertex shader, the crown swaying and the blossoms fluttering
+  for (const [g, key] of [[treeBody, "kit"], [treeGlow, "kit-glow"]] as const) {
+    if (!g.i.length) continue;
+    const base = mats.get(key), m = (base ?? new StandardMaterial("stage_tree", scene)).clone(`stage_tree_${key}`)!;
+    new WindPlugin(m, [wx, wz]);
+    mats.set(`tree-${key}`, m);
+    const one = g.mesh(`stage_tree_${key}`, scene, m);
+    one.alwaysSelectAsActiveMesh = false; one.refreshBoundingInfo(); one.freezeWorldMatrix();
+    merged.push(one);
+  }
   // the lantern light on the ground: one disc per post, warm in the middle and fading out, added onto what is beneath
   // (unlit, additive, no depth write), so the dark yards past the meadow read as lit where the lanterns stand
   if (pools.length) {
@@ -403,17 +461,30 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: Mesh): void } | undefined;
   if (glow) for (const m of merged) if (!(m.material as StandardMaterial).disableLighting || m.name === "stage_lantern_light") glow.addExcludedMesh(m);
 
+  // the people: the keepers, and people strolling the paths and stopping at the stalls (strollers.ts, clear of
+  // everything in the way), all drawn by one GPU crowd (crowd.ts), built once everyone is in it
+  const crowd = new Crowd(scene, river.rigs, "fest_people");
+  const keepers = createKeepers(scene, river.rigs, keeperSpots, obstacles, crowd, opts.player ?? null);
   river.obstacles.push(...obstacles);
+  const strollers = createStrollers(scene, river.rigs, g.n, market?.stalls ?? [], river.obstacles, crowd, opts.player ?? null, footprints);
+  if (import.meta.env.DEV && paths.length > 32) console.warn(`stage: ${paths.length} paths, the grass draws 32`);
+  crowd.build();
+  if (import.meta.env.DEV) (window as unknown as { __market: unknown }).__market = { stalls: market?.stalls ?? [], obstacles: market?.obstacles ?? [], keepers: keeperSpots, strollers, paths, crowd };
 
   // ------------------------------------------------------------ the way onto the pier: hide the railing, kerb and bench there
   const restore = clearArea(scene, (p) => Math.abs(p.x - AXIS.x) <= PIER.half - 0.3 && p.z > bank0 - 0.9 && p.z < bank0 + 6.4 && p.y < 3,
     (name) => name.startsWith("riverside_props") || name.startsWith("riverside_lights") || name === "fair_booths" || name === "fair_bulbs");
 
   return {
-    meshes: merged,
+    meshes: [...merged, ...(market?.meshes ?? [])],
     paths,
     dispose() {
       restore();
+      keepers.dispose();
+      river.water.setLights([]);
+      strollers.dispose();
+      crowd.dispose();
+      market?.dispose();
       for (const o of obstacles) { const i = river.obstacles.indexOf(o); if (i >= 0) river.obstacles.splice(i, 1); }
       for (const m of merged) m.dispose();
       for (const m of mats.values()) { (m.emissiveTexture as DynamicTexture | null)?.dispose(); m.dispose(); }
