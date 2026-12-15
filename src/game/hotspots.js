@@ -23,7 +23,7 @@ PLAYABLES.forEach((p) => (HOTSPOTS["play-" + p.slug] = p.title));
 /** Always-visible short names on the labels. */
 export const SHORT = {
   duong: "About me", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
-  bookshelf: "Skills", education: "Education", door: "Arcade · 7 ads", window: "Grass shader demo", printer: "CV (PDF)",
+  bookshelf: "Skills", education: "Education", door: "Arcade · 7 games I built", window: "Grass shader demo", printer: "CV (PDF)",
   phone: "Contact", coffee: "Coffee", exit: "Studio",
 };
 PLAYABLES.forEach((p) => (SHORT["play-" + p.slug] = p.short.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())));
