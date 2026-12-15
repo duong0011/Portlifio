@@ -12,15 +12,15 @@
     "frames": 28,
     "fps": 30,
     "loop": true,
-    "stride": 1.1853,
-    "speed": 1.27
+    "stride": 0.8401,
+    "speed": 0.9001
    },
    "Run": {
     "frames": 30,
     "fps": 30,
     "loop": true,
-    "stride": 2.2078,
-    "speed": 2.2078
+    "stride": 1.3572,
+    "speed": 1.3572
    },
    "Talk": {
     "frames": 90,

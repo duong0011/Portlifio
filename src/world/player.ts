@@ -605,6 +605,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     },
     /** How far the camera has come in to the eyes (0 following the player, 1 in first person). */
     get gaze() { return gaze ? smooth(gaze.u) : 0; },
+    /** Where the eyes are while lookUp is on (the first-person camera's place; null otherwise). */
+    get eye() { return gaze?.eye ?? null; },
     /** The camera is still under lookUp's control (looking up, or on its way back to the framing it started from). */
     get lookingUp() { return !!gaze; },
     get gait() { return { cycle, speed, moveW, runW, sitW, talkW }; },

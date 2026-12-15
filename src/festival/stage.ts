@@ -432,14 +432,16 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   // the lantern light on the ground: one disc per post, warm in the middle and fading out, added onto what is beneath
   // (unlit, additive, no depth write), so the dark yards past the meadow read as lit where the lanterns stand
   if (pools.length) {
-    const SEG = 20, R = 3.6, pos: number[] = [], col: number[] = [], idx: number[] = [];
+    // its height: above the plaza's paving (0.047–0.055) and its stone kerb (0.06), with a depth offset too: a disc
+    // level with the kerb fought it in the depth buffer and flickered (Owen 2026-12-15)
+    const SEG = 20, R = 3.6, Y = 0.085, pos: number[] = [], col: number[] = [], idx: number[] = [];
     for (const [c, hex] of pools) {
       const k = Color3.FromHexString(hex), base = pos.length / 3;
-      pos.push(c[0], 0.06, c[1]); col.push(k.r, k.g, k.b, 0.42);
+      pos.push(c[0], Y, c[1]); col.push(k.r, k.g, k.b, 0.42);
       for (let i = 0; i < SEG; i++) {
         const a = (i / SEG) * Math.PI * 2;
-        pos.push(c[0] + Math.cos(a) * R * 0.45, 0.06, c[1] + Math.sin(a) * R * 0.45); col.push(k.r, k.g, k.b, 0.2);
-        pos.push(c[0] + Math.cos(a) * R, 0.06, c[1] + Math.sin(a) * R); col.push(k.r, k.g, k.b, 0);
+        pos.push(c[0] + Math.cos(a) * R * 0.45, Y, c[1] + Math.sin(a) * R * 0.45); col.push(k.r, k.g, k.b, 0.2);
+        pos.push(c[0] + Math.cos(a) * R, Y, c[1] + Math.sin(a) * R); col.push(k.r, k.g, k.b, 0);
       }
       for (let i = 0; i < SEG; i++) {
         const j = (i + 1) % SEG, m0 = base + 1 + i * 2, m1 = base + 1 + j * 2;
@@ -452,7 +454,7 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     one.setIndices(idx);
     const m = new StandardMaterial("stage_lantern_light", scene);
     m.disableLighting = true; m.emissiveColor = Color3.White(); m.diffuseColor = Color3.Black(); m.specularColor = Color3.Black();
-    m.backFaceCulling = false; m.disableDepthWrite = true; m.alphaMode = 1;   // ALPHA_ADD
+    m.backFaceCulling = false; m.disableDepthWrite = true; m.alphaMode = 1; m.zOffset = -2;   // ALPHA_ADD, drawn just in front
     one.hasVertexAlpha = true; one.useVertexColors = true;
     mats.set("lantern-light", m);
     one.material = m; one.isPickable = false; one.freezeWorldMatrix();

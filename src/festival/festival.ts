@@ -35,6 +35,8 @@ import { openDarts } from "./darts.ts";
 import { ICON } from "./icons.ts";
 import { openDrum, openFlowers, openLoto, openPostcard, openRings, openWord, openWrap, type GameHooks, type GameResult } from "./games.ts";
 import { openStargaze, type StarLook } from "./stargaze.ts";
+import { createMinimap } from "./minimap.ts";
+import { mapSpots, type FairSpot } from "./mapSpots.ts";
 import { LIXI_COSMETIC, SECRETS, fireflyCount, lionAt, secretCarpOk } from "./rules.ts";
 
 /** The hub's lantern table (block-out position) and its top's height. */
@@ -76,12 +78,14 @@ export interface FestivalOpts {
   booths?: Partial<Record<ActivityId, XZ>>;
   /** The field's kit models (world/kit.ts): the lion and the markers use them when they are there, boxes otherwise. */
   kit?: Kit;
-  /** A13's first-person sky (stargaze.ts): where the field's fireworks burst (sky.ts), its pointer lock. */
-  stargaze: { fireworks: Sky["fireworks"]; look: StarLook };
+  /** A13's first-person sky (stargaze.ts): the field's sky (sky.ts: its fireworks, moon and constellations), the pointer lock. */
+  stargaze: { sky: Sky; look: StarLook };
+  /** The minimap's field (minimap.ts): the dirt paths (stage.ts) and the fair's own game booths (game.js). */
+  map?: { paths?: readonly (readonly [number, number, number, number, number])[]; fair?: () => FairSpot[] };
 }
 
 export function createFestival(scene: Scene, river: Riverside, player: Player, opts: FestivalOpts) {
-  if (!opts.stargaze?.fireworks || !opts.stargaze.look) throw new Error("festival: opts.stargaze needs the sky's fireworks and the pointer lock (A13)");
+  if (!opts.stargaze?.sky || !opts.stargaze.look) throw new Error("festival: opts.stargaze needs the field's sky and the pointer lock (A13)");
   const anchor = (id: ActivityId): XZ => opts.booths?.[id] ?? ANCHOR[id];
   /** A13's seat: the hill's stone bench (its top from the kit's model, else stage.ts's stand-in stone), facing the river
    *  and the sky over it. Measured on the skinned SitIdle pose (rig_v2): the trousers' lowest point is 0.438 m over the
@@ -469,7 +473,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
         return startGame(id, (h) => {
           document.body.classList.add("fest-sky"); skyHold = false;
           const g = openStargaze(scene, player, { ...h, onClose: (finished) => { skyHold = true; stargaze = null; player.lookUp(null); player.standUp(); h.onClose(finished); } },
-            { fireworks: opts.stargaze.fireworks, look: opts.stargaze.look });
+            { sky: opts.stargaze.sky, look: opts.stargaze.look });
           player.sitOn(STAR_SEAT); player.lookUp(g.view);
           stargaze = g;
           return g;
@@ -553,6 +557,13 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   let lionKick = -9;   // when the drum game (A11) last made the lion leap
   let skyHold = false;   // A13 is over, the HUD stays hidden until the camera is back where it started
   let stargaze: ReturnType<typeof openStargaze> | null = null;   // A13 while it is on (tests read it)
+  // the minimap: where everything the E prompt starts is, and how it stands by the clock (mapSpots.ts)
+  const minimap = createMinimap({
+    bankZ: river.bankZ, obstacles: river.obstacles, paths: opts.map?.paths ?? [],
+    player: () => player.state, busy: () => !!panelKind,
+    spots: () => mapSpots({ clockMin: save.night.clockMin, midnightDone: save.night.midnightDone, completed: save.completedActivityIds,
+      tasted: save.foodTasted, pot: night.banhChungState(), booths: opts.booths, fair: opts.map?.fair?.(), table: TABLE }),
+  });
   const tick = () => {
     if (skyHold && !player.lookingUp) { skyHold = false; document.body.classList.remove("fest-sky"); }
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000), t = performance.now() / 1000;
@@ -649,6 +660,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     setText(journalBtn.label, `Sổ Tết ${stamps}/${TOTAL}`);
     setText(journalBtn.badge, String(stamps - seenStamps)); journalBtn.badge.hidden = stamps <= seenStamps;
     setText(lvEl, `Hoa đăng ${lit}/4`);
+    minimap.update();
     skipBtn.hidden = !night.canSkip;
     nextBtn.hidden = !save.night.midnightDone;
     mungBtn.hidden = !save.night.midnightDone || mung1;
@@ -705,6 +717,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     get game() { return game; },
     /** For tests: A13's first-person sky while it is on (its view, probe, testTurn). */
     get stargaze() { return stargaze; },
+    /** For tests: the minimap (its pins, the big map). */
+    minimap,
     /** Esc is the festival's here (a panel to close, a staying run to cancel): game.js's Esc → menu leaves it alone. */
     get takesEsc() { return !!panelKind || !!run; },
     get mood() { return mung1 ? "mung1" : mood; },
@@ -730,6 +744,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       for (const { l, base } of lights) l.intensity = base;
       player.setGround(null);
       river.obstacles.push(...cleared);
+      minimap.dispose();
       for (const e of [hud, dock, actBtn, toasts, count, panel, fade, style]) e.remove();
       clearSkyLanterns();
       root.dispose(false, false);

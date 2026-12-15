@@ -12,8 +12,8 @@
     "frames": 32,
     "fps": 30,
     "loop": true,
-    "stride": 0.9363,
-    "speed": 0.8778
+    "stride": 0.7397,
+    "speed": 0.6935
    },
    "Talk": {
     "frames": 90,
@@ -60,8 +60,8 @@
     "frames": 31,
     "fps": 30,
     "loop": true,
-    "stride": 0.9768,
-    "speed": 0.9453
+    "stride": 0.7352,
+    "speed": 0.7115
    },
    "Talk": {
     "frames": 90,
@@ -108,8 +108,8 @@
     "frames": 35,
     "fps": 30,
     "loop": true,
-    "stride": 0.9012,
-    "speed": 0.7724
+    "stride": 0.7507,
+    "speed": 0.6435
    },
    "Talk": {
     "frames": 90,

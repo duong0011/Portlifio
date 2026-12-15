@@ -10,7 +10,7 @@ import { CreateLineSystem } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -88,6 +88,7 @@ void main() {
 const moonFragment = `
 precision highp float;
 uniform vec2 uFade;                         // below the moon: the halo is gone at uFade.x and whole from uFade.y (moon radii)
+uniform float uAlpha;                       // faded out while it moves (setMoon)
 varying vec2 vUV;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -102,7 +103,7 @@ void main() {
   vec3 face = vec3(1.0, 0.97, 0.88) * (1.0 - 0.28 * maria) * (1.0 - 0.18 * r * r);
   float halo = (exp(-max(r - 1.0, 0.0) * 1.1) * 0.22 + exp(-max(r - 1.0, 0.0) * 0.35) * 0.06) * (1.0 - smoothstep(5.0, 6.8, r));
   halo *= smoothstep(uFade.x, uFade.y, p.y);
-  gl_FragColor = vec4(face * disc * 1.15 + vec3(0.75, 0.82, 1.0) * halo * (1.0 - disc), 1.0);
+  gl_FragColor = vec4((face * disc * 1.15 + vec3(0.75, 0.82, 1.0) * halo * (1.0 - disc)) * uAlpha, 1.0);
 }`;
 
 // the moon's glitter path on the river: broken horizontal streaks that drift, brightest in the middle of the path
@@ -178,6 +179,14 @@ uniform vec3 uShift;              // the sky follows the camera target when the 
 uniform vec3 uRight;              // metres per degree along the plane's x
 uniform vec3 uUp;
 uniform float uTime;
+// the heart moved (A13, the view from the hill: setHeart): w of the way to a centre uHeartAt from the plane's origin,
+// along uHeartRight / uHeartUp (metres per degree there), k times its size about its own centre uHeartC (deg)
+uniform vec4 uHeart;              // w, k, uHeartC.x, uHeartC.y
+uniform vec3 uHeartAt;
+uniform vec3 uHeartRight;
+uniform vec3 uHeartUp;
+// hushed (A13: setFireworks): no shell whose cycle starts in [x, y) (the others) or [z, w) (the heart) goes up
+uniform vec4 uHush;
 varying vec2 vUV;
 varying vec3 vColor;
 varying float vAlpha;
@@ -266,8 +275,15 @@ void main() {
     xy = centre + aData.xy + vec2(sin(t * 3.0 + ph * 9.0) * 0.08, -t * 0.55 - t * t * 0.2);
     alpha = t > 0.0 && t < 1.8 ? sin(3.14159 * t / 1.8) * (0.6 + 0.4 * sin(uTime * 23.0 + ph * 50.0)) : 0.0;
   }
+  vec2 hush = type < 0.5 ? uHush.zw : uHush.xy;
+  float started = uTime - c;
+  if (started >= hush.x && started < hush.y) alpha = 0.0;
   vUV = uv * 2.0 - 1.0; vColor = col; vAlpha = alpha;
   vec3 pos = position + uRight * (xy.x + (uv.x - 0.5) * size) + uUp * (xy.y + (uv.y - 0.5) * size);
+  if (type < 0.5 && uHeart.x > 0.0) {
+    vec2 q = (xy - uHeart.zw + (uv - 0.5) * size) * uHeart.y;
+    pos = mix(pos, position + uHeartAt + uHeartRight * q.x + uHeartUp * q.y, uHeart.x);
+  }
   gl_Position = viewProjection * vec4(pos + uShift, 1.0);
 }`;
 const heartFragment = `
@@ -353,7 +369,12 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   }
 
   const lineSets: Vector3[][] = [];
+  /** The constellations' own stars and lines as placed at home (A13's setConstellations moves and enlarges them). */
+  type Placed = { centre: [number, number]; stars: { v: number; az: number; el: number; size: number; rgb: [number, number, number]; phase: number }[]; lines: { i: number; a: [number, number]; b: [number, number] }[]; span: [number, number] };
+  const placed: Placed[] = [];
   const place = (con: Constellation, azCenter: number, elCenter: number) => {
+    const rec: Placed = { centre: [azCenter, elCenter], stars: [], lines: [], span: [0, 0] };
+    placed.push(rec);
     const ras = con.stars.map((s) => s[1]), decs = con.stars.map((s) => s[2]);
     const ra0 = (Math.min(...ras) + Math.max(...ras)) / 2, dec0 = (Math.min(...decs) + Math.max(...decs)) / 2;
     const cos0 = Math.cos((dec0 * Math.PI) / 180);
@@ -370,12 +391,15 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
       const bright = Math.min(1.6, 0.45 + (4.5 - mag) * 0.3) * (inCluster ? 0.75 : 1);
       const tint = con.tint?.[name] ?? [0.92, 0.94, 1];
       const size = inCluster ? Math.min(0.36, 0.28 + (4.5 - mag) * 0.04) : 0.5 + (4.5 - mag) * 0.17;
+      rec.stars.push({ v: positions.length / 3, az, el, size, rgb: [tint[0] * bright, tint[1] * bright, tint[2] * bright], phase: (ra0Star * 13.7) % 1 });
       addStar(az, el, size, [tint[0] * bright, tint[1] * bright, tint[2] * bright], (ra0Star * 13.7) % 1);
     }
+    rec.span = [Math.max(...rec.stars.map((q) => q.az)) - Math.min(...rec.stars.map((q) => q.az)), Math.max(...rec.stars.map((q) => q.el)) - Math.min(...rec.stars.map((q) => q.el))];
     for (const [a, b] of con.lines) {
       const [az1, el1] = pos.get(a)!, [az2, el2] = pos.get(b)!;
       // stop each line just short of its stars so the stars stay round points
       const len = Math.hypot(az2 - az1, el2 - el1), t = Math.min(0.4, 0.16 / len);
+      rec.lines.push({ i: lineSets.length, a: [az1 + (az2 - az1) * t, el1 + (el2 - el1) * t], b: [az2 - (az2 - az1) * t, el2 - (el2 - el1) * t] });
       lineSets.push([at(az1 + (az2 - az1) * t, el1 + (el2 - el1) * t, RADIUS - 1), at(az2 - (az2 - az1) * t, el2 - (el2 - el1) * t, RADIUS - 1)]);
     }
   };
@@ -384,7 +408,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
 
   const starMat = additive(scene, "skyStars", starVertex, starFragment, ["position", "uv", "color"], ["uTime"]);
   const stars = skyMesh(scene, "sky_stars", { positions, uvs, colors, indices }, starMat);
-  const lines = CreateLineSystem("sky_lines", { lines: lineSets, useVertexAlpha: true,
+  const lines = CreateLineSystem("sky_lines", { lines: lineSets, useVertexAlpha: true, updatable: true,
     colors: lineSets.map(() => [new Color4(0.62, 0.72, 0.95, 0.28), new Color4(0.62, 0.72, 0.95, 0.28)]) }, scene);
   lines.color = new Color3(1, 1, 1);
   lines.isPickable = false; lines.applyFog = false; lines.alwaysSelectAsActiveMesh = true;
@@ -412,8 +436,10 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   };
   const WHITE = [1, 1, 1], GOLD = [1, 0.72, 0.28];
   // the heart, bigger than before: its outline, a few stars inside, glitter dropping off as it fades
+  const cycles: { period: number; offset: number; type: number }[] = [];   // every shell's timing (A13 hushes them)
   const heartShell = (x: number, y: number, width: number, period: number, offset: number) => {
     const sh: Shell = { period, offset, type: 0, depth: y + 1.5, x, y, seed: 0.37 }, hs = width / 32;
+    cycles.push({ period, offset, type: 0 });
     const pt = (t: number) => [16 * Math.sin(t) ** 3 * hs, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) * hs - 2.5 * hs];
     const rose = [1.0, 0.3, 0.42], blush = [1.0, 0.55, 0.66];
     for (let i = 0; i < 150; i++) { const t = (i / 150) * Math.PI * 2 + (rand() - 0.5) * 0.03, [px, py] = pt(t); spark(sh, px, py, width * (0.05 + rand() * 0.035), 0, rand() < 0.3 ? blush : rose, rand()); }
@@ -424,6 +450,7 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   // the other shells: R = burst radius (deg)
   const shell = (type: number, x: number, y: number, R: number, period: number, offset: number) => {
     const sh: Shell = { period, offset, type, depth: y + 1.5, x, y, seed: rand() * 50 }, w = R * 2;
+    cycles.push({ period, offset, type });
     const ball = (k: number, kind: number, scale = 1, rgb = WHITE, size = 0.06) => {
       for (let i = 0; i < k; i++) {
         const a = rand() * Math.PI * 2, z = rand() * 2 - 1, r = R * scale * Math.sqrt(1 - z * z) * (0.9 + rand() * 0.1);
@@ -470,8 +497,11 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
        [1, -26, 6.4, 2.2, 7.7, 5.9], [7, 26, 6.4, 2.4, 6.8, 0.4], [6, -6, 5.2, 1.9, 6.5, 6.1], [1, 7, 3.6, 1.8, 5.3, 3.9]]
     : [[1, -6, 3.0, 1.4, 6.2, 1.1], [7, 6, 3.2, 1.5, 7.1, 3.3], [3, -3, 3.4, 1.3, 8.3, 4.6], [4, 4, 2.8, 1.2, 7.7, 5.9], [6, 0, 3.6, 1.2, 6.5, 2.6]];
   for (const [type, x, y, R, period, offset] of SHELLS) shell(type, x, y, R, period, offset);
-  const heartMat = additive(scene, "skyFireworks", heartVertex, heartFragment, ["position", "uv", "aData", "color", "aShell", "aAt"], ["uRight", "uUp", "uTime"]);
+  const heartMat = additive(scene, "skyFireworks", heartVertex, heartFragment, ["position", "uv", "aData", "color", "aShell", "aAt"], ["uRight", "uUp", "uTime", "uHeart", "uHeartAt", "uHeartRight", "uHeartUp", "uHush"]);
   heartMat.setVector3("uRight", hf.right); heartMat.setVector3("uUp", hf.up);
+  heartMat.setVector4("uHeart", new Vector4(0, 1, 0, 0));
+  for (const u of ["uHeartAt", "uHeartRight", "uHeartUp"]) heartMat.setVector3(u, Vector3.Zero());
+  heartMat.setVector4("uHush", new Vector4(1e9, 1e9, 1e9, 1e9));
   const heart = new Mesh("sky_fireworks", scene);
   { const vd = new VertexData(); vd.positions = hp; vd.uvs = huv; vd.colors = hcol; vd.indices = hidx; vd.applyToMesh(heart); }
   heart.setVerticesData("aData", hdata, false, 4);
@@ -489,7 +519,8 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
       mq.positions.push(p.x, p.y, p.z); mq.uvs.push(u, v);
     }
   }
-  const moonMat = additive(scene, "skyMoon", quadVertex, moonFragment, ["position", "uv"], ["uFade"]);
+  const moonMat = additive(scene, "skyMoon", quadVertex, moonFragment, ["position", "uv"], ["uFade", "uAlpha"]);
+  moonMat.setFloat("uAlpha", 1);
   // the far tree line and ground (about -0.3° from the camera) would cut the lower halo with an edge: fade it out over
   // the 1.9° above that line instead
   moonMat.setVector2("uFade", new Vector2((-0.3 - M.el) / (M.size / 2), (1.6 - M.el) / (M.size / 2)));
@@ -519,6 +550,22 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
     }
     glint = skyMesh(scene, "sky_glint", g, glintMat);
   }
+
+  /** The moon somewhere else (A13's first-person view from the hill puts it high, to one side: festival/stargaze.ts),
+   *  faded by alpha; its light turns with it, and the glitter on the river (laid under the home moon for the play
+   *  camera) shows only while it is home. */
+  const setMoon = (az: number, el: number, alpha = 1) => {
+    const c = at(az, el, RADIUS + 5), { right, up } = frame(az, el, RADIUS + 5), s = M.size * 7, p: number[] = [];
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const q = c.add(right.scale((u - 0.5) * s)).add(up.scale((v - 0.5) * s)); p.push(q.x, q.y, q.z); }
+    moon.updateVerticesData("position", p);
+    moonMat.setVector2("uFade", new Vector2((-0.3 - el) / (M.size / 2), (1.6 - el) / (M.size / 2)));
+    moonMat.setFloat("uAlpha", alpha);
+    moonLight.direction.copyFrom(dir(az, el).scale(-1));
+    const home = az === M.az && el === M.el;
+    if (glint) glint.isVisible = home;
+    moonPose.az = az; moonPose.el = el; moonPose.alpha = alpha;
+  };
+  const moonPose = { az: M.az, el: M.el, alpha: 1 };
 
   // ------------------------------------------------------------ shooting stars
   const SLOTS = 2;
@@ -595,5 +642,88 @@ export function createSky(scene: Scene, camera: Camera & { target?: Vector3 }) {
   // degree, and the highest any burst reaches on it (degrees: a shell's height plus its radius, the heart's top)
   const fireworks = { at: hc.subtract(origin), right: hf.right.clone(), up: hf.up.clone(),
     top: Math.max(Hh.el + Hh.width * 1.06, ...SHELLS.map((q) => q[2] + q[3])) };
-  return { fireworks, dispose() { scene.onBeforeRenderObservable.remove(tick); for (const m of [stars, lines, moon, meteorMesh, glint, heart]) m?.dispose(); moonLight.dispose(); } };
+  // ------------------------------------------------------------ A13, the view from the hill (festival/stargaze.ts)
+  /** The constellations (Taurus, Virgo) somewhere else: each pose puts its middle at az/el (degrees), k times as big,
+   *  its stars `bright` times as bright (null: home). Their lines go along. */
+  type ConPose = { az: number; el: number; k: number; bright: number } | null;
+  const starPos = new Float32Array(positions), starCol = new Float32Array(colors);
+  const linePos = new Float32Array(lines.getVerticesData("position") ?? []);
+  const DEGR = Math.PI / 180;
+  const conAt = (rec: Placed, q: ConPose, az0: number, el0: number) => {
+    if (!q) return [az0, el0];
+    const el = q.el + (el0 - rec.centre[1]) * q.k;
+    return [q.az + ((az0 - rec.centre[0]) * q.k) / Math.cos(el * DEGR), el];
+  };
+  const setConstellations = (poses: ConPose[]) => {
+    placed.forEach((rec, ci) => {
+      const q = poses[ci] ?? null;
+      for (const st of rec.stars) {
+        const [az, el] = conAt(rec, q, st.az, st.el), size = q ? st.size * Math.sqrt(q.k) : st.size, b = q ? q.bright : 1;
+        const c = at(az, el), { right, up } = frame(az, el);
+        [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], k) => {
+          const p = c.add(right.scale((u - 0.5) * size)).add(up.scale((v - 0.5) * size));
+          starPos.set([p.x, p.y, p.z], (st.v + k) * 3);
+          starCol.set([st.rgb[0] * b, st.rgb[1] * b, st.rgb[2] * b, st.phase], (st.v + k) * 4);
+        });
+      }
+      for (const ln of rec.lines) {
+        const [a1, e1] = conAt(rec, q, ln.a[0], ln.a[1]), [a2, e2] = conAt(rec, q, ln.b[0], ln.b[1]);
+        const pa = at(a1, e1, RADIUS - 1), pb = at(a2, e2, RADIUS - 1);
+        linePos.set([pa.x, pa.y, pa.z, pb.x, pb.y, pb.z], ln.i * 6);
+      }
+    });
+    stars.updateVerticesData("position", starPos); stars.updateVerticesData("color", starCol);
+    lines.updateVerticesData("position", linePos);
+  };
+  const constellations = {
+    /** Taurus then Virgo: their middles at home (degrees), their spans (az, el degrees), their stars (az, el). */
+    get home() { return placed.map((r) => ({ az: r.centre[0], el: r.centre[1], span: r.span })); },
+    /** Each star's az, el and quad size (degrees) under the poses. */
+    stars: (poses: ConPose[]) => placed.map((rec, ci) => rec.stars.map((st) => { const q = poses[ci] ?? null; return [...conAt(rec, q, st.az, st.el), q ? st.size * Math.sqrt(q.k) : st.size]; })),
+    set: setConstellations,
+  };
+  /** The heart moved: w of the way (0 home) to a middle at az/el (degrees), k times its size. */
+  const heartC = new Vector2(0, Hh.el + Hh.width * 0.53);
+  const setHeart = (w: number, az = 0, el = 0, k = 1) => {
+    heartMat.setVector4("uHeart", new Vector4(w, k, heartC.x, heartC.y));
+    if (w <= 0) return;
+    const { right, up } = frame(az, el, HD);
+    heartMat.setVector3("uHeartAt", origin.add(dir(az, el).scale(HD)).subtract(hc));
+    heartMat.setVector3("uHeartRight", right); heartMat.setVector3("uHeartUp", up);
+  };
+  /** Fireworks hushed: no shell of the group (the heart, or the others) starts a cycle in [from, until) of the sky's
+   *  clock (until Infinity: from now on). clearAt: when the last cycle started before `from` has faded. */
+  const hushWin = { others: [1e9, 1e9], heart: [1e9, 1e9] };
+  const lifeOf = (type: number) => 1.35 + (type === 0 ? 5.75 : [0, 2.4, 2.2, 4.2, 2.9, 2.7, 2.6, 2.5][type] + 0.85);
+  const fireworksApi = {
+    get clock() { return time; },
+    hush(group: "others" | "heart", from: number, until = 1e9) {
+      hushWin[group] = [from, Math.min(until, 1e9)];
+      heartMat.setVector4("uHush", new Vector4(hushWin.others[0], hushWin.others[1], hushWin.heart[0], hushWin.heart[1]));
+    },
+    clearAt(group: "others" | "heart", from: number) {
+      let end = from;
+      for (const c of cycles) {
+        if ((c.type === 0) !== (group === "heart")) continue;
+        const start = from - (((from + c.offset) % c.period) + c.period) % c.period;
+        end = Math.max(end, start + lifeOf(c.type));
+      }
+      return end;
+    },
+    /** How many shells of the group are up at sky time t (started, not hushed, not faded). */
+    active(group: "others" | "heart", t: number) {
+      let n = 0;
+      for (const c of cycles) {
+        if ((c.type === 0) !== (group === "heart")) continue;
+        const ph = (((t + c.offset) % c.period) + c.period) % c.period, start = t - ph, w = hushWin[group];
+        if (ph < lifeOf(c.type) && !(start >= w[0] && start < w[1])) n++;
+      }
+      return n;
+    },
+    heart: { home: { az: Hh.az, el: heartC.y, width: Hh.width }, set: setHeart },
+  };
+  /** The moon: where it is at home (azimuth from −z toward +x and elevation, degrees, seen from anywhere: the sky goes
+   *  along with the camera), its diameter (degrees), where it is now, and setMoon. */
+  const moonApi = { home: { az: M.az, el: M.el }, size: M.size, pose: moonPose, set: setMoon, setHome: () => setMoon(M.az, M.el, 1) };
+  return { fireworks, moon: moonApi, constellations, show: fireworksApi, dispose() { scene.onBeforeRenderObservable.remove(tick); for (const m of [stars, lines, moon, meteorMesh, glint, heart]) m?.dispose(); moonLight.dispose(); } };
 }

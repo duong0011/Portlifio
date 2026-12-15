@@ -4,7 +4,7 @@ import { painters } from "./painters.js";
 import { sfx, setSound } from "./sound.js";
 import { World } from "../world/world";
 import { createFair, SPOTS } from "../world/fair";
-import { openMiniGame, closeMiniGame } from "./minigames.js";
+import { openMiniGame, closeMiniGame, loadBest } from "./minigames.js";
 import { createLookLock, createLookHint } from "../world/pointerLock";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -104,6 +104,8 @@ let blockout = null, stage = null, festival = null;
 // the fair's darts and ring toss booths play the festival's A03 and A04
 if (FESTIVAL) { const i = SPOTS.findIndex((s) => s.id === "fishing"); if (i >= 0) SPOTS.splice(i, 1); }
 const FESTIVAL_BOOTH = { darts: "A03", rings: "A04" };
+/** The fair's other booths, by name on the festival's minimap. */
+const FAIR_NAME = { sack: "Nhảy bao bố", pot: "Đập niêu" };
 /** Where the player stands at a fair booth (fair.ts's frame on the quay, near enough for the festival's markers). */
 const boothAt = (id) => { const s = SPOTS.find((q) => q.id === id); return s && world.river ? [s.x + s.px, world.river.bankZ(s.x) + s.lateral + s.pz] : null; };
 const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the grass field" };
@@ -166,7 +168,9 @@ async function go(name) {
         for (const [id, act] of Object.entries(FESTIVAL_BOOTH)) { const b = boothAt(id); if (b) booths[act] = b; }
         // A13's first-person sky: where the fireworks burst, the mouse look (captured while it is on)
         festival = createFestival(world.scene, world.river, world.player, { say: (t) => speak(esc(t)), booths, kit: world.kit,
-          stargaze: { fireworks: world.sky?.fireworks, look } });
+          stargaze: { sky: world.sky, look },
+          // the minimap: the dirt paths, and the fair's booths that play the arcade's own games (done once played)
+          map: { paths: stage?.paths ?? [], fair: () => { const best = loadBest(); return SPOTS.filter((s) => !FESTIVAL_BOOTH[s.id]).map((s) => ({ id: s.id, name: FAIR_NAME[s.id] ?? s.verb, at: boothAt(s.id), done: (best[s.id] ?? 0) > 0 })).filter((s) => s.at); } } });
         if (import.meta.env.DEV) window.__festival = festival;
       });
     }

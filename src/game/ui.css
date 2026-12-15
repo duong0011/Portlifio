@@ -642,3 +642,60 @@ body:has(dialog[open]) :is(.hud-bottom, #duckie, #bubble) { visibility: hidden; 
 body .fest-stargaze .bottom { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
 /* A11 on a phone: the combo counter to the left corner, off the centred judgement and the score */
 @media (max-width: 520px) { .dance-combo { right: auto; left: 12px; } }
+
+/* ---------------------------------------------------------------- the minimap (festival/minimap.ts): a carved frame in the
+   top-right corner with the "Bản đồ" plate; the dock steps down under it. The big map is a framed board like the games. */
+.fest-map {
+  position: fixed; right: 12px; top: 64px; z-index: 8; padding: 7px;
+  border: 3px solid var(--ui-wood-dk); border-radius: var(--ui-r);
+  background: var(--ui-plaque-fill);
+  box-shadow: inset 0 2px 0 rgba(255, 238, 196, .8), inset 0 -2px 0 rgba(140, 60, 10, .3), 0 4px 0 var(--ui-wood-dk);
+  animation: ui-drop-in .35s ease-out both;
+}
+.fest-map canvas {
+  display: block; width: 172px; height: 172px; cursor: pointer;
+  border: 3px solid var(--ui-wood); border-radius: 11px 8px 12px 7px / 8px 12px 7px 11px;
+  background: #26301f; box-shadow: 0 0 0 1.5px rgba(255, 230, 170, .45);
+  transition: transform .1s ease-out, filter .1s ease-out;
+}
+.fest-map canvas:hover { filter: brightness(1.06); }
+.fest-map canvas:active { transform: translateY(2px); }
+.fest-map canvas:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 3px; }
+.fest-map .name-tab { position: absolute; left: 10px; top: -17px; z-index: 1; font-size: 15px; padding: 2px 13px 4px; pointer-events: none; }
+.fest-map .keycap { position: absolute; right: -7px; bottom: -9px; pointer-events: none; }
+.fest-map .tip {
+  position: absolute; right: calc(100% + 6px); transform: translateY(-50%); pointer-events: none; white-space: nowrap;
+  padding: 3px 10px 4px; border: 2.5px solid var(--ui-wood-dk); border-radius: var(--ui-r-sm);
+  background: linear-gradient(#fffaf0, var(--ui-cream-2)); color: var(--ui-ink); font: 800 13px/1.2 var(--ui-font-display);
+  box-shadow: 0 3px 0 var(--ui-wood-dk);
+}
+.fest-map .tip[hidden] { display: none; }
+body:has(.fest-map) .fest-dock { top: 282px; }
+/* away while the sky, a game, a dialog or the portfolio's panel has the screen */
+body.fest-sky .fest-map, body:has(dialog[open]) .fest-map, body:has(.fest-panel.on) .fest-map, body.panel-open .fest-map { visibility: hidden; }
+dialog.fest-bigmap {
+  width: min(1000px, 94vw); max-width: none; max-height: 94vh; overflow: visible; padding: 30px 18px 14px; margin: auto;
+  animation: ui-bounce-in .3s ease-out; cursor: zoom-out;
+}
+dialog.fest-bigmap:focus { outline: none; }
+dialog.fest-bigmap::backdrop { background: rgba(14, 10, 20, .55); }
+dialog.fest-bigmap > h3 { position: absolute; left: 16px; top: -19px; max-width: calc(100% - 72px); }
+dialog.fest-bigmap > .btn-x { position: absolute; right: -13px; top: -15px; z-index: 1; }
+dialog.fest-bigmap .wrap { overflow: hidden; border: 3px solid var(--ui-wood); border-radius: 11px 8px 12px 7px / 8px 12px 7px 11px; box-shadow: 0 0 0 1.5px rgba(255, 230, 170, .4); }
+dialog.fest-bigmap .wrap canvas { display: block; width: 100%; height: auto; }
+dialog.fest-bigmap .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font: 700 13px/1.2 var(--ui-font-body); color: var(--ui-cream); }
+dialog.fest-bigmap .legend span { display: inline-flex; align-items: center; gap: 6px; }
+dialog.fest-bigmap .legend i { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 2px solid var(--ui-wood-dk); border-radius: 50%; font: 800 10px/1 var(--ui-font-display); font-style: normal; }
+dialog.fest-bigmap .legend i.done { background: #8b857a; color: var(--ui-cream); }
+dialog.fest-bigmap .legend i.now { background: var(--ui-gold); box-shadow: 0 0 0 3px rgba(255, 210, 63, .45); }
+.fest-bigmap .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .fest-map, dialog.fest-bigmap { animation: none; } }
+@media (max-width: 900px) {
+  .fest-map { right: 6px; top: 118px; padding: 5px; }   /* under the Grass shader readout's strip on a phone */
+  .fest-map canvas { width: 112px; height: 112px; border-width: 2.5px; }
+  .fest-map .name-tab { font-size: 13px; top: -15px; left: 6px; padding: 1px 10px 3px; }
+  .fest-map .keycap { display: none; }
+  body:has(.fest-map) .fest-dock { top: 266px; }
+  dialog.fest-bigmap { padding: 26px 10px 10px; }
+  dialog.fest-bigmap .legend { font-size: 12px; gap: 5px 10px; }
+}

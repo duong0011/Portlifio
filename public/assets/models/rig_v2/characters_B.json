@@ -12,8 +12,8 @@
     "frames": 34,
     "fps": 30,
     "loop": true,
-    "stride": 1.0712,
-    "speed": 0.9452
+    "stride": 0.8063,
+    "speed": 0.7114
    },
    "Talk": {
     "frames": 90,
@@ -55,8 +55,8 @@
     "frames": 32,
     "fps": 30,
     "loop": true,
-    "stride": 1.2243,
-    "speed": 1.1478
+    "stride": 0.8589,
+    "speed": 0.8052
    },
    "Talk": {
     "frames": 90,
@@ -98,8 +98,8 @@
     "frames": 31,
     "fps": 30,
     "loop": true,
-    "stride": 0.7711,
-    "speed": 0.7462
+    "stride": 0.7088,
+    "speed": 0.686
    },
    "Talk": {
     "frames": 90,
@@ -141,8 +141,8 @@
     "frames": 29,
     "fps": 30,
     "loop": true,
-    "stride": 1.1257,
-    "speed": 1.1645
+    "stride": 0.8062,
+    "speed": 0.834
    },
    "Talk": {
     "frames": 90,

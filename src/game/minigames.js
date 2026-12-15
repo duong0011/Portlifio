@@ -28,7 +28,8 @@ const LUCKY = ["10.000₫", "20.000₫", "50.000₫", "100.000₫", "200.000₫"
 let dlg = null, cv = null, g = null, raf = 0, last = 0, cur = null, id = null, over = null;
 const parts = [];
 
-const loadBest = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY) || "{}"); } catch { return {}; } };
+/** Each game's best score so far (the field's minimap greys the booths already played). */
+export const loadBest = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY) || "{}"); } catch { return {}; } };
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
