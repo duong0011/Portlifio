@@ -1,7 +1,7 @@
 // A13's picture shell (src/festival/sparkArt.ts): a portrait becomes a spark drawing of its lines, not its pixels.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SPARK, sparkArt } from "../src/festival/sparkArt.ts";
+import { SPARK, SPARK_ART, sparkArt, subjectWindow } from "../src/festival/sparkArt.ts";
 
 /** A plain portrait: a pale wall, dark hair round a skin-toned face with dark eyes and red lips, a white dress. */
 function portrait(M = 256) {
@@ -33,4 +33,26 @@ test("a portrait becomes a few thousand sparks along its lines, coloured by what
   }
   // a drawing, not a photo: far fewer sparks than the picture has pixels in the subject
   assert.ok(art.n < M * M * 0.06);
+});
+
+test("the eyes and the mouth are drawn on their own, with dark space round them", () => {
+  const M = 256, art = sparkArt(portrait(M), M);
+  const of = (k: number) => [...art.kind.keys()].filter((i) => art.kind[i] === k).map((i) => [art.xy[i * 2], art.xy[i * 2 + 1]]);
+  const eyes = of(SPARK.eyes), lips = of(SPARK.lips), face = of(SPARK.face);
+  // the eyes where they are (u ±0.05, v 0.36: y 0.14 on the picture), not on the mouth
+  assert.ok(eyes.length >= 4, `eye sparks ${eyes.length}`);
+  for (const [x, y] of eyes) assert.ok(Math.abs(Math.abs(x) - 0.05) < 0.04 && Math.abs(y - 0.14) < 0.05, `eye spark at ${x}, ${y}`);
+  assert.ok(lips.length >= 4, `mouth sparks ${lips.length}`);
+  // the face's own sparks keep off them
+  const clear = SPARK_ART.features.clear * 0.9;
+  for (const [x, y] of face) for (const [ex, ey] of [...eyes, ...lips]) assert.ok(Math.hypot(x - ex, y - ey) > clear - 0.01, `face spark at ${x}, ${y} next to a feature`);
+});
+
+test("the portrait is looked at closer: head to shoulders", () => {
+  const w = subjectWindow(portrait(256), 256);
+  assert.ok(w.size >= 0.5 && w.size < 1, `size ${w.size}`);
+  assert.ok(w.x >= 0 && w.y >= 0 && w.x + w.size <= 1 && w.y + w.size <= 1);
+  // the head (hair from v 0.11) is inside, near the top
+  assert.ok(w.y < 0.11 && w.y > 0.03, `top ${w.y}`);
+  assert.ok(Math.abs(w.x + w.size / 2 - 0.5) < 0.02, "centred");
 });

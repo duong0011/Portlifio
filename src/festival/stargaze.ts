@@ -30,12 +30,13 @@ const VIEW = { yaw: 70 * DEG, pitchMin: 5 * DEG, pitchMax: 75 * DEG, sens: 0.002
 const GAZE_DONE = 4;
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 /** The layout of the sky from the bench (degrees): the skyline is what stands over `near` metres away; the stars keep
- *  `starsOver` above it, the heart `heartOver` (its foot), the shells' sparks `shellsOver`, the picture `pictureOver`;
+ *  `starsOver` above it, the heart `heartOver` (its foot), the picture `pictureOver`; a shell's middle `shellsOver`,
+ *  its whole sphere `shellClear` and its falling stars (skyshow's DROOP) `sparksOver` over the skyline under it;
  *  the moon goes `moon.side` to the side of the heading where the city is lower, `moon.el` up; nothing comes within
  *  `moonGap` of its disc. Taurus and Virgo `k` times their home size, `gap` apart, `bright` times as bright; the heart
- *  `heartK` times. The portrait no smaller than `pictureMin`. */
-const LAYOUT = { near: 25, starsOver: 7, heartOver: 4, shellsOver: 4, droop: 2.5, pictureOver: 3, moon: { side: 42, el: 44 }, moonGap: 8,
-  starGap: 3, k: 2.7, gap: 6, bright: 1.35, heartK: 2, heartGap: 3, pictureMin: 16 };
+ *  `heartK` times. The portrait no smaller than `pictureMin`. The skyline is measured `sliceMs` a frame. */
+const LAYOUT = { near: 25, starsOver: 7, heartOver: 4, shellsOver: 7, shellClear: 3, sparksOver: 1.5, pictureOver: 3, moon: { side: 42, el: 44 }, moonGap: 8,
+  starGap: 3, k: 2.7, gap: 6, bright: 1.35, heartK: 2, heartGap: 3, pictureMin: 16, sliceMs: 6 };
 
 const css = `
 dialog.fest-stargaze{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:#f4ead2;font:13px Inter,sans-serif;pointer-events:none;z-index:20;overflow:hidden}
@@ -56,10 +57,26 @@ const azOf = (yaw: number) => wrap(Math.PI - yaw) / DEG;
 const yawOfAz = (az: number) => wrap(Math.PI - az * DEG);
 
 /** The skyline seen from `eye`: per whole degree of yaw (index yaw° + 180), the highest elevation (rad) of anything
- *  standing over `near` metres away (the city, the bridge, the stage's poles), from its vertices. */
+ *  standing over `near` metres away (the city, the bridge, its pylons and stay cables, the stage's poles), from its
+ *  vertices and from points along its edges a degree apart (a long cable or roof edge rises between its corners). */
 export function measureSkyline(scene: Scene, eye: Vector3, near = LAYOUT.near) {
+  const it = skylineSteps(scene, eye, near);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+export type Skyline = { bins: Float32Array; top: (yaw: number, half?: number) => number; verts: number; ms: number };
+/** measureSkyline a little at a time: it yields every few thousand vertices or edges, so a caller can spread it over
+ *  frames; `ms` is the time it worked. */
+export function* skylineSteps(scene: Scene, eye: Vector3, near = LAYOUT.near): Generator<void, Skyline> {
   const bins = new Float32Array(361).fill(-Math.PI / 2);
-  const t0 = performance.now();
+  let busy = 0, t0 = performance.now(), work = 0;
+  /** A yield every so much work (the time worked so far is counted, not the time waited). */
+  function* pause(n: number) {
+    work += n;
+    if (work < 20000) return;
+    work = 0; busy += performance.now() - t0;
+    yield;
+    t0 = performance.now();
+  }
   let verts = 0;
   for (const m of scene.meshes) {
     if (!m.isEnabled() || !m.isVisible || /^(sky_|skyshow|stargaze|fest_marker)/.test(m.name)) continue;
@@ -71,18 +88,45 @@ export function measureSkyline(scene: Scene, eye: Vector3, near = LAYOUT.near) {
     const thin = m instanceof Mesh && m.thinInstanceCount > 0 ? m.thinInstanceGetWorldMatrices() : null;
     const mats = thin ? thin.map((t) => t.multiply(m.getWorldMatrix())) : [m.getWorldMatrix()];
     if (mats.length > 400) continue;
+    const idx = m.getIndices(), n = pos.length / 3;
+    const X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), A = new Float32Array(n);
+    const mark = (x: number, y: number, z: number) => {
+      if (y <= 0) return;
+      const h = Math.hypot(x, z);
+      if (h < near) return;
+      const k = Math.round(Math.atan2(x, z) / DEG) + 180, el = Math.atan2(y, h);
+      if (el > bins[k]) bins[k] = el;
+    };
     for (const M of mats) {
       const W = M.m;
-      for (let i = 0; i < pos.length; i += 3) {
+      for (let v = 0, i = 0; v < n; v++, i += 3) {
         const x = pos[i], y = pos[i + 1], z = pos[i + 2];
-        const wy = W[1] * x + W[5] * y + W[9] * z + W[13];
-        if (wy <= eye.y) continue;
-        const wx = W[0] * x + W[4] * y + W[8] * z + W[12] - eye.x, wz = W[2] * x + W[6] * y + W[10] * z + W[14] - eye.z;
-        const h = Math.hypot(wx, wz);
-        if (h < near) continue;
-        verts++;
-        const k = Math.round(Math.atan2(wx, wz) / DEG) + 180, el = Math.atan2(wy - eye.y, h);
-        if (el > bins[k]) bins[k] = el;
+        X[v] = W[0] * x + W[4] * y + W[8] * z + W[12] - eye.x;
+        Y[v] = W[1] * x + W[5] * y + W[9] * z + W[13] - eye.y;
+        Z[v] = W[2] * x + W[6] * y + W[10] * z + W[14] - eye.z;
+        A[v] = Math.atan2(X[v], Z[v]);
+        if (Y[v] > 0) { verts++; mark(X[v], Y[v], Z[v]); }
+        if ((v & 4095) === 4095) yield* pause(4096);
+      }
+      if (!idx) continue;
+      for (let t = 0; t + 2 < idx.length; t += 3) for (let e = 0; e < 3; e++) {
+        if (e === 0 && (t & 8191) === 8190) yield* pause(4096);
+        const a = idx[t + e], b = idx[t + ((e + 1) % 3)];
+        if (Y[a] <= 0 && Y[b] <= 0) continue;
+        let dA = A[b] - A[a];
+        if (dA > Math.PI) dA -= 2 * Math.PI; else if (dA < -Math.PI) dA += 2 * Math.PI;
+        if (Math.abs(dA) <= DEG) continue;
+        const steps = Math.ceil(Math.abs(dA) / DEG);
+        // nothing along it can rise over atan(its top / its nearest reach): skip it if the skyline there is higher already
+        const dx = X[b] - X[a], dz = Z[b] - Z[a], f0 = Math.max(0, Math.min(1, -(X[a] * dx + Z[a] * dz) / (dx * dx + dz * dz)));
+        const ub = Math.atan2(Math.max(Y[a], Y[b]), Math.hypot(X[a] + dx * f0, Z[a] + dz * f0));
+        let low = Math.PI;
+        for (let s = 0; s <= steps && low >= ub; s++) low = Math.min(low, bins[((Math.round((A[a] + (dA * s) / steps) / DEG) + 540) % 360)]);
+        if (low >= ub) continue;
+        for (let s = 1; s < steps; s++) {
+          const f = s / steps;
+          mark(X[a] + (X[b] - X[a]) * f, Y[a] + (Y[b] - Y[a]) * f, Z[a] + (Z[b] - Z[a]) * f);
+        }
       }
     }
   }
@@ -93,7 +137,7 @@ export function measureSkyline(scene: Scene, eye: Vector3, near = LAYOUT.near) {
     for (let k = a; k <= b; k++) mx = Math.max(mx, bins[((((k + 180) % 360) + 360) % 360)]);
     return Math.max(0, mx);
   };
-  return { bins, top, verts, ms: performance.now() - t0 };
+  return { bins, top, verts, ms: busy + performance.now() - t0 };
 }
 
 export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
@@ -124,14 +168,14 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
   // ------------------------------------------------------------ the sky from the bench, laid out once sat
   type Pose = { az: number; el: number; k: number };
   type Layout = {
-    eye: Vector3; skyline: ReturnType<typeof measureSkyline>; moon: { yaw: number; el: number; dir: Vector3; r: number };
+    eye: Vector3; skyline: Skyline; moon: { yaw: number; el: number; dir: Vector3; r: number };
     cons: Pose[]; stars: Vector3[]; heart: Pose & { dir: Vector3; r: number }; picture: Vector3; pictureTall: number; pitch: number; ms: number;
   };
   let lay: Layout | null = null;
+  let measuring: Generator<void, Skyline> | null = null, measuringEye = Vector3.Zero();
   const D = (az: number, el: number) => dirOf(yawOfAz(az), el * DEG);
-  function layOut(eye: Vector3): Layout {
+  function layOut(eye: Vector3, line: Skyline): Layout {
     const t0 = performance.now();
-    const line = measureSkyline(scene, eye);
     const top = (az: number, half: number) => line.top(yawOfAz(az), half * DEG) / DEG;   // the skyline, degrees
     const hAz = azOf(fwYaw);
     // the moon: up and to the side where the city is lower
@@ -190,17 +234,18 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
       }
       if (last) break;
     }
-    return { eye: eye.clone(), skyline: line, moon, cons, stars, heart, picture, pictureTall, pitch, ms: performance.now() - t0 };
+    return { eye: eye.clone(), skyline: line, moon, cons, stars, heart, picture, pictureTall, pitch, ms: line.ms + performance.now() - t0 };
   }
 
   // ------------------------------------------------------------ the stargazer's fireworks
   let othersFrom = 0;   // the sky clock when its other shells stopped going up
   let heartHush: number | null = null;   // ... and the heart (for the portrait)
   const show = createSkyShow(scene, view, {
-    shellOk(d, R, pic) {
+    shellOk(d, R, droop, pic) {
       if (!lay) return false;
-      const el = elOf(d), top = lay.skyline.top(yawOf(d), R / Math.max(0.2, Math.cos(el)));
-      if (el - R - LAYOUT.droop * DEG < top + DEG || el < top + LAYOUT.shellsOver * DEG) return false;   // all of it over the city
+      const el = elOf(d), y = yawOf(d), top = lay.skyline.top(y, R / Math.max(0.2, Math.cos(el)) + DEG);
+      if (el - R < top + LAYOUT.shellClear * DEG || el - R - droop < top + LAYOUT.sparksOver * DEG) return false;   // all of it over the city
+      if (el < lay.skyline.top(y, 2 * DEG) + LAYOUT.shellsOver * DEG) return false;
       if (angle(d, lay.moon.dir) - R - lay.moon.r < LAYOUT.moonGap * DEG) return false;
       if (lay.stars.some((s) => angle(d, s) < R + LAYOUT.starGap * DEG)) return false;
       if (angle(d, lay.heart.dir) < R + lay.heart.r + LAYOUT.starGap * DEG) return false;
@@ -264,9 +309,15 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
   };
   const tick = () => {
     const on = ready(), dt = Math.min(0.05, engine.getDeltaTime() / 1000);
-    // sat and the camera starting in: lay the sky out from the eyes
-    if (!lay && player.gaze > 0 && player.eye) {
-      lay = layOut(player.eye);
+    // sat and the camera starting in: measure the skyline from the eyes, a few ms a frame, then lay the sky out
+    if (!lay && !measuring && player.gaze > 0 && player.eye) { measuringEye = player.eye.clone(); measuring = skylineSteps(scene, measuringEye); }
+    let line: Skyline | null = null;
+    for (const t0 = performance.now(); measuring && !line && performance.now() - t0 < LAYOUT.sliceMs;) {
+      const r = measuring.next();
+      if (r.done) { line = r.value; measuring = null; }
+    }
+    if (line) {
+      lay = layOut(measuringEye, line);
       pitchTo = lay.pitch;
       othersFrom = sky.show.clock; sky.show.hush("others", othersFrom);   // sky.ts's low shells rest while seated
     }

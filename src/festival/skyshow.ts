@@ -11,7 +11,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { sparkArt, type SparkArt } from "./sparkArt.ts";
+import { sparkArt, subjectWindow, type SparkArt } from "./sparkArt.ts";
 
 /** The portrait the picture shell draws (served from public/). Missing: no picture shell (a warning in dev). */
 export const STARGAZE_PICTURE = "assets/stargaze/picture.webp";
@@ -24,9 +24,15 @@ export const SHELL = { gap: [1, 2], rise: 0.7, radius: [5, 8], slots: 6, sparks:
 /** The shell kinds and how long each one's stars live (s; the shader's lifeOf has the same numbers). */
 export const SHELL_TYPES = ["peony", "chrysanthemum", "ring", "willow", "palm", "crossette", "strobe", "crackle", "comet", "heart", "star", "multibreak", "kamuro"] as const;
 const LIFE = [2.4, 2.8, 2.2, 3.8, 2.8, 2.6, 2.8, 2.6, 2.6, 2.6, 2.6, 3.0, 4.2];
+/** How fast each kind's stars fall (rad/s², at the shells' distance), and so how far (rad) below its burst sphere they
+ *  are still seen (by 0.85 of its life, faded to a few percent), which stargaze.ts keeps over the skyline. */
+const GRAVITY = [0.035, 0.035, 0.02, 0.022, 0.035, 0.035, 0.035, 0.035, 0.035, 0.012, 0.015, 0.035, 0.018];
+export const DROOP = LIFE.map((l, i) => 0.5 * GRAVITY[i] * (0.85 * l) ** 2);
 /** The picture: first launch this long after looking up, then every; its height in degrees; its timeline (s after the
- *  burst: the sparks fly in by fly, hold until hold, fall until end; the rocket rises for rise before the burst). */
-export const PICTURE = { first: [3.5, 5], every: [25, 30], tall: 24, rise: 1, fly: 1.45, hold: 5.45, end: 7.8, trail: 3, glitter: 260 };
+ *  burst: the sparks fly in by fly, hold until hold, fall until end; the rocket rises for rise before the burst). The
+ *  features (eyes, brows, lips) are this much bigger and twinkle this much (the rest 0.28, and crackle). */
+export const PICTURE = { first: [3.5, 5], every: [25, 30], tall: 24, rise: 1, fly: 1.45, hold: 5.45, end: 7.8, trail: 3, glitter: 260,
+  feature: { size: 0.4, twinkle: 0.06 } };
 const PALETTE = [[1, 0.78, 0.3], [1, 0.3, 0.25], [0.35, 1, 0.5], [0.35, 0.85, 1], [1, 0.35, 0.85], [0.95, 0.95, 1], [1, 0.55, 0.15], [0.65, 0.45, 1]];
 
 const FRAG = `
@@ -58,6 +64,10 @@ float lifeOf(float k) {
   ${LIFE.map((l, i) => `if (k < ${i}.5) return ${l.toFixed(2)};`).join(" ")}
   return 3.0;
 }
+float gravityOf(float k) {
+  ${GRAVITY.map((g, i) => `if (k < ${i}.5) return ${g.toFixed(3)};`).join(" ")}
+  return 0.035;
+}
 void main() {
   vec4 sh = vec4(0.0, 0.0, 1.0, -1000.0), co = vec4(1.0), kd = vec4(0.0);
   for (int i = 0; i < ${SHELL.slots}; i++) if (abs(float(i) - info.x) < 0.5) { sh = uShell[i]; co = uCol[i]; kd = uKind[i]; }
@@ -74,7 +84,7 @@ void main() {
     al = (t < -${SHELL.rise.toFixed(2)} || t > 0.05) ? 0.0 : 0.9 * (1.0 - lag * 4.0);
     col = vec3(1.0, 0.8, 0.5); size = 0.0045;
   } else if (t > 0.0) {
-    float life = lifeOf(type), sp = 3.5, g = 0.035, trailK = 0.0, on = 1.0;
+    float life = lifeOf(type), g = gravityOf(type), sp = 3.5, trailK = 0.0, on = 1.0;
     vec3 d = position, extra = vec3(0.0);
     if (type < 0.5) {                      // peony
     } else if (type < 1.5) {               // chrysanthemum: gold trails turning to the colour
@@ -85,13 +95,13 @@ void main() {
       vec2 q = vec2(cos(a), sin(a) * sq);
       q = vec2(q.x * cos(tilt) - q.y * sin(tilt), q.x * sin(tilt) + q.y * cos(tilt));
       d = (rt * q.x + up * q.y) * mix(1.0, 0.55, inner);
-      col = mix(co.rgb, kd.yzw, inner); sp = 5.0; g = 0.02;
+      col = mix(co.rgb, kd.yzw, inner); sp = 5.0;
     } else if (type < 3.5) {               // gold willow: slow, drooping, long trails
-      sp = 2.2; g = 0.1; trailK = 1.0; col = vec3(1.0, 0.7, 0.28);
+      sp = 2.2; trailK = 1.0; col = vec3(1.0, 0.7, 0.28);
     } else if (type < 4.5) {               // palm: eight thick arms
       float aa = floor(aux.x * 8.0) / 8.0 * TAU + hash(seedS) * 2.0;
       d = (rt * cos(aa) + up * (sin(aa) * 0.85 + 0.15)) * (0.35 + 0.65 * aux.y);
-      sp = 3.0; g = 0.06; trailK = 1.0; size = 0.008;
+      sp = 3.0; trailK = 1.0; size = 0.008;
     } else if (type < 5.5) {               // crossette: six stars that each split in four
       float aa = floor(aux.x * 6.0) / 6.0 * TAU + hash(seedS) * 2.0, ts = 0.7;
       float sa = aa + floor(aux.y * 4.0) / 4.0 * TAU + 0.785;
@@ -108,21 +118,21 @@ void main() {
     } else if (type < 8.5) {               // comets: a dozen thick stars with long tails
       float arm = floor(aux.x * 12.0);
       d = normalize(vec3(hash(arm + seedS), hash(arm * 1.7 + seedS), hash(arm * 2.3 + seedS)) - 0.5) * (0.8 + 0.2 * hash(arm + 9.0));
-      on = step(aux.y, 0.12) * 1.3; trailK = 1.4; size = 0.011; g = 0.05;
+      on = step(aux.y, 0.12) * 1.3; trailK = 1.4; size = 0.011;
     } else if (type < 9.5) {               // a small heart
       float hx = 16.0 * pow(sin(a), 3.0) / 17.0, hy = (13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a)) / 17.0;
-      d = rt * hx + up * hy; sp = 4.5; g = 0.012; col = mix(vec3(1.0, 0.35, 0.5), vec3(1.0, 0.62, 0.74), aux.z);
+      d = rt * hx + up * hy; sp = 4.5; col = mix(vec3(1.0, 0.35, 0.5), vec3(1.0, 0.62, 0.74), aux.z);
     } else if (type < 10.5) {              // a five-pointed star
       float k = floor(aux.x * 10.0), f = fract(aux.x * 10.0), odd = mod(k, 2.0);
       float a1 = 1.5708 + k * 0.6283, a2 = a1 + 0.6283;
       vec2 q = mix(vec2(cos(a1), sin(a1)) * (odd < 0.5 ? 1.0 : 0.42), vec2(cos(a2), sin(a2)) * (odd < 0.5 ? 0.42 : 1.0), f);
-      d = rt * q.x + up * q.y; sp = 4.5; g = 0.015;
+      d = rt * q.x + up * q.y; sp = 4.5;
     } else if (type < 11.5) {              // multi-break: a small ball whose stars burst again
       float tb = 0.8, e1 = 1.0 - exp(-sp * t), e2 = 1.0 - exp(-5.0 * max(t - tb, 0.0));
       extra = position * R * 0.5 * e1 + normalize(vec3(aux.z, aux.w, aux.y) - 0.5) * R * 0.4 * e2;
       d = vec3(0.0); col = t < tb ? co.rgb : kd.yzw;
     } else {                               // kamuro: a silver-gold glittering drop
-      sp = 3.0; g = 0.08; trailK = 1.0; col = mix(vec3(0.92, 0.9, 1.0), vec3(1.0, 0.82, 0.5), aux.z);
+      sp = 3.0; trailK = 1.0; col = mix(vec3(0.92, 0.9, 1.0), vec3(1.0, 0.82, 0.5), aux.z);
       on = 0.7 + 0.5 * sin(uTime * 30.0 + aux.z * 60.0);
     }
     float e = 1.0 - exp(-sp * t);
@@ -152,7 +162,8 @@ vec3 palette(float k) {
   if (k < 1.5) return vec3(1.0, 0.32, 0.45);        // the lips: pink-red
   if (k < 2.5) return vec3(0.6, 0.58, 1.0);         // the hair: blue-violet
   if (k < 3.5) return vec3(0.45, 0.42, 0.95);       // the hair's fill
-  return vec3(0.82, 0.88, 1.0);                     // shoulders and dress: silver
+  if (k < 4.5) return vec3(0.82, 0.88, 1.0);        // shoulders and dress: silver
+  return vec3(1.0, 0.97, 0.9);                      // the eyes and brows: white-hot
 }
 void main() {
   float t = uT - position.z;
@@ -173,8 +184,12 @@ void main() {
     col = mix(vec3(1.0, 0.92, 0.75), palette(info.x), k);
     a = mix(0.35, 1.0, k) * info.y;
     float hold = smoothstep(${(PICTURE.fly - 0.15).toFixed(2)}, ${PICTURE.fly.toFixed(2)}, t);
+    // the features (eyes, brows, the lips) read first: bigger, and steady where the rest twinkles
+    float feature = step(4.5, info.x) + step(0.5, info.x) * step(info.x, 1.5);
+    size *= 1.0 + ${PICTURE.feature.size.toFixed(2)} * feature * k;
     // held: a twinkle, and now and then a crackle
-    a *= mix(1.0, 0.72 + 0.28 * sin(uTime * (5.0 + spark.w * 9.0) + spark.w * 60.0) + 1.3 * pow(max(0.0, sin(uTime * 11.0 + spark.w * 97.0)), 40.0), hold);
+    float tw = mix(0.28, ${PICTURE.feature.twinkle.toFixed(2)}, feature);
+    a *= mix(1.0, 1.0 - tw + tw * sin(uTime * (5.0 + spark.w * 9.0) + spark.w * 60.0) + (1.0 - feature) * 1.3 * pow(max(0.0, sin(uTime * 11.0 + spark.w * 97.0)), 40.0), hold);
     p += uU * uDist * 0.0007 * sin(uTime * 3.0 + spark.w * 20.0) * hold;
     // then they droop and fall, cooling to embers
     float f = max(0.0, t - ${PICTURE.hold.toFixed(2)});
@@ -209,8 +224,12 @@ function loadArt(): Promise<SparkArt | null> {
       const M = 256, c = document.createElement("canvas");
       c.width = c.height = M;
       const g = c.getContext("2d", { willReadFrequently: true })!;
-      const s = Math.min(img.naturalWidth, img.naturalHeight);
-      g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, M, M);
+      const s = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - s) / 2, sy = (img.naturalHeight - s) / 2;
+      g.drawImage(img, sx, sy, s, s, 0, 0, M, M);
+      // drawn again, closer: head to shoulders filling the picture, so the face reads
+      const w = subjectWindow(g.getImageData(0, 0, M, M).data, M);
+      g.clearRect(0, 0, M, M);
+      g.drawImage(img, sx + w.x * s, sy + w.y * s, w.size * s, w.size * s, 0, 0, M, M);
       return sparkArt(g.getImageData(0, 0, M, M).data, M);
     } catch {
       if (import.meta.env.DEV) console.warn(`stargaze: no picture at ${STARGAZE_PICTURE}, so no picture firework`);
@@ -246,8 +265,9 @@ export interface ShowView { yaw: number; pitch: number }
 /** Where things may go (stargaze.ts knows the skyline, the moon and the constellation). Directions are unit vectors
  *  from the eye. */
 export interface ShowPlace {
-  /** May a shell of radius R (rad) burst at d? (picture: the picture is up, keep clear of it too) */
-  shellOk(d: Vector3, R: number, picture: Vector3 | null): boolean;
+  /** May a shell of radius R (rad) burst at d, its stars seen falling `droop` (rad) under it? (picture: the picture is
+   *  up, keep clear of it too) */
+  shellOk(d: Vector3, R: number, droop: number, picture: Vector3 | null): boolean;
   /** Where the picture's middle goes, and how tall it is (degrees). */
   picture(): { dir: Vector3; tall: number };
   /** Stop the field's own fireworks (sky.ts) going up; seconds until those already up have faded. */
@@ -314,7 +334,7 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
   let picAt = -1000;   // the picture's burst time (clock)
   const picC = new Vector3(0, 0, 1), picR = new Vector3(1, 0, 0), picU = new Vector3(0, 1, 0);
   let W = 2 * Math.tan((PICTURE.tall * DEG) / 2);
-  const shells: { type: string; d: number[]; at: number; x: number; y: number; right: number; up: number; inside: boolean; r: number }[] = [];
+  const shells: { type: string; d: number[]; at: number; x: number; y: number; right: number; up: number; inside: boolean; r: number; droop: number }[] = [];
   let lastType = -1;
   /** regular → draining (no new shells; the field's hushed; waiting for all to fade) → portrait → resume (1 s) → regular */
   let state: "regular" | "draining" | "portrait" | "resume" = "regular", stateUntil = 0;
@@ -336,25 +356,25 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
   function launchShell() {
     const b = basis(), R = rand(SHELL.radius[0], SHELL.radius[1]) * DEG, tr = Math.tan(R);
     const pc = picOn() ? picC : null;
+    let type = Math.floor(Math.random() * (SHELL_TYPES.length - 1));
+    if (type >= lastType && lastType >= 0) type++;   // never the same kind twice running
     let d: Vector3 | null = null, at = { x: 0, y: 0 };
     for (let k = 0; k < 30 && !d; k++) {
       // inside the frame with room for the burst, where stargaze.ts allows (over the skyline, off the stars and moon)
       const x = rand(-1, 1) * (b.tanH - tr - 0.04), y = rand(-b.tanV + tr + 0.04, b.tanV - tr - 0.04);
       const c = b.f.add(b.r.scale(x)).add(b.u.scale(y)).normalize();
-      if (!place.shellOk(c, R, pc)) continue;
+      if (!place.shellOk(c, R, DROOP[type], pc)) continue;
       d = c; at = { x, y };
     }
     if (!d) { skipped++; return; }
     const s = slot++ % SHELL.slots, ci = Math.floor(Math.random() * PALETTE.length), col = PALETTE[ci], col2 = PALETTE[(ci + 1 + Math.floor(Math.random() * (PALETTE.length - 1))) % PALETTE.length];
-    let type = Math.floor(Math.random() * (SHELL_TYPES.length - 1));
-    if (type >= lastType && lastType >= 0) type++;   // never the same kind twice running
     lastType = type;
     const burst = clock + SHELL.rise;
     shellU.splice(s * 4, 4, d.x, d.y, d.z, burst);
     colU.splice(s * 4, 4, col[0], col[1], col[2], R);
     kindU.splice(s * 4, 4, type, col2[0], col2[1], col2[2]);
     slotEnd[s] = burst + LIFE[type] + 0.2;
-    shells.push({ type: SHELL_TYPES[type], d: [d.x, d.y, d.z], at: burst, x: at.x, y: at.y, right: Math.atan(at.x) / DEG, up: Math.atan(at.y) / DEG, inside: Math.abs(at.x) + tr < b.tanH && Math.abs(at.y) + tr < b.tanV, r: R / DEG });
+    shells.push({ type: SHELL_TYPES[type], d: [d.x, d.y, d.z], at: burst, x: at.x, y: at.y, right: Math.atan(at.x) / DEG, up: Math.atan(at.y) / DEG, inside: Math.abs(at.x) + tr < b.tanH && Math.abs(at.y) + tr < b.tanV, r: R / DEG, droop: DROOP[type] / DEG });
     if (shells.length > 200) shells.shift();
   }
   /** Our shells up now (rising, or their stars not yet faded). */
@@ -419,7 +439,8 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
     get probe() {
       return {
         clock, state, stateUntil, states: states.slice(), overlap, active: activeShells(), skyActive: place.skyActive(), shells: shells.slice(), skipped, shellPoints: ns, pictureW: W,
-        picture: pic ? { artReadyMs: artAt, sparks: pic.n, points: pic.points, launches: launches.slice(), next: nextPic, t: clock - picAt, visible: pic.mesh.isVisible } : null,
+        picture: pic ? { artReadyMs: artAt, sparks: pic.n, points: pic.points, launches: launches.slice(), next: nextPic, t: clock - picAt, visible: pic.mesh.isVisible,
+          frame: { c: picC.asArray(), r: picR.asArray(), u: picU.asArray(), W, dist: DIST } } : null,
         cpuMs: cpu.reduce((s, v) => s + v, 0) / Math.max(1, cpu.length),
       };
     },
