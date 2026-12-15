@@ -18,7 +18,8 @@ import type { Player } from "../world/player";
 import type { Sky } from "../world/sky";
 import type { LookCapture } from "../world/pointerLock";
 import type { GameHooks } from "./games.ts";
-import { PICTURE, createSkyShow } from "./skyshow.ts";
+import { PICTURE, createSkyShow, loadArt } from "./skyshow.ts";
+import type { SparkArt } from "./sparkArt.ts";
 
 /** The field's pointer lock, as the stargazing uses it (game.js passes createLookLock's). */
 export interface StarLook { capture(c: LookCapture | null): void; readonly locked: boolean }
@@ -172,8 +173,51 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
     cons: Pose[]; stars: Vector3[]; heart: Pose & { dir: Vector3; r: number }; picture: Vector3; pictureTall: number; pitch: number; ms: number;
   };
   let lay: Layout | null = null;
+  // the drawing's box on the picture, once sparkArt has made it: the picture is fitted by it (again, if laid out first)
+  let artBox: SparkArt["box"] | null = null;
+  loadArt().then((art) => {
+    if (!art) return;
+    artBox = art.box;
+    if (lay) Object.assign(lay, fitPicture(lay.skyline, lay.moon, lay.stars, lay.pitch));
+  });
   let measuring: Generator<void, Skyline> | null = null, measuringEye = Vector3.Zero();
   const D = (az: number, el: number) => dirOf(yawOfAz(az), el * DEG);
+  /** The portrait: as big as it fits (PICTURE.tall down to pictureMin) whole in the first view, nearest its middle;
+   *  the drawing's box on it (sparkArt's, once made; the whole square till then), with starGap round it, clear of every
+   *  star, its foot over the skyline, moonGap from the moon. It plays alone, the heart hushed, so it may take the
+   *  heart's place. */
+  function fitPicture(line: Skyline, moon: Layout["moon"], stars: Vector3[], pitch: number) {
+    const P = camera.getProjectionMatrix().m, tanV = 1 / P[5], tanH = 1 / P[0];
+    const b = artBox ?? { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 };
+    const f = dirOf(fwYaw, pitch), up = new Vector3(0, 1, 0), pad = Math.tan(LAYOUT.starGap * DEG);
+    const basis = (c: Vector3) => { const r = Vector3.Cross(c, up).normalize(); return { r, u: Vector3.Cross(r, c).normalize() }; };
+    const onPlane = (c: Vector3, d: Vector3) => { const { r, u } = basis(c), z = Vector3.Dot(d, c); return { x: Vector3.Dot(d, r) / z, y: Vector3.Dot(d, u) / z, z }; };
+    let picture = dirOf(fwYaw, pitch), pictureTall = LAYOUT.pictureMin;
+    for (let tall = PICTURE.tall, found = false; !found; tall -= 1) {
+      const last = tall <= LAYOUT.pictureMin, W = 2 * Math.tan((tall / 2) * DEG);
+      const bx0 = b.x0 * W, bx1 = b.x1 * W, by0 = b.y0 * W, by1 = b.y1 * W, reach = Math.atan(Math.max(Math.hypot(bx0, by0), Math.hypot(bx1, by0), Math.hypot(bx0, by1), Math.hypot(bx1, by1)));
+      let best = Infinity;
+      for (let dy = -40; dy <= 40; dy += 1) for (let de = -25; de <= 30; de += 1) {
+        const c = dirOf(fwYaw + dy * DEG, pitch + de * DEG), el = elOf(c);
+        const foot = Math.atan2(c.y + by0 * Math.cos(el), Math.hypot(c.x, c.z) - by0 * Math.sin(el));   // the drawing's lowest point
+        if (foot < line.top(yawOf(c), Math.atan(Math.max(-bx0, bx1)) / Math.cos(el)) + LAYOUT.pictureOver * DEG) continue;
+        if (angle(c, moon.dir) - reach - moon.r < LAYOUT.moonGap * DEG) continue;
+        if (stars.some((d) => { const q = onPlane(c, d); return q.z > 0 && q.x > bx0 - pad && q.x < bx1 + pad && q.y > by0 - pad && q.y < by1 + pad; })) continue;
+        // its corners in the first view's frame (the last size tried: as little out of it as can be)
+        const { r, u } = basis(c);
+        let out = 0;
+        for (const [x, y] of [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]]) {
+          const q = onPlane(f, c.add(r.scale(x)).add(u.scale(y)));
+          out += Math.max(0, Math.abs(q.x) - tanH * 0.98) + Math.max(0, Math.abs(q.y) - tanV * 0.98) + (q.z <= 0 ? 10 : 0);
+        }
+        if (out > 0 && !last) continue;
+        const cost = out * 10 + angle(c, f);
+        if (cost < best) { best = cost; picture = c; pictureTall = tall; found = true; }
+      }
+      if (last) break;
+    }
+    return { picture, pictureTall };
+  }
   function layOut(eye: Vector3, line: Skyline): Layout {
     const t0 = performance.now();
     const top = (az: number, half: number) => line.top(yawOfAz(az), half * DEG) / DEG;   // the skyline, degrees
@@ -206,34 +250,7 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
     // the view: everything from the heart's foot to the figures' top in the frame, the skyline low in it
     const P = camera.getProjectionMatrix().m, tanV = 1 / P[5], tanH = 1 / P[0], vfov = 2 * Math.atan(tanV);
     const pitch = Math.min(((heartEl - hw / 2) * DEG + Math.max(hi, moon.el)) / 2, line.top(fwYaw, 30 * DEG) + vfov / 2 - 3 * DEG);
-    // the portrait: as big as it fits (PICTURE.tall down to pictureMin) whole in that first view, nearest its middle;
-    // its square (with starGap round it) clear of every star, its foot over the skyline, moonGap from the moon. It
-    // plays alone, the heart hushed, so it may take the heart's place.
-    const f = dirOf(fwYaw, pitch), up = new Vector3(0, 1, 0), pad = Math.tan(LAYOUT.starGap * DEG);
-    const basis = (c: Vector3) => { const r = Vector3.Cross(c, up).normalize(); return { r, u: Vector3.Cross(r, c).normalize() }; };
-    const onPlane = (c: Vector3, d: Vector3) => { const { r, u } = basis(c), z = Vector3.Dot(d, c); return { x: Vector3.Dot(d, r) / z, y: Vector3.Dot(d, u) / z, z }; };
-    let picture = dirOf(fwYaw, pitch), pictureTall = PICTURE.tall;
-    for (let tall = PICTURE.tall, found = false; !found; tall -= 1) {
-      const last = tall <= LAYOUT.pictureMin, half = Math.tan((tall / 2) * DEG);
-      let best = Infinity;
-      for (let dy = -40; dy <= 40; dy += 1) for (let de = -25; de <= 30; de += 1) {
-        const c = dirOf(fwYaw + dy * DEG, pitch + de * DEG), el = elOf(c);
-        if (el / DEG - tall / 2 < line.top(yawOf(c), ((tall / 2) * DEG) / Math.cos(el)) / DEG + LAYOUT.pictureOver) continue;
-        if (angle(c, moon.dir) - Math.SQRT2 * half - moon.r < LAYOUT.moonGap * DEG) continue;
-        if (stars.some((d) => { const q = onPlane(c, d); return q.z > 0 && Math.abs(q.x) < half + pad && Math.abs(q.y) < half + pad; })) continue;
-        // its corners in the first view's frame (the last size tried: as little out of it as can be)
-        const { r, u } = basis(c);
-        let out = 0;
-        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-          const q = onPlane(f, c.add(r.scale(a * half)).add(u.scale(b * half)));
-          out += Math.max(0, Math.abs(q.x) - tanH * 0.98) + Math.max(0, Math.abs(q.y) - tanV * 0.98) + (q.z <= 0 ? 10 : 0);
-        }
-        if (out > 0 && !last) continue;
-        const cost = out * 10 + angle(c, f);
-        if (cost < best) { best = cost; picture = c; pictureTall = tall; found = true; }
-      }
-      if (last) break;
-    }
+    const { picture, pictureTall } = fitPicture(line, moon, stars, pitch);
     return { eye: eye.clone(), skyline: line, moon, cons, stars, heart, picture, pictureTall, pitch, ms: line.ms + performance.now() - t0 };
   }
 
@@ -362,7 +379,7 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
           skylineTop: l.skyline.top(fwYaw, 45 * DEG) * D,
           moon: { yaw: l.moon.yaw * D, az: azOf(l.moon.yaw), el: l.moon.el * D, r: l.moon.r * D, home: sky.moon.home, now: { ...sky.moon.pose } },
           stars: l.stars.map((d) => ({ yaw: yawOf(d) * D, el: elOf(d) * D, overSkyline: (elOf(d) - l.skyline.top(yawOf(d), 1.5 * DEG)) * D, fromMoonDisc: (angle(d, l.moon.dir) - l.moon.r) * D, dir: [d.x, d.y, d.z] })),
-          picture: { tall: l.pictureTall, yaw: yawOf(l.picture) * D, el: elOf(l.picture) * D, footOverSkyline: (elOf(l.picture) - (l.pictureTall / 2) * DEG - l.skyline.top(yawOf(l.picture), ((l.pictureTall / 2) * DEG) / Math.cos(elOf(l.picture)))) * D, fromMoonDisc: (angle(l.picture, l.moon.dir) - l.moon.r) * D - (l.pictureTall / 2) * Math.SQRT2, fromStars: Math.min(...l.stars.map((s) => angle(s, l.picture))) * D, dir: [l.picture.x, l.picture.y, l.picture.z] },
+          picture: { tall: l.pictureTall, box: artBox, figureTall: artBox ? 2 * Math.atan(Math.tan((l.pictureTall / 2) * DEG) * (artBox.y1 - artBox.y0)) * D : null, yaw: yawOf(l.picture) * D, el: elOf(l.picture) * D, fromMoonDisc: (angle(l.picture, l.moon.dir) - l.moon.r) * D - (l.pictureTall / 2) * Math.SQRT2, fromStars: Math.min(...l.stars.map((s) => angle(s, l.picture))) * D, dir: [l.picture.x, l.picture.y, l.picture.z] },
           pitch: l.pitch * D,
           constellations: sky.constellations.home.map((h, i) => ({ name: ["taurus", "virgo"][i], home: { az: h.az, el: h.el, span: h.span }, now: { az: l.cons[i].az, el: l.cons[i].el, k: l.cons[i].k, span: [h.span[0] * l.cons[i].k, h.span[1] * l.cons[i].k] } })),
           heart: { home: sky.show.heart.home, now: { az: l.heart.az, el: l.heart.el, k: l.heart.k, width: sky.show.heart.home.width * l.heart.k }, dir: [l.heart.dir.x, l.heart.dir.y, l.heart.dir.z], r: l.heart.r * D },

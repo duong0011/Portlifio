@@ -1,14 +1,14 @@
-// A portrait turned into a firework drawing (A13's picture shell, festival/skyshow.ts): not the photo, its lines. On the
-// CPU, once: the subject is found (the dark hair and the skin, the largest blobs near the middle, grown a little; the
-// pale wall and background around them are left out), its lines are drawn out of the luminance (Sobel edges and a
-// difference of Gaussians for the dark strokes: eyes, brows, the smile), and sparks are spread along them a set distance
-// apart, with a sparse fill over the dark hair. The features (eyes, brows, the mouth) are drawn on their own, denser,
-// with the face's sparks kept off them so dark space frames them. Each spark gets a kind the shader colours as a
-// firework: warm gold for the face, pink-red for the lips, white for the eyes and brows, blue-violet for the hair,
-// silver for the shoulders and dress.
+// A portrait turned into a firework drawing (A13's picture shell, festival/skyshow.ts). The lines come from a clean
+// line-art of the portrait (white strokes on black, drawn over the photo and aligned to it), not from the photo itself:
+// on the CPU, once, the strokes are thresholded, thinned to a one-pixel skeleton (Zhang-Suen), and the skeleton walked
+// stroke by stroke with a spark every couple of pixels (a tiny jitter only, so the lines stay crisp). The photo only
+// says what each spark draws, from its colour round the point: dark is hair, skin tone the face, red the lips, the dark
+// strokes inside the face the eyes and brows, near white below the face the dress. The shader colours them as a
+// firework: warm gold-white for the face, pink-red for the lips, white-hot for the eyes and brows, blue-violet and
+// silver for the hair, soft white for the dress.
 
 /** What a spark draws (the shader's palette): */
-export const SPARK = { face: 0, lips: 1, hair: 2, hairFill: 3, body: 4, eyes: 5 } as const;
+export const SPARK = { face: 0, lips: 1, hair: 2, hairLight: 3, dress: 4, eyes: 5 } as const;
 
 export interface SparkArt {
   /** Sparks. */
@@ -17,42 +17,26 @@ export interface SparkArt {
   xy: Float32Array;
   /** SPARK kind per spark. */
   kind: Uint8Array;
-  /** How strong its line is, 0.5..1.5 (brightness). */
+  /** How bright, 0..1.5. */
   w: Float32Array;
+  /** The sparks' spacing along the strokes (of the picture's side). */
+  step: number;
+  /** The drawing's bounds on the picture (-0.5..0.5, y up). */
+  box: { x0: number; x1: number; y0: number; y1: number };
 }
 
-/** Tuning: the subject (darkness of hair, colour of skin), the lines kept (percentiles of edge strength inside the
- *  subject and below it), how many sparks, never closer than minGap (of the picture). */
-export const SPARK_ART = { hairDark: 0.55, skinSat: 0.12, grow: 0.035, target: 1950, fill: 2.6, minGap: 0.008,
-  /** Each part's share of the sparks and the share of its strongest line pixels drawn from: the skin (face, neck,
-   *  arms: its features are fainter, so more of them), the hair, the shoulders and dress; the rest fills the hair. */
-  parts: { skin: [0.42, 0.85], hair: [0.32, 0.55], body: [0.14, 0.3] } as Record<"skin" | "hair" | "body", [number, number]>,
-  /** Lips: this much redder than green, this saturated, not dark. */
-  lips: { red: 1.45, sat: 0.26, light: 0.3 },
-  /** The features (eyes, brows, the mouth): dark strokes this strong (DoG) inside the face, at least this far (of the
-   *  picture) inside its outline; sparks along them this far apart (of the picture); and the face's own sparks kept
-   *  this far (of the picture) off them, so dark space frames them. Strokes this near the lips draw the mouth; the
- *  eyes and brows are this far (of the picture) over the lips at least. */
-  features: { dark: 0.1, inset: 0.02, spacing: 0.008, clear: 0.03, mouth: 0.07, above: 0.04, min: 6 } };
-
-function blur(src: Float32Array, M: number, sigma: number) {
-  const r = Math.max(1, Math.ceil(sigma * 2.5)), k: number[] = [];
-  let sum = 0;
-  for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); k.push(v); sum += v; }
-  for (let i = 0; i < k.length; i++) k[i] /= sum;
-  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
-  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
-    let a = 0;
-    for (let i = -r; i <= r; i++) a += src[y * M + Math.min(M - 1, Math.max(0, x + i))] * k[i + r];
-    tmp[y * M + x] = a;
-  }
-  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
-    let a = 0;
-    for (let i = -r; i <= r; i++) a += tmp[Math.min(M - 1, Math.max(0, y + i)) * M + x] * k[i + r];
-    out[y * M + x] = a;
-  }
-  return out;
-}
+/** Tuning: a stroke is brighter than `stroke` (0..1); about `target` sparks, `step` px apart (at least, at most; at
+ *  the line-art's own size, 1024), jittered at most `jitter` px. The photo's colour round each point (a square `look`
+ *  of the photo's side across): hair darker than `dark`; skin this saturated and lit; lips this much redder than
+ *  green; dress this pale. The face is the skin with its holes closed (`close`), kept `inset` inside its outline; the
+ *  eyes and brows are its dark strokes `eyesOver` to `eyesBand` (of the side) over the lips (over the nose, under the
+ *  hairline); the features'
+ *  sparks no nearer than `featureGap` px. */
+export const SPARK_ART = { stroke: 0.5, target: 8500, step: [1.8, 3] as [number, number], jitter: 0.5,
+  look: 0.007, dark: 0.3, skin: { sat: 0.12, light: 0.3 }, lips: { red: 1.45, sat: 0.26, light: 0.3 }, pale: 0.72,
+  close: 0.025, inset: 0.012, eyesOver: 0.045, eyesBand: 0.15, featureGap: 3,
+  /** Brightness: the lines, the features (eyes, brows, lips). */
+  w: { line: 0.85, feature: 0.95 } };
 
 /** A binary mask grown by r pixels (a square max filter, by running counts). */
 function grow(m: Uint8Array, M: number, r: number) {
@@ -75,12 +59,13 @@ function grow(m: Uint8Array, M: number, r: number) {
   }
   return out;
 }
-
-function percentile(vals: number[], p: number) {
-  if (!vals.length) return Infinity;
-  const s = vals.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(p * s.length))];
-}
+const shrink = (m: Uint8Array, M: number, r: number) => {
+  const inv = new Uint8Array(m.length);
+  for (let i = 0; i < m.length; i++) inv[i] = m[i] ? 0 : 1;
+  const g = grow(inv, M, r);
+  for (let i = 0; i < m.length; i++) inv[i] = g[i] ? 0 : 1;
+  return inv;
+};
 
 /** A small seeded random (mulberry32). */
 function rng(seed: number) {
@@ -88,190 +73,257 @@ function rng(seed: number) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-/** The subject of a square RGBA image M×M: the dark hair and the skin, the largest blobs near the middle (or, found
- *  nothing, a centred oval), and its box (pixels). */
-function findSubject(rgba: ArrayLike<number>, M: number, o: typeof SPARK_ART) {
-  const N = M * M;
-  const L = new Float32Array(N), S = new Float32Array(N), red = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    const r = rgba[i * 4] / 255, g = rgba[i * 4 + 1] / 255, b = rgba[i * 4 + 2] / 255;
-    L[i] = 0.299 * r + 0.587 * g + 0.114 * b;
-    S[i] = Math.max(r, g, b) - Math.min(r, g, b);
-    red[i] = r / Math.max(0.05, g);
+/** The strokes of a white-on-black line-art (RGBA, M×M): 1 where brighter than `level` (the border left clear). */
+export function strokes(rgba: ArrayLike<number>, M: number, level = SPARK_ART.stroke) {
+  const m = new Uint8Array(M * M), t = level * 255 * 3;
+  for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) {
+    const i = y * M + x;
+    if (rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] > t) m[i] = 1;
   }
-  const L1 = blur(L, M, M / 256), L2 = blur(L, M, (M * 2.5) / 256);
-  // ------------------------------------------------ the subject: hair and skin, the big blobs near the middle
-  const hair = new Uint8Array(N), skin = new Uint8Array(N), seed = new Uint8Array(N);
-  for (let i = 0; i < N; i++) {
-    hair[i] = 1 - L1[i] > o.hairDark ? 1 : 0;
-    const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
-    skin[i] = S[i] > o.skinSat && r > g && g >= b * 0.9 && L1[i] > 0.3 ? 1 : 0;
-    seed[i] = hair[i] || skin[i] ? 1 : 0;
-  }
-  const label = new Int32Array(N).fill(-1), core = new Uint8Array(N), queue = new Int32Array(N);
-  for (let s = 0; s < N; s++) {
-    if (!seed[s] || label[s] >= 0) continue;
-    let head = 0, tail = 0, cx = 0, cy = 0;
-    queue[tail++] = s; label[s] = s;
-    while (head < tail) {
-      const i = queue[head++], x = i % M, y = (i / M) | 0;
-      cx += x; cy += y;
-      for (const j of [x > 0 ? i - 1 : -1, x < M - 1 ? i + 1 : -1, y > 0 ? i - M : -1, y < M - 1 ? i + M : -1]) {
-        if (j >= 0 && seed[j] && label[j] < 0) { label[j] = s; queue[tail++] = j; }
-      }
-    }
-    cx /= tail * M; cy /= tail * M;
-    if (tail >= N * 0.004 && cx > 0.15 && cx < 0.85 && cy > 0.1 && cy < 0.85) for (let k = 0; k < tail; k++) core[queue[k]] = 1;
-  }
-  let x0 = M, x1 = 0, y0 = M, y1 = 0, area = 0, mx = 0;
-  for (let i = 0; i < N; i++) if (core[i]) { const x = i % M, y = (i / M) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); area++; mx += x; }
-  if (!area) {   // nothing found: a centred oval
-    for (let i = 0; i < N; i++) { const x = (i % M) / M - 0.5, y = ((i / M) | 0) / M - 0.45; if (x * x / 0.09 + y * y / 0.16 < 1) core[i] = 1; }
-    x0 = M * 0.2; x1 = M * 0.8; y0 = M * 0.05; y1 = M * 0.85; mx = M / 2; area = 1;
-  } else mx /= area;
-  return { L, L1, L2, S, red, hair, skin, core, x0, x1, y0, y1, mx };
+  return m;
 }
 
-/** The spark drawing of a square RGBA image M×M (about 256 is plenty). */
-export function sparkArt(rgba: ArrayLike<number>, M: number, opts: Partial<typeof SPARK_ART> = {}): SparkArt {
-  const o = { ...SPARK_ART, ...opts }, N = M * M, rand = rng(1254);
-  const { L1, L2, S, red, hair, skin, core, x0, x1, y0, y1, mx } = findSubject(rgba, M, o);
-  const face = grow(core, M, Math.round(o.grow * M));
-  // below the head: the shoulders and the dress, a trapezoid widening to the bottom
-  const body = new Uint8Array(N), cyB = y0 + (y1 - y0) * 0.6, hw0 = (x1 - x0) * 0.45, hw1 = (x1 - x0) * 0.8;
-  for (let y = Math.floor(cyB); y < M; y++) {
-    const hw = hw0 + (hw1 - hw0) * ((y - cyB) / Math.max(1, M - cyB));
-    for (let x = Math.max(0, Math.floor(mx - hw)); x <= Math.min(M - 1, Math.ceil(mx + hw)); x++) if (!face[y * M + x]) body[y * M + x] = 1;
+/** A mask thinned to its one-pixel skeleton (Zhang-Suen). */
+export function thin(mask: Uint8Array, M: number) {
+  const a = mask.slice();
+  let cand: number[] = [];
+  for (let i = 0; i < a.length; i++) if (a[i]) cand.push(i);
+  const del: number[] = [];
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let pass = 0; pass < 2; pass++) {
+      del.length = 0;
+      for (const i of cand) {
+        if (!a[i]) continue;
+        const p2 = a[i - M], p3 = a[i - M + 1], p4 = a[i + 1], p5 = a[i + M + 1], p6 = a[i + M], p7 = a[i + M - 1], p8 = a[i - 1], p9 = a[i - M - 1];
+        const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (b < 2 || b > 6) continue;
+        const t = (+(!p2 && p3)) + (+(!p3 && p4)) + (+(!p4 && p5)) + (+(!p5 && p6)) + (+(!p6 && p7)) + (+(!p7 && p8)) + (+(!p8 && p9)) + (+(!p9 && p2));
+        if (t !== 1) continue;
+        if (pass === 0 ? p2 * p4 * p6 || p4 * p6 * p8 : p2 * p4 * p8 || p2 * p6 * p8) continue;
+        del.push(i);
+      }
+      for (const i of del) a[i] = 0;
+      if (del.length) changed = true;
+    }
+    cand = cand.filter((i) => a[i]);
   }
-  // ------------------------------------------------ the lines: edges, and dark strokes
-  const e = new Float32Array(N);
-  for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) {
-    const i = y * M + x, a = (dx: number, dy: number) => L1[i + dy * M + dx];
-    const gx = a(1, -1) + 2 * a(1, 0) + a(1, 1) - a(-1, -1) - 2 * a(-1, 0) - a(-1, 1);
-    const gy = a(-1, 1) + 2 * a(0, 1) + a(1, 1) - a(-1, -1) - 2 * a(0, -1) - a(1, -1);
-    e[i] = Math.max(Math.hypot(gx, gy) * 0.5, (L2[i] - L1[i]) * 4);
+  return a;
+}
+
+/** Points along a skeleton (M×M), stroke by stroke from their ends, `step` px apart and never nearer than most of it
+ *  to one another (where strokes meet). Pixel centres, x right, y down. */
+export function alongSkeleton(skel: Uint8Array, M: number, step: number) {
+  const N = M * M, seen = new Uint8Array(N), out: number[] = [];
+  const near = [-M, 1, M, -1, -M + 1, M + 1, M - 1, -M - 1];   // straight neighbours first
+  const deg = (i: number) => { let d = 0; for (const o of near) d += skel[i + o]; return d; };
+  // a grid of the points so far, for the spacing where strokes meet
+  const cell = Math.max(1, Math.ceil(step)), G = Math.ceil(M / cell), grid = new Map<number, number[]>(), min2 = (step * 0.75) ** 2;
+  const free = (x: number, y: number) => {
+    const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const k of grid.get((gy + dy) * G + gx + dx) ?? []) {
+      if ((out[k] - x) ** 2 + (out[k + 1] - y) ** 2 < min2) return false;
+    }
+    return true;
+  };
+  const put = (x: number, y: number) => {
+    const key = Math.floor(y / cell) * G + Math.floor(x / cell);
+    (grid.get(key) ?? grid.set(key, []).get(key)!).push(out.length);
+    out.push(x, y);
+  };
+  const starts: number[] = [];
+  for (let i = 0; i < N; i++) if (skel[i] && deg(i) === 1) starts.push(i);
+  for (let i = 0; i < N; i++) if (skel[i]) starts.push(i);   // then whatever is left: loops
+  const stack: number[] = [];
+  for (const s of starts) {
+    if (seen[s]) continue;
+    stack.length = 0; stack.push(s);
+    let prev = -1, acc = step;
+    while (stack.length) {
+      const i = stack.pop()!;
+      if (seen[i]) continue;
+      seen[i] = 1;
+      const x = i % M, y = (i / M) | 0;
+      // along the stroke: count the way walked; a jump back to a branch starts the count again
+      if (prev >= 0) {
+        const dx = Math.abs(x - (prev % M)), dy = Math.abs(y - ((prev / M) | 0));
+        acc += dx <= 1 && dy <= 1 ? Math.hypot(dx, dy) : step;
+      }
+      prev = i;
+      if (acc >= step && free(x + 0.5, y + 0.5)) { put(x + 0.5, y + 0.5); acc = 0; }
+      for (let k = near.length - 1; k >= 0; k--) { const j = i + near[k]; if (skel[j] && !seen[j]) stack.push(j); }
+    }
   }
-  // the parts: skin (in the subject), the hair round it, the shoulders and dress below
-  const skinCore = new Uint8Array(N);
-  for (let i = 0; i < N; i++) skinCore[i] = skin[i] && core[i] ? 1 : 0;
-  const skinR = grow(skinCore, M, 2);
-  const part = new Uint8Array(N);   // 0 none, 1 skin, 2 hair, 3 body
-  for (let i = 0; i < N; i++) part[i] = face[i] ? (skinR[i] ? 1 : 2) : body[i] ? 3 : 0;
-  // lips: clearly redder than the skin round them (a 3×3 average), and not dark
-  const lipAt = (i: number) => {
-    let rr = 0, ss = 0, n = 0;
-    const x = i % M, y = (i / M) | 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = Math.min(M - 1, Math.max(0, y + dy)) * M + Math.min(M - 1, Math.max(0, x + dx)); rr += red[j]; ss += S[j]; n++; }
-    return rr / n > o.lips.red && ss / n > o.lips.sat && L1[i] > o.lips.light;
+  return out;
+}
+
+/** The face as the line-art draws it (M×M strokes): the region round (sx, sy) (0..1) that its contour closes (and,
+ *  where the drawing leaves it open, the hair round it: `hair`, M×M, from the photo), found by flooding from there with
+ *  the strokes thickened (1, 2, ... px) till the flood stays inside; `interior` is that with
+ *  the islands in it (eyes, brows, nose, lips) and the notches round them (`notch` of the side across) filled, `all`
+ *  that grown over the contour itself, `bottom` its chin
+ *  (0..1). Null if no closed face is found. */
+export function faceArea(mask: Uint8Array, M: number, sx: number, sy: number, hair?: Uint8Array, notch = 0.03) {
+  const N = M * M, queue = new Int32Array(N);
+  const flood = (free: (i: number) => boolean, seeds: number[]) => {
+    const out = new Uint8Array(N);
+    let tail = 0;
+    for (const s of seeds) if (free(s) && !out[s]) { out[s] = 1; queue[tail++] = s; }
+    for (let head = 0; head < tail; head++) {
+      const i = queue[head], x = i % M, y = (i / M) | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < M - 1 ? i + 1 : -1, y > 0 ? i - M : -1, y < M - 1 ? i + M : -1]) if (j >= 0 && !out[j] && free(j)) { out[j] = 1; queue[tail++] = j; }
+    }
+    return { out, area: tail };
   };
-  // the features: the dark strokes inside the face (its skin with the holes closed, kept off its outline), down to the
-  // mouth; those near the lips draw the mouth, the rest the eyes and brows
-  const erode = (m: Uint8Array, r: number) => {
-    const inv = new Uint8Array(N);
-    for (let i = 0; i < N; i++) inv[i] = m[i] ? 0 : 1;
-    const g = grow(inv, M, r);
-    for (let i = 0; i < N; i++) inv[i] = g[i] ? 0 : 1;
-    return inv;
-  };
-  const F = o.features, closeR = Math.round(M * 0.025);
-  const inner = erode(erode(grow(skinCore, M, closeR), closeR), Math.round(M * F.inset));
-  let lx = 0, ly = 0, ln = 0, lyMax = -1;
-  for (let i = 0; i < N; i++) if (inner[i] && lipAt(i)) { const y = (i / M) | 0; lx += i % M; ly += y; ln++; lyMax = Math.max(lyMax, y); }
-  if (ln) { lx /= ln; ly /= ln; }
-  const feat = new Uint8Array(N);   // 0 none, 1 eyes and brows, 2 the mouth
-  const seen = new Uint8Array(N), comp: number[] = [];
-  const strong = (i: number) => inner[i] && (L2[i] - L1[i]) * 4 > F.dark && (!ln || ((i / M) | 0) <= lyMax + M * 0.01);
+  for (let r = 1; r <= 8; r++) {
+    const blocked = grow(mask, M, r);
+    if (hair) for (let i = 0; i < N; i++) blocked[i] |= hair[i];
+    // the seed: the free pixel nearest (sx, sy)
+    let seed = -1, best = Infinity;
+    const X = Math.round(sx * M), Y = Math.round(sy * M), S = Math.round(M * 0.03);
+    for (let dy = -S; dy <= S; dy++) for (let dx = -S; dx <= S; dx++) {
+      const x = X + dx, y = Y + dy, i = y * M + x;
+      if (x > 0 && y > 0 && x < M - 1 && y < M - 1 && !blocked[i] && dx * dx + dy * dy < best) { best = dx * dx + dy * dy; seed = i; }
+    }
+    if (seed < 0) continue;
+    const { out: region, area } = flood((i) => !blocked[i], [seed]);
+    if (area > N * 0.12 || area < N * 0.004) continue;   // leaked out of the face (or caught in a small island)
+    // its holes (what the outside can't reach): the islands drawn inside the face
+    const border: number[] = [];
+    for (let k = 0; k < M; k++) border.push(k, N - 1 - k, k * M, k * M + M - 1);
+    const { out: outside } = flood((i) => !region[i], border);
+    // and the notches the outline leaves round an eye or the mouth near it (closed over by a disc of `notch`)
+    const cr = Math.round(M * notch), closed = shrink(grow(region, M, cr), M, cr);
+    const interior = new Uint8Array(N);
+    let bottom = 0;
+    for (let i = 0; i < N; i++) { interior[i] = outside[i] && !closed[i] ? 0 : 1; if (region[i]) bottom = Math.max(bottom, (i / M) | 0); }
+    return { interior, all: grow(interior, M, r + 3), bottom: bottom / M, r };
+  }
+  return null;
+}
+
+/** What the photo shows round each point: the parts of the portrait, as SPARK kinds. The photo is RGBA P×P, the points
+ *  x, y in 0..1 of it (y down). With the line-art's strokes (M×M), the face is the one its contour closes (faceArea):
+ *  strokes outside it over the chin are hair whatever the photo's colour there. */
+export function classify(photo: ArrayLike<number>, P: number, pts: ArrayLike<number>, o = SPARK_ART, rand = rng(7), lines?: { mask: Uint8Array; M: number }) {
+  const N = P * P, L = new Float32Array(N), skin = new Uint8Array(N), lip = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const r = photo[i * 4] / 255, g = photo[i * 4 + 1] / 255, b = photo[i * 4 + 2] / 255;
+    L[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    const s = Math.max(r, g, b) - Math.min(r, g, b);
+    skin[i] = s > o.skin.sat && r > g && g >= b * 0.9 && L[i] > o.skin.light ? 1 : 0;
+    lip[i] = r / Math.max(0.05, g) > o.lips.red && s > o.lips.sat && L[i] > o.lips.light ? 1 : 0;
+  }
+  // the skin's big blobs (face, neck, arms), holes closed (eyes, brows, the mouth inside), kept off the outline
+  const label = new Int32Array(N).fill(-1), queue = new Int32Array(N), big = new Uint8Array(N);
   for (let s = 0; s < N; s++) {
-    if (seen[s] || !strong(s)) continue;
-    comp.length = 0; comp.push(s); seen[s] = 1;
-    let cx = 0, cy = 0;
-    for (let h = 0; h < comp.length; h++) {
-      const i = comp[h], x = i % M, y = (i / M) | 0;
-      cx += x; cy += y;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const X = x + dx, Y = y + dy, j = Y * M + X;
-        if (X >= 0 && Y >= 0 && X < M && Y < M && !seen[j] && strong(j)) { seen[j] = 1; comp.push(j); }
+    if (!skin[s] || label[s] >= 0) continue;
+    let head = 0, tail = 0;
+    queue[tail++] = s; label[s] = s;
+    while (head < tail) {
+      const i = queue[head++], x = i % P, y = (i / P) | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < P - 1 ? i + 1 : -1, y > 0 ? i - P : -1, y < P - 1 ? i + P : -1]) {
+        if (j >= 0 && skin[j] && label[j] < 0) { label[j] = s; queue[tail++] = j; }
       }
     }
-    if (comp.length < F.min) continue;
-    cx /= comp.length; cy /= comp.length;
-    const mouth = ln > 0 && Math.hypot(cx - lx, cy - ly) < M * F.mouth;
-    if (!mouth && ln && cy > ly - M * F.above) continue;   // under the eyes and not the mouth: a jaw or a shadow
-    for (const i of comp) feat[i] = mouth ? 2 : 1;
+    if (tail >= N * 0.003) for (let k = 0; k < tail; k++) big[queue[k]] = 1;
   }
-  for (let i = 0; i < N; i++) if (inner[i] && !feat[i] && ln && lipAt(i)) feat[i] = 2;
-  const featM = new Uint8Array(N);
-  for (let i = 0; i < N; i++) featM[i] = feat[i] ? 1 : 0;
-  const clear = grow(featM, M, Math.max(1, Math.round(M * F.clear)));
-  // sparks along each part's lines, a distance apart (found for its share), the strong lines first
-  const place = (cand: number[], r: number, out?: number[]) => {
-    const cell = Math.max(1, r), G = Math.ceil(M / cell), grid = new Map<number, number[]>();
-    let n = 0;
-    for (const i of cand) {
-      const x = i % M, y = (i / M) | 0, gx = Math.floor(x / cell), gy = Math.floor(y / cell);
-      let ok = true;
-      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) {
-        for (const j of grid.get((gy + dy) * G + gx + dx) ?? []) { const jx = j % M, jy = (j / M) | 0; if ((jx - x) ** 2 + (jy - y) ** 2 < r * r) { ok = false; break; } }
+  const cr = Math.max(1, Math.round(P * o.close));
+  const inner = shrink(shrink(grow(big, P, cr), P, cr), P, Math.max(1, Math.round(P * o.inset)));
+  // the lips (inside the face): where the mouth is, so the eyes and brows are the dark strokes over it
+  let lx = 0, ly = 0, ln = 0, top = P;
+  for (let i = 0; i < N; i++) if (inner[i]) { top = Math.min(top, (i / P) | 0); if (lip[i]) { lx += i % P; ly += (i / P) | 0; ln++; } }
+  if (ln) { lx /= ln; ly /= ln; }
+  // the face's bottom (its chin): the inner face's lowest row near the mouth's column, else a guess
+  let chin = ln ? ly + P * 0.06 : top + P * 0.25;
+  if (ln) for (let y = Math.round(ly); y < P; y++) { const i = y * P + Math.round(lx); if (inner[i]) chin = y; else if (y > ly + P * 0.02) break; }
+  // the face the line-art closes, flooded from over the mouth (the nose)
+  let face: ReturnType<typeof faceArea> = null;
+  if (lines && ln) {
+    // the hair: the photo's large dark blobs (not the eyes or brows)
+    const dark = new Uint8Array(N), bigDark = new Uint8Array(N), lab = new Int32Array(N).fill(-1);
+    for (let i = 0; i < N; i++) dark[i] = L[i] < o.dark ? 1 : 0;
+    for (let s0 = 0; s0 < N; s0++) {
+      if (!dark[s0] || lab[s0] >= 0) continue;
+      let head = 0, tail = 0;
+      queue[tail++] = s0; lab[s0] = s0;
+      while (head < tail) {
+        const i = queue[head++], x = i % P, y = (i / P) | 0;
+        for (const j of [x > 0 ? i - 1 : -1, x < P - 1 ? i + 1 : -1, y > 0 ? i - P : -1, y < P - 1 ? i + P : -1]) if (j >= 0 && dark[j] && lab[j] < 0) { lab[j] = s0; queue[tail++] = j; }
       }
-      if (!ok) continue;
-      const key = gy * G + gx; (grid.get(key) ?? grid.set(key, []).get(key)!).push(i);
-      n++; out?.push(i);
+      if (tail >= N * 0.01) for (let k = 0; k < tail; k++) bigDark[queue[k]] = 1;
     }
-    return n;
-  };
-  const picked: number[] = [], thr = [0, 0, 0, 0];
-  let spacing = 0, nFeat = 0;
-  const features: number[] = [];
-  (["skin", "hair", "body"] as const).forEach((name, k) => {
-    const id = k + 1, [share, keep] = o.parts[name], vals: number[] = [];
-    for (let i = 0; i < N; i++) if (part[i] === id) vals.push(e[i]);
-    const t = Math.max(0.015, percentile(vals, 1 - keep));
-    thr[id] = t;
-    const cand: number[] = [];
-    for (let i = 0; i < N; i++) if (part[i] === id && e[i] > t) cand.push(i);
-    cand.sort((a, b) => e[b] - e[a]);
-    /** The spacing that puts about `want` sparks on `c` (never closer than o.minGap of the picture). */
-    const spaced = (c: number[], want: number) => {
-      let lo = M * o.minGap, hi = M * 0.05;
-      for (let it = 0; it < 14; it++) { const r = (lo + hi) / 2; if (place(c, r) > want) lo = r; else hi = r; }
-      return hi;
-    };
-    let hi = spaced(cand, o.target * share);
-    if (id === 1) {
-      // the features first, their sparks closer together than the face's, the darkest strokes first; then the face's
-      // own sparks, kept off them
-      const fc: number[] = [];
-      for (let i = 0; i < N; i++) if (feat[i]) fc.push(i);
-      fc.sort((a, b) => (L2[b] - L1[b]) - (L2[a] - L1[a]));
-      nFeat = place(fc, M * F.spacing, features);
-      const off = cand.filter((i) => !clear[i]);
-      cand.length = 0; cand.push(...off);
-      hi = spaced(cand, o.target * share - nFeat);
-    }
-    place(cand, hi, picked);
-    if (name === "hair") spacing = hi;
-  });
-  spacing ||= M * 0.012;
-  // a sparse fill over the dark hair
-  const fill: number[] = [], step = spacing * o.fill;
-  for (let y = 0; y < M; y += step) for (let x = 0; x < M; x += step) {
-    const px = Math.min(M - 1, Math.round(x + (rand() - 0.5) * step)), py = Math.min(M - 1, Math.round(y + (rand() - 0.5) * step));
-    const i = py * M + px;
-    if (hair[i] && part[i] === 2 && rand() < 0.7) fill.push(i);
+    const LM = lines.M, hair = new Uint8Array(LM * LM);
+    for (let y = 0; y < LM; y++) for (let x = 0; x < LM; x++) hair[y * LM + x] = bigDark[Math.floor((y * P) / LM) * P + Math.floor((x * P) / LM)];
+    face = faceArea(lines.mask, LM, lx / P, (ly - P * o.eyesOver) / P, hair);
   }
-  // ------------------------------------------------ out
-  const n = features.length + picked.length + fill.length, xy = new Float32Array(n * 2), kind = new Uint8Array(n), w = new Float32Array(n);
-  const put = (k: number, i: number, kd: number, wt: number, jit = 0.5) => {
-    const j = (rand() - 0.5) * spacing * jit;
-    xy[k * 2] = ((i % M) + 0.5 + j) / M - 0.5;
-    xy[k * 2 + 1] = 0.5 - (((i / M) | 0) + 0.5 + (rand() - 0.5) * spacing * jit) / M;
-    kind[k] = kd; w[k] = wt;
-  };
-  picked.forEach((i, k) => {
-    const kd = part[i] === 3 ? SPARK.body : part[i] === 1 ? (lipAt(i) ? SPARK.lips : SPARK.face) : SPARK.hair;
-    put(k, i, kd, Math.max(0.5, Math.min(1.5, (e[i] / thr[part[i]]) * 0.6)));
-  });
-  fill.forEach((i, k) => put(picked.length + k, i, SPARK.hairFill, 0.6));
-  features.forEach((i, k) => put(picked.length + fill.length + k, i, feat[i] === 2 ? SPARK.lips : SPARK.eyes, 1.5, 0.15));
-  return { n, xy, kind, w };
+  if (face) chin = face.bottom * P;
+  const at = (m: Uint8Array, k: number) => m[Math.min(lines!.M - 1, Math.floor(pts[k * 2 + 1] * lines!.M)) * lines!.M + Math.min(lines!.M - 1, Math.floor(pts[k * 2] * lines!.M))] === 1;
+  const R = Math.max(1, Math.round((P * o.look) / 2)), kinds = new Uint8Array(pts.length / 2);
+  for (let k = 0; k < kinds.length; k++) {
+    const px = Math.min(P - 1, Math.max(0, Math.floor(pts[k * 2] * P))), py = Math.min(P - 1, Math.max(0, Math.floor(pts[k * 2 + 1] * P)));
+    let n = 0, dark = 0, sk = 0, red = 0, pale = 0, minL = 1;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = px + dx, y = py + dy;
+      if (x < 0 || y < 0 || x >= P || y >= P) continue;
+      const i = y * P + x;
+      n++; minL = Math.min(minL, L[i]);
+      if (L[i] < o.dark) dark++;
+      if (skin[i]) sk++;
+      if (lip[i]) red++;
+      if (L[i] > o.pale && !skin[i]) pale++;
+    }
+    dark /= n; sk /= n; red /= n; pale /= n;
+    const inside = face ? at(face.interior, k) : inner[py * P + px] === 1, inFace = face ? at(face.all, k) : inside;
+    let kd: number;
+    if (inside && red > 0.2 && ln && Math.abs(py - ly) < P * 0.05) kd = SPARK.lips;
+    else if (inside && (!ln || (py < ly - P * o.eyesOver && py > ly - P * o.eyesBand)) && (dark > 0.15 || minL < o.dark + 0.08)) kd = SPARK.eyes;
+    else if (inFace) kd = SPARK.face;
+    else if (face && py < chin) kd = SPARK.hair;   // outside the face's contour, over its chin: hair
+    else if (dark >= 0.45) kd = SPARK.hair;
+    else if (sk >= 0.3) kd = SPARK.face;
+    else if (py > chin && pale >= 0.3) kd = SPARK.dress;
+    else if (dark >= 0.2) kd = SPARK.hair;
+    else kd = py > chin ? SPARK.dress : SPARK.hair;   // over the chin and not skin: the hair's outline
+    if (kd === SPARK.hair && rand() < 0.3) kd = SPARK.hairLight;
+    kinds[k] = kd;
+  }
+  return kinds;
+}
+
+/** The spark drawing: the line-art (RGBA M×M, white strokes on black; 1024 or so) walked into sparks, each coloured
+ *  by the photo (RGBA P×P, the same framing; 512 or so). */
+export function sparkArt(lines: ArrayLike<number>, M: number, photo: ArrayLike<number>, P: number, opts: Partial<typeof SPARK_ART> = {}): SparkArt {
+  const o = { ...SPARK_ART, ...opts }, rand = rng(1254), s = M / 1024;
+  const mask = strokes(lines, M, o.stroke), skel = thin(mask, M);
+  let len = 0;
+  for (let i = 0; i < skel.length; i++) len += skel[i];
+  const step = Math.min(o.step[1] * s, Math.max(o.step[0] * s, len / o.target));
+  const pts = alongSkeleton(skel, M, step), n = pts.length / 2;
+  const xy = new Float32Array(n * 2), at = new Float32Array(n * 2);
+  let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
+  for (let k = 0; k < n; k++) {
+    const x = pts[k * 2] + (rand() - 0.5) * o.jitter * 1.4 * s, y = pts[k * 2 + 1] + (rand() - 0.5) * o.jitter * 1.4 * s;
+    at[k * 2] = x / M; at[k * 2 + 1] = y / M;
+    xy[k * 2] = x / M - 0.5; xy[k * 2 + 1] = 0.5 - y / M;
+    x0 = Math.min(x0, xy[k * 2]); x1 = Math.max(x1, xy[k * 2]); y0 = Math.min(y0, xy[k * 2 + 1]); y1 = Math.max(y1, xy[k * 2 + 1]);
+  }
+  const kind = classify(photo, P, at, o, rng(7), { mask, M });
+  // the features' strokes lie close together (an eye's lids, lashes and pupil): their sparks no nearer than
+  // featureGap, so they don't pile up into a white blot
+  const keep = new Uint8Array(n).fill(1), fg = o.featureGap * s, cell = Math.ceil(fg), grid = new Map<number, number[]>(), G = Math.ceil(M / cell) + 1;
+  for (let k = 0; k < n; k++) {
+    if (kind[k] !== SPARK.eyes && kind[k] !== SPARK.lips) continue;
+    const x = pts[k * 2], y = pts[k * 2 + 1], gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    let ok = true;
+    for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) for (const j of grid.get((gy + dy) * G + gx + dx) ?? []) if ((pts[j * 2] - x) ** 2 + (pts[j * 2 + 1] - y) ** 2 < fg * fg) { ok = false; break; }
+    if (ok) (grid.get(gy * G + gx) ?? grid.set(gy * G + gx, []).get(gy * G + gx)!).push(k); else keep[k] = 0;
+  }
+  const m = keep.reduce((a, v) => a + v, 0), xy2 = new Float32Array(m * 2), kind2 = new Uint8Array(m), w2 = new Float32Array(m);
+  for (let k = 0, j = 0; k < n; k++) if (keep[k]) {
+    xy2[j * 2] = xy[k * 2]; xy2[j * 2 + 1] = xy[k * 2 + 1]; kind2[j] = kind[k];
+    w2[j] = kind[k] === SPARK.eyes || kind[k] === SPARK.lips ? o.w.feature : o.w.line;
+    j++;
+  }
+  return { n: m, xy: xy2, kind: kind2, w: w2, step: step / M, box: n ? { x0, x1, y0, y1 } : { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 } };
 }

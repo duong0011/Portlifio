@@ -1,7 +1,8 @@
 // The fireworks only the stargazer sees (A13, stargaze.ts): while the player sits on the hill looking up, shells of
 // thirteen kinds burst inside their view about every 1–2 s, never the same kind twice running, and now and then (first
 // a few seconds after they look up, then every 25–30 s) one shell rises, bursts and its sparks fly into a drawing of
-// the owner's portrait (sparkArt.ts), hold it, twinkling, for about 4 s, then droop and fall as embers. The portrait
+// the owner's portrait (sparkArt.ts: thousands of sparks along the strokes of its line-art), hold it, twinkling, for
+// about 4 s, then droop and fall as embers. The portrait
 // plays alone: the regular shells (and the field's own, sky.ts) stop going up and fade out first, and come back a
 // second after its last embers (regular → draining → portrait → resume). Everything moves on the GPU: two point meshes (the shells,
 // the picture), one draw call each; the CPU only picks where and when. The field's own fireworks (sky.ts) go on as ever.
@@ -13,8 +14,11 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { sparkArt, type SparkArt } from "./sparkArt.ts";
 
-/** The portrait the picture shell draws (served from public/). Missing: no picture shell (a warning in dev). */
+/** The portrait the picture shell draws (served from public/): its line-art (white strokes on black, aligned to the
+ *  photo), which the sparks follow, and the photo, which says what each spark draws (its colour). Either missing: no
+ *  picture shell (a warning in dev). */
 export const STARGAZE_PICTURE = "assets/stargaze/picture.webp";
+export const STARGAZE_LINES = "assets/stargaze/picture-lines.png";
 
 const DEG = Math.PI / 180;
 /** Where it all is: DIST metres out from the eye (the sky goes along with the camera, like sky.ts's). */
@@ -29,10 +33,12 @@ const LIFE = [2.4, 2.8, 2.2, 3.8, 2.8, 2.6, 2.8, 2.6, 2.6, 2.6, 2.6, 3.0, 4.2];
 const GRAVITY = [0.035, 0.035, 0.02, 0.022, 0.035, 0.035, 0.035, 0.035, 0.035, 0.012, 0.015, 0.035, 0.018];
 export const DROOP = LIFE.map((l, i) => 0.5 * GRAVITY[i] * (0.85 * l) ** 2);
 /** The picture: first launch this long after looking up, then every; its height in degrees; its timeline (s after the
- *  burst: the sparks fly in by fly, hold until hold, fall until end; the rocket rises for rise before the burst). The
- *  features (eyes, brows, lips) are this much bigger and twinkle this much (the rest 0.28, and crackle). */
-export const PICTURE = { first: [3.5, 5], every: [25, 30], tall: 24, rise: 1, fly: 1.45, hold: 5.45, end: 7.8, trail: 3, glitter: 260,
-  feature: { size: 0.4, twinkle: 0.06 } };
+ *  burst: the sparks fly in by fly, hold until hold, fall until end; the rocket rises for rise before the burst). Each
+ *  spark is `spark` times the drawing's spacing across (minPx pixels at least); up to `trail` copies behind each while they fly, fewer if the
+ *  points would pass `points`. The features (eyes, brows, lips) are this much bigger and twinkle this much (the rest
+ *  0.28, and crackle). Glitter flashes over the drawing. */
+export const PICTURE = { first: [3.5, 5], every: [25, 30], tall: 40, rise: 1, fly: 1.45, hold: 5.45, end: 7.8, trail: 3, points: 28000,
+  spark: 3.2, minPx: 2, glitter: 260, feature: { size: 0.25, twinkle: 0.06 } };
 const PALETTE = [[1, 0.78, 0.3], [1, 0.3, 0.25], [0.35, 1, 0.5], [0.35, 0.85, 1], [1, 0.35, 0.85], [0.95, 0.95, 1], [1, 0.55, 0.15], [0.65, 0.45, 1]];
 
 const FRAG = `
@@ -158,11 +164,11 @@ uniform float uT, uTime, uHalfH, uDist, uW, uSize;
 uniform vec3 uC, uR, uU;
 varying vec4 vCol;
 vec3 palette(float k) {
-  if (k < 0.5) return vec3(1.0, 0.82, 0.48);        // the face: warm gold
-  if (k < 1.5) return vec3(1.0, 0.32, 0.45);        // the lips: pink-red
-  if (k < 2.5) return vec3(0.6, 0.58, 1.0);         // the hair: blue-violet
-  if (k < 3.5) return vec3(0.45, 0.42, 0.95);       // the hair's fill
-  if (k < 4.5) return vec3(0.82, 0.88, 1.0);        // shoulders and dress: silver
+  if (k < 0.5) return vec3(1.0, 0.8, 0.5);          // the face: warm gold-white
+  if (k < 1.5) return vec3(1.0, 0.3, 0.45);         // the lips: pink-red
+  if (k < 2.5) return vec3(0.58, 0.55, 1.0);        // the hair: blue-violet
+  if (k < 3.5) return vec3(0.8, 0.84, 1.0);         // ... and silver
+  if (k < 4.5) return vec3(1.0, 0.95, 0.82);        // the dress and sleeves: soft white, pale gold
   return vec3(1.0, 0.97, 0.9);                      // the eyes and brows: white-hot
 }
 void main() {
@@ -201,7 +207,7 @@ void main() {
     a *= mix(1.0, (1.0 - position.z * 6.0) * 0.55 * moving, trail);
     size *= mix(1.0, 0.7, trail);
     if (info.z > 0.5) {   // glitter round it: brief flashes while it holds
-      p = target;
+      p = target; size *= 2.0;
       a = 1.4 * pow(max(0.0, sin(uTime * (7.0 + spark.w * 6.0) + spark.w * 80.0)), 24.0) * hold * clamp(1.0 - f, 0.0, 1.0);
       col = vec3(1.0, 0.95, 0.8);
     }
@@ -209,26 +215,34 @@ void main() {
   }
   vCol = vec4(col, a);
   gl_Position = worldViewProjection * vec4(p, 1.0);
-  gl_PointSize = a <= 0.001 ? 0.0 : max(1.5, size * projection[1][1] * uHalfH / gl_Position.w);
+  gl_PointSize = a <= 0.001 ? 0.0 : max(${PICTURE.minPx.toFixed(1)}, size * projection[1][1] * uHalfH / gl_Position.w);
   if (a <= 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 /** The portrait's spark drawing, made once a page (null: there is no picture). */
 let artP: Promise<SparkArt | null> | null = null;
-function loadArt(): Promise<SparkArt | null> {
+/** The portrait's spark drawing (made once a page; null: there is none). stargaze.ts sizes the picture by it. */
+export function loadArt(): Promise<SparkArt | null> {
   return (artP ??= (async () => {
     try {
       const img = new Image();
       img.src = STARGAZE_PICTURE;
       await img.decode();
-      const M = 256, c = document.createElement("canvas");
-      c.width = c.height = M;
-      const g = c.getContext("2d", { willReadFrequently: true })!;
-      const s = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - s) / 2, sy = (img.naturalHeight - s) / 2;
-      g.drawImage(img, sx, sy, s, s, 0, 0, M, M);   // the whole picture: her dress too (Owen: not cropped)
-      return sparkArt(g.getImageData(0, 0, M, M).data, M);
+      const lines = new Image();
+      lines.src = STARGAZE_LINES;
+      await lines.decode();
+      // both whole (her dress too: not cropped), square, the lines at 1024 and the photo at 512
+      const pixels = (im: HTMLImageElement, M: number) => {
+        const c = document.createElement("canvas");
+        c.width = c.height = M;
+        const g = c.getContext("2d", { willReadFrequently: true })!;
+        const s = Math.min(im.naturalWidth, im.naturalHeight);
+        g.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, M, M);
+        return g.getImageData(0, 0, M, M).data;
+      };
+      return sparkArt(pixels(lines, 1024), 1024, pixels(img, 512), 512);
     } catch {
-      if (import.meta.env.DEV) console.warn(`stargaze: no picture at ${STARGAZE_PICTURE}, so no picture firework`);
+      if (import.meta.env.DEV) console.warn(`stargaze: no picture at ${STARGAZE_PICTURE} or ${STARGAZE_LINES}, so no picture firework`);
       return null;
     }
   })());
@@ -296,10 +310,10 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
   const kindU: number[] = new Array(SHELL.slots * 4).fill(0);
   const slotEnd = new Array(SHELL.slots).fill(-1000);   // when each slot's last stars have faded (clock)
   // ------------------------------------------------ the picture, once its drawing is ready
-  let pic: { mesh: Mesh; mat: ShaderMaterial; n: number; points: number } | null = null, disposed = false;
+  let pic: { mesh: Mesh; mat: ShaderMaterial; n: number; points: number; copies: number; art: SparkArt } | null = null, disposed = false;
   loadArt().then((art) => {
     if (!art || disposed) return;
-    const copies = 1 + PICTURE.trail, n = art.n * copies + PICTURE.glitter;
+    const copies = 1 + Math.max(0, Math.min(PICTURE.trail, Math.floor(PICTURE.points / art.n) - 1)), n = art.n * copies + PICTURE.glitter;
     const pos = new Float32Array(n * 3), spark = new Float32Array(n * 4), info = new Float32Array(n * 4);
     for (let i = 0, k = 0; i < art.n; i++) {
       const u = rand(-1, 1), ph = rand(0, Math.PI * 2), q = Math.sqrt(1 - u * u), r = rand(0.3, 1), seed = Math.random();
@@ -310,7 +324,8 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
       }
     }
     for (let g = 0, k = art.n * copies; g < PICTURE.glitter; g++, k++) {
-      pos.set([rand(-0.6, 0.6), rand(-0.6, 0.6), 0], k * 3);
+      const j = Math.floor(Math.random() * art.n), o = art.step * 4;
+      pos.set([art.xy[j * 2] + rand(-o, o), art.xy[j * 2 + 1] + rand(-o, o), 0], k * 3);
       spark.set([rand(-1, 1), rand(-1, 1), rand(-1, 1), Math.random()], k * 4);
       info.set([0, 1, 1, 0], k * 4);
     }
@@ -318,7 +333,7 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
     const mesh = pointsMesh("skyshow_picture", scene, n, { position: [pos, 3], spark: [spark, 4], info: [info, 4] }, mat);
     glow?.addExcludedMesh(mesh);
     mesh.isVisible = false;
-    pic = { mesh, mat, n: art.n, points: n };
+    pic = { mesh, mat, n: art.n, points: n, copies, art };
     artAt = performance.now() - openedAt;
   });
   glow?.addExcludedMesh(shellMesh);
@@ -418,7 +433,7 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
       pic.mesh.isVisible = picOn();
       const m = pic.mat;
       m.setFloat("uT", clock - picAt); m.setFloat("uTime", clock); m.setFloat("uHalfH", halfH); m.setFloat("uDist", DIST);
-      m.setFloat("uW", W); m.setFloat("uSize", (W * DIST) / 95);
+      m.setFloat("uW", W); m.setFloat("uSize", W * DIST * pic.art.step * PICTURE.spark);
       m.setVector3("uC", picC); m.setVector3("uR", picR); m.setVector3("uU", picU);
     }
     cpu.push(performance.now() - t0); if (cpu.length > 120) cpu.shift();
@@ -435,7 +450,7 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
     get probe() {
       return {
         clock, state, stateUntil, states: states.slice(), overlap, active: activeShells(), skyActive: place.skyActive(), shells: shells.slice(), skipped, shellPoints: ns, pictureW: W,
-        picture: pic ? { artReadyMs: artAt, sparks: pic.n, points: pic.points, launches: launches.slice(), next: nextPic, t: clock - picAt, visible: pic.mesh.isVisible,
+        picture: pic ? { artReadyMs: artAt, sparks: pic.n, points: pic.points, copies: pic.copies, step: pic.art.step, box: pic.art.box, launches: launches.slice(), next: nextPic, t: clock - picAt, visible: pic.mesh.isVisible,
           frame: { c: picC.asArray(), r: picR.asArray(), u: picU.asArray(), W, dist: DIST } } : null,
         cpuMs: cpu.reduce((s, v) => s + v, 0) / Math.max(1, cpu.length),
       };
@@ -445,5 +460,7 @@ export function createSkyShow(scene: Scene, view: ShowView, place: ShowPlace) {
     /** For tests: start draining for the portrait now (as its time had come). */
     testPortraitNow() { nextPic = clock; },
     get meshes() { return [shellMesh, pic?.mesh ?? null]; },
+    /** For tests: the drawing (its sparks on the picture). */
+    get art() { return pic?.art ?? null; },
   };
 }
