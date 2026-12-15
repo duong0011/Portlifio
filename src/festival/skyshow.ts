@@ -11,7 +11,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { sparkArt, subjectWindow, type SparkArt } from "./sparkArt.ts";
+import { sparkArt, type SparkArt } from "./sparkArt.ts";
 
 /** The portrait the picture shell draws (served from public/). Missing: no picture shell (a warning in dev). */
 export const STARGAZE_PICTURE = "assets/stargaze/picture.webp";
@@ -225,11 +225,7 @@ function loadArt(): Promise<SparkArt | null> {
       c.width = c.height = M;
       const g = c.getContext("2d", { willReadFrequently: true })!;
       const s = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - s) / 2, sy = (img.naturalHeight - s) / 2;
-      g.drawImage(img, sx, sy, s, s, 0, 0, M, M);
-      // drawn again, closer: head to shoulders filling the picture, so the face reads
-      const w = subjectWindow(g.getImageData(0, 0, M, M).data, M);
-      g.clearRect(0, 0, M, M);
-      g.drawImage(img, sx + w.x * s, sy + w.y * s, w.size * s, w.size * s, 0, 0, M, M);
+      g.drawImage(img, sx, sy, s, s, 0, 0, M, M);   // the whole picture: her dress too (Owen: not cropped)
       return sparkArt(g.getImageData(0, 0, M, M).data, M);
     } catch {
       if (import.meta.env.DEV) console.warn(`stargaze: no picture at ${STARGAZE_PICTURE}, so no picture firework`);

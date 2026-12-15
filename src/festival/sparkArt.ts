@@ -33,10 +33,7 @@ export const SPARK_ART = { hairDark: 0.55, skinSat: 0.12, grow: 0.035, target: 1
    *  picture) inside its outline; sparks along them this far apart (of the picture); and the face's own sparks kept
    *  this far (of the picture) off them, so dark space frames them. Strokes this near the lips draw the mouth; the
  *  eyes and brows are this far (of the picture) over the lips at least. */
-  features: { dark: 0.1, inset: 0.02, spacing: 0.008, clear: 0.03, mouth: 0.07, above: 0.04, min: 6 },
-  /** subjectWindow: this many times the head's width (its hair), from this far (of the picture) over its top, at
-   *  least this much of the picture. */
-  window: { wide: 1.6, above: 0.03, min: 0.5 } };
+  features: { dark: 0.1, inset: 0.02, spacing: 0.008, clear: 0.03, mouth: 0.07, above: 0.04, min: 6 } };
 
 function blur(src: Float32Array, M: number, sigma: number) {
   const r = Math.max(1, Math.ceil(sigma * 2.5)), k: number[] = [];
@@ -133,14 +130,6 @@ function findSubject(rgba: ArrayLike<number>, M: number, o: typeof SPARK_ART) {
     x0 = M * 0.2; x1 = M * 0.8; y0 = M * 0.05; y1 = M * 0.85; mx = M / 2; area = 1;
   } else mx /= area;
   return { L, L1, L2, S, red, hair, skin, core, x0, x1, y0, y1, mx };
-}
-
-/** Where to look in a portrait (fractions of its side, a square): the subject, head to shoulders and the top of the
- *  dress, filling the picture, so its face comes out as large as it can. */
-export function subjectWindow(rgba: ArrayLike<number>, M: number): { x: number; y: number; size: number } {
-  const { x0, x1, y0, mx } = findSubject(rgba, M, SPARK_ART), f = SPARK_ART.window;
-  const size = Math.min(1, Math.max(f.min, ((x1 - x0) / M) * f.wide)), y = Math.max(0, Math.min(1 - size, y0 / M - f.above));
-  return { x: Math.max(0, Math.min(1 - size, mx / M - size / 2)), y, size };
 }
 
 /** The spark drawing of a square RGBA image M×M (about 256 is plenty). */

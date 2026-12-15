@@ -1,7 +1,7 @@
 // A13's picture shell (src/festival/sparkArt.ts): a portrait becomes a spark drawing of its lines, not its pixels.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SPARK, SPARK_ART, sparkArt, subjectWindow } from "../src/festival/sparkArt.ts";
+import { SPARK, SPARK_ART, sparkArt } from "../src/festival/sparkArt.ts";
 
 /** A plain portrait: a pale wall, dark hair round a skin-toned face with dark eyes and red lips, a white dress. */
 function portrait(M = 256) {
@@ -48,11 +48,3 @@ test("the eyes and the mouth are drawn on their own, with dark space round them"
   for (const [x, y] of face) for (const [ex, ey] of [...eyes, ...lips]) assert.ok(Math.hypot(x - ex, y - ey) > clear - 0.01, `face spark at ${x}, ${y} next to a feature`);
 });
 
-test("the portrait is looked at closer: head to shoulders", () => {
-  const w = subjectWindow(portrait(256), 256);
-  assert.ok(w.size >= 0.5 && w.size < 1, `size ${w.size}`);
-  assert.ok(w.x >= 0 && w.y >= 0 && w.x + w.size <= 1 && w.y + w.size <= 1);
-  // the head (hair from v 0.11) is inside, near the top
-  assert.ok(w.y < 0.11 && w.y > 0.03, `top ${w.y}`);
-  assert.ok(Math.abs(w.x + w.size / 2 - 0.5) < 0.02, "centred");
-});
