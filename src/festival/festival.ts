@@ -35,9 +35,13 @@ import { openDarts } from "./darts.ts";
 import { ICON } from "./icons.ts";
 import { openDrum, openFlowers, openLoto, openPostcard, openRings, openWord, openWrap, type GameHooks, type GameResult } from "./games.ts";
 import { openStargaze, type StarLook } from "./stargaze.ts";
+import { splitDrum } from "./drumKit.ts";
+import { CONTACT as DRUM_CONTACT, type DrumStick } from "../world/drummer";
+import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
+import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { createMinimap } from "./minimap.ts";
 import { mapSpots, type FairSpot } from "./mapSpots.ts";
-import { LIXI_COSMETIC, SECRETS, fireflyCount, lionAt, secretCarpOk } from "./rules.ts";
+import { LIXI_COSMETIC, SECRETS, drumBeat, fireflyCount, lionAt, secretCarpOk, type DanceJudge } from "./rules.ts";
 
 /** The hub's lantern table (block-out position) and its top's height. */
 const TABLE: XZ = [-6, -23];
@@ -67,6 +71,11 @@ const css = `
 body.fest-sky .fest-hud,body.fest-sky .fest-act,body.fest-sky .fest-panel,body.fest-sky .fest-toast,body.fest-sky .walk-help,
 body.fest-sky .talk-bubble,body.fest-sky .talk-prompt,body.fest-sky .hud-top,body.fest-sky .hud-bottom,body.fest-sky .field-ui,
 body.fest-sky #duckie,body.fest-sky #bubble{visibility:hidden}
+/* A11 at the drum: the strip along the bottom and the stage over it (the clock and the toasts stay at the top) */
+body.fest-drumming .fest-hud,body.fest-drumming .fest-dock,body.fest-drumming .fest-act,body.fest-drumming .fest-panel,body.fest-drumming .walk-help,
+body.fest-drumming .walk-stick,body.fest-drumming .look-hint,body.fest-drumming .talk-bubble,body.fest-drumming .talk-prompt,
+body.fest-drumming .hud-bottom,body.fest-drumming .field-ui,body.fest-drumming .fest-map,body.fest-drumming #duckie,
+body.fest-drumming #bubble{visibility:hidden}
 `;
 
 type Near = ActivityId | "table" | `dish:${string}` | null;
@@ -396,6 +405,212 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     if (!kitMesh("env_lion_dancer_leg", hip, new Vector3(0, -0.75, 0))) part(CreateCylinder("fest_lion_leg", { diameter: 0.18, height: 0.75, tessellation: 6 }, scene), mats.pants, hip).position.y = -0.375;
     return hip;
   });
+  // the lion dance: lit like the kit's props but kept out of the glow layer (its white fur, blurred into a halo over
+  // the night, read as see-through)
+  const glowLayer = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: AbstractMesh): void } | undefined;
+  for (const m of lion.getChildMeshes()) if (m.material === kitMat) glowLayer?.addExcludedMesh(m);
+  // A11 played on the field (games.ts openDrum: a strip over the live scene). The drum is the kit's, built here apart
+  // from the yard (stage.ts leaves it out): its body, and its two sticks as meshes of their own (drumKit.ts), lying
+  // crossed on the skin until the player takes them up (world/drummer.ts) and back there after. The player plays from
+  // behind it facing out over it (+z, the yard's open side), the lion beside it turned three-quarters to the camera,
+  // which frames the two from the front at three-quarters (player.frame), swaying slowly. On each strike the skin
+  // flashes and sends a ring out, the drum squashes a little; a Perfect throws gold sparks off it and punches the view.
+  // The lion dips on the beat, leaps and shakes its head on a Perfect or Great, hops on a Cool, droops on a Bad or Miss.
+  const [drumX, drumZ] = ANCHOR.A11;
+  const drumModel = opts.kit?.get("env_lion_drum"), drumParts = drumModel ? splitDrum(drumModel) : null;
+  const drumNode = new TransformNode("fest_drum", scene); drumNode.parent = root; drumNode.position.set(drumX, 0, drumZ);
+  const skinY = drumParts?.skinY ?? 1.425;   // the stand-in drum's cream top (stage.ts) otherwise
+  const drumSticks: DrumStick[] = [];
+  if (drumParts) {
+    const g = new Geo(); g.add(drumParts.body, Matrix.Identity());
+    const body = g.mesh("fest_drum_body", scene, kitMat); body.parent = drumNode; body.isPickable = false; body.refreshBoundingInfo();
+    for (const [i, st] of drumParts.sticks.entries()) {
+      const gs = new Geo(); gs.add(st.part, Matrix.Identity());
+      const m = gs.mesh(`fest_drum_stick${i}`, scene, kitMat); m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+      m.rotationQuaternion = st.rot.clone(); m.position.set(drumX + st.grip.x, st.grip.y, drumZ + st.grip.z);
+      drumSticks.push({ mesh: m, pos: m.position.clone(), rot: st.rot.clone(), len: st.len, mid: st.mid });
+    }
+  } else {
+    // the stand-in drum: two plain sticks laid crossed on its top
+    const stickMat = fx("#8a5a2b", 0.3);
+    for (const [i, a] of [0.5, -0.4].entries()) {
+      const m = CreateCylinder(`fest_drum_stick${i}`, { height: 0.42, diameterTop: 0.05, diameterBottom: 0.03, tessellation: 8 }, scene);
+      m.bakeTransformIntoVertices(Matrix.Translation(0, 0.21, 0)); m.material = stickMat; m.isPickable = false;
+      const rot = Quaternion.FromEulerAngles(0, a, -Math.PI / 2);
+      const axis = Vector3.TransformNormal(Vector3.Up(), Matrix.FromQuaternionToRef(rot, new Matrix()));
+      m.rotationQuaternion = rot.clone(); m.position.set(drumX - axis.x * 0.21, skinY + 0.03, drumZ - axis.z * 0.21);
+      drumSticks.push({ mesh: m, pos: m.position.clone(), rot, len: 0.42, mid: 0.21 });
+    }
+  }
+  // lit like the yard's merged kit props, so out of the glow as they are (stage.ts); only the strike's flash glows
+  for (const m of [...drumNode.getChildMeshes(), ...drumSticks.map((st) => st.mesh)]) glowLayer?.addExcludedMesh(m);
+  const DRUM_STAGE = { play: 0.95, pick: 0.6, lion: [drumX + 2.5, drumZ - 0.5] as XZ, lionYaw: -0.95, alpha: Math.PI / 2 + 0.5, beta: 1.2, sway: 0.1 };
+  const flashMat = new StandardMaterial("fest_drum_flash", scene); flashMat.disableLighting = true; flashMat.emissiveColor = Color3.FromHexString("#ffe39a"); flashMat.alpha = 0;
+  const flash = CreateCylinder("fest_drum_flash", { diameter: 0.98, height: 0.004, tessellation: 40 }, scene);
+  flash.material = flashMat; flash.parent = drumNode; flash.isPickable = false; flash.position.y = skinY + 0.003; flash.setEnabled(false);
+  const ringMat = new StandardMaterial("fest_drum_ring", scene); ringMat.disableLighting = true; ringMat.emissiveColor = Color3.FromHexString("#ffd23f"); ringMat.alpha = 0;
+  const ring = CreateTorus("fest_drum_ring", { diameter: 1, thickness: 0.014, tessellation: 48 }, scene);
+  ring.material = ringMat; ring.parent = drumNode; ring.isPickable = false; ring.position.y = skinY + 0.006; ring.setEnabled(false);
+  const SPARKS = 14, sparkBuf = new Float32Array(SPARKS * 16);
+  const sparks = CreateBox("fest_drum_sparks", { size: 0.035 }, scene); sparks.material = glowMat; sparks.isPickable = false; sparks.alwaysSelectAsActiveMesh = true;
+  sparks.thinInstanceSetBuffer("matrix", sparkBuf, 16, false); sparks.setEnabled(false);
+  const sparkSeed = Array.from({ length: SPARKS }, (_, i) => ({ a: (i / SPARKS) * Math.PI * 2 + (i % 3) * 0.4, v: 1.6 + (i * 0.37) % 1.1, out: 0.6 + (i * 0.29) % 0.7, spin: i * 1.7 }));
+  /** The game on: the song's beat phase (beat n at base + n * len), the strikes, the lion's reactions to judgements */
+  let drumStage: { base: number | null; len: number; hit: number; hitJ: DanceJudge | null; spark: number; recs: { t: number; j: DanceJudge; end: number }[] } | null = null;
+  function beginDrumStage(cover: () => number, onReady: () => void) {
+    document.body.classList.add("fest-drumming");
+    drumStage = { base: null, len: drumBeat(), hit: -9, hitJ: null, spark: -9, recs: [] };
+    const fy = player.floorAt(drumX, drumZ), [lx, lz] = DRUM_STAGE.lion, px = drumX, pz = drumZ - DRUM_STAGE.play;
+    player.drumAt({ center: new Vector3(drumX, skinY, drumZ), rim: drumParts ? 0.5 : 0.6, yaw: 0, play: DRUM_STAGE.play, pick: DRUM_STAGE.pick, sticks: drumSticks }, onReady);
+    flash.setEnabled(true); ring.setEnabled(true);
+    // what the shot keeps in view: the player (sticks up), the drum, the lion with room for its leap
+    const pts: Vector3[] = [];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, 2.1]) pts.push(new Vector3(px + sx * 0.45, fy + y, pz + sz * 0.45));
+    for (const sx of [-1, 1]) for (const y of [0, 1]) pts.push(new Vector3(drumX + sx * 0.6, fy + y, drumZ + 0.6));
+    const hx = Math.sin(DRUM_STAGE.lionYaw), hz = Math.cos(DRUM_STAGE.lionYaw);
+    for (const a of [-1.2, 1.55]) for (const b of [-0.55, 0.55]) for (const y of [0, 2.35]) pts.push(new Vector3(lx + hx * a + hz * b, fy + y, lz + hz * a - hx * b));
+    player.frame({ pts, alpha: DRUM_STAGE.alpha, beta: DRUM_STAGE.beta, sway: DRUM_STAGE.sway, cover });
+  }
+  /** The game is closed: the sticks laid back on the skin, then the camera goes home and the lion back to its round. */
+  function endDrumStage() {
+    document.body.classList.remove("fest-drumming");
+    player.drumOff(() => {
+      player.frame(null);
+      drumStage = null;
+      flash.setEnabled(false); ring.setEnabled(false); sparks.setEnabled(false); drumNode.scaling.setAll(1);
+    });
+  }
+  /** The drum's answer to a strike, from the moment the stick meets the skin (30 ms after the press). */
+  function drumTick(t: number) {
+    if (!drumStage) return;
+    const c = t - drumStage.hit - DRUM_CONTACT;
+    const k = c < 0 ? 0 : c < 0.05 ? Math.sin((Math.PI / 2) * (c / 0.05)) : Math.exp(-(c - 0.05) / 0.09);
+    drumNode.scaling.set(1 + 0.012 * k, 1 - 0.02 * k, 1 + 0.012 * k);   // the skin gives ~2 cm, as far as the stick goes in
+    flashMat.alpha = 0.55 * (c < 0 ? 0 : Math.max(0, 1 - c / 0.25));
+    const r = c < 0 ? 1 : Math.min(1, c / 0.4), big = drumStage.hitJ === "perfect" || drumStage.hitJ === "great";
+    ring.scaling.setAll(0.12 + 0.88 * (1 - (1 - r) * (1 - r)));
+    ringMat.alpha = c < 0 || r >= 1 ? 0 : (big ? 0.95 : 0.7) * (1 - r);
+    // a Perfect's sparks: off the skin, up and out, falling, spinning, shrinking
+    const sp = t - drumStage.spark;
+    sparks.setEnabled(sp >= 0 && sp < 0.7);
+    if (sp >= 0 && sp < 0.7) {
+      sparkSeed.forEach((q, i) => {
+        const x = drumX + Math.cos(q.a) * (0.15 + q.out * sp), z = drumZ + Math.sin(q.a) * (0.15 + q.out * sp), y = skinY + 0.02 + q.v * sp - 4.9 * sp * sp;
+        const sc = Math.max(0, 1 - sp / 0.7);
+        Matrix.ComposeToRef(new Vector3(sc, sc, sc), Quaternion.FromEulerAngles(q.spin + sp * 9, q.spin, sp * 7), new Vector3(x, y, z), mtx);
+        mtx.copyToArray(sparkBuf, i * 16);
+      });
+      sparks.thinInstanceBufferUpdated("matrix");
+    }
+  }
+  // ---------------------------------------------------------------- the lion's moves
+  // By the drum it dances a loop on the song's beat phase (a bob, a sway, its legs stepping: smooth periodic curves) and
+  // answers each judgement with an offset eased in and out over the loop: a leap with a head shake (Perfect / Great), a
+  // hop (Cool), a droop (Bad / Miss). A new judgement eases the last one out, and the leaps take the higher of the two,
+  // so nothing restarts from the ground; height, pitch, yaw and the head's angles then go through critically damped
+  // springs, and a leap lands with a little squash and settle. It walks over to the drum when the game starts (from
+  // a few metres off when its round has it far away) and off again when it ends.
+  type LionPose = { x: number; y: number; z: number; rx: number; ry: number; rz: number; hx: number; hy: number; hz: number; legs: number[]; sq: number };
+  const spring = () => ({ x: 0, v: 0 });
+  /** A critically damped spring toward `to` (exact for any dt). */
+  const springTo = (sp: { x: number; v: number }, to: number, w: number, dt: number) => {
+    const y = sp.x - to, c = sp.v + w * y, e = Math.exp(-w * dt);
+    sp.x = to + (y + c * dt) * e; sp.v = (sp.v - w * c * dt) * e;
+    return sp.x;
+  };
+  const lionSp = { y: spring(), rx: spring(), ry: spring(), hx: spring(), hy: spring(), hz: spring() };
+  let lionMode: "route" | "drum" = "route";
+  let lionGo: { t0: number; dur: number; from: LionPose; via: XZ | null; toDrum: boolean } | null = null;
+  const lionNow = (): LionPose => ({ x: lion.position.x, y: lion.position.y, z: lion.position.z, rx: lion.rotation.x, ry: lion.rotation.y, rz: lion.rotation.z,
+    hx: lionHead.rotation.x, hy: lionHead.rotation.y, hz: lionHead.rotation.z, legs: legs.map((l) => l.rotation.x), sq: lion.scaling.y });
+  const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const bumpU = (u: number) => u <= 0 || u >= 1 ? 0 : (1 - Math.cos(2 * Math.PI * u)) / 2;
+  const sm01 = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+  /** Its round's pose by the clock (no drum). */
+  function lionRoute(t: number, amp: number): LionPose {
+    const L = lionAt(save.night.clockMin);
+    const hop = L.mode === "perform" ? Math.abs(Math.sin(t * 5.4)) * 0.35 * amp : L.mode === "parade" ? Math.abs(Math.sin(t * 7)) * 0.08 * amp : 0;
+    return { x: L.x, y: hop + (L.mode === "rest" ? -0.25 : 0), z: L.z, rx: 0, ry: L.heading + (L.mode === "perform" ? Math.sin(t * 1.3) * 0.6 * amp : 0), rz: 0,
+      hx: L.mode === "rest" ? 0.25 : Math.sin(t * (L.mode === "perform" ? 6 : 2)) * 0.18 * amp, hy: Math.sin(t * 1.7) * 0.3 * amp, hz: 0,
+      legs: legs.map((_, i) => L.mode === "parade" || L.mode === "perform" ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp : 0), sq: L.mode === "rest" ? -1 : 1 };
+  }
+  /** Its dance by the drum (springs applied by the caller): the beat's loop plus the judgements' offsets. */
+  function lionDance(t: number, amp: number, ds: NonNullable<typeof drumStage>) {
+    const [lx, lz] = DRUM_STAGE.lion, f = ds.base === null ? 0 : Math.max(0, (t - ds.base) / ds.len), fr = f % 1;
+    const bobK = 0.5 + 0.5 * Math.cos(2 * Math.PI * (fr - 0.15));
+    let lift = 0, pitch = 0, yawW = 0, headX = -0.12 * bobK * amp, droop = 0, shakeY = 0, shakeZ = 0, tuck = 0, squash = 0;
+    for (const r of ds.recs) {
+      const s = t - r.t, out = r.end === Infinity ? 1 : 1 - sm01((t - r.end) / 0.15);
+      const big = r.j === "perfect" || r.j === "great";
+      if (big || r.j === "cool") {
+        const dur = big ? 0.8 : 0.5, u = s / dur, H = (big ? 0.45 : 0.18) * amp;
+        lift = Math.max(lift, u < 1 ? H * Math.sin(Math.PI * u) ** 2 : 0);   // up and down with no jolt at either end
+        pitch = Math.min(pitch, -(big ? 0.22 : 0.1) * amp * bumpU(u));
+        tuck = Math.max(tuck, bumpU(u));
+        if (big) yawW += 0.25 * amp * Math.sin(2 * Math.PI * Math.min(1, u)) * bumpU(u) * out;
+        squash += (big ? 0.08 : 0.05) * bumpU((s - dur + 0.06) / 0.34);   // the landing: a little squash, then settle
+        if (big) { const env = sm01(s / 0.08) * (1 - sm01((s - 0.35) / 0.5)) * out; shakeY += Math.sin(s * 18) * 0.35 * env * amp; shakeZ += Math.sin(s * 18 + 1) * 0.12 * env * amp; }
+      } else if (r.j === "bad" || r.j === "miss") {
+        droop += sm01(s / 0.18) * (1 - sm01((s - 0.5) / 0.6)) * out;
+      }
+    }
+    return {
+      x: lx, z: lz, y: player.floorAt(lx, lz) + lift - (0.07 * bobK + 0.2 * droop) * amp,
+      rx: pitch + 0.08 * droop * amp, ry: DRUM_STAGE.lionYaw + Math.sin((Math.PI * f) / 2) * 0.16 * amp + yawW,
+      hx: headX + 0.5 * droop, hy: Math.sin(t * 2.4) * 0.12 * amp, shakeY, shakeZ, squash,
+      legs: legs.map((_, i) => (1 - tuck) * Math.sin(Math.PI * f + (i % 2) * Math.PI) * 0.3 * amp + tuck * (i < 2 ? -0.6 : 0.5) * amp),
+    };
+  }
+  function lionTick(t: number, dt: number, amp: number) {
+    const want = drumStage ? "drum" : "route";
+    if (want !== lionMode) {
+      // off to the drum or back: from where it is now (or, its round far away, from a few metres off the drum)
+      const from = lionNow(), [lx, lz] = DRUM_STAGE.lion;
+      const far = Math.hypot(from.x - lx, from.z - lz) > 8, via: XZ = [lx + 3.2, lz + 2.4];
+      // (at a lion's walk: about 1.6 m/s at the most along the eased path)
+      const S: XZ = want === "drum" && far ? via : [from.x, from.z];
+      const E: XZ = want === "drum" ? [lx, lz] : far ? via : (() => { const R = lionRoute(t, amp); return [R.x, R.z] as XZ; })();
+      const dist = Math.hypot(E[0] - S[0], E[1] - S[1]);
+      lionGo = { t0: t, dur: Math.max(1.2, (1.5 * dist) / 1.6), from, via: far ? via : null, toDrum: want === "drum" };
+      if (want === "drum") { lionSp.y.x = far ? player.floorAt(...via) : from.y; lionSp.ry.x = from.ry; lionSp.rx.x = from.rx; lionSp.hx.x = from.hx; lionSp.hy.x = from.hy; lionSp.hz.x = from.hz; for (const k of Object.values(lionSp)) k.v = 0; }
+      lionMode = want;
+    }
+    let P: LionPose;
+    if (drumStage) {
+      const D = lionDance(t, amp, drumStage);
+      const y = springTo(lionSp.y, D.y, 16, dt), rx = springTo(lionSp.rx, D.rx, 16, dt), ry = lionSp.ry.x + wrapA(springTo(lionSp.ry, lionSp.ry.x + wrapA(D.ry - lionSp.ry.x), 14, dt) - lionSp.ry.x);
+      P = { x: D.x, y, z: D.z, rx, ry, rz: 0,
+        hx: springTo(lionSp.hx, D.hx, 20, dt), hy: springTo(lionSp.hy, D.hy, 20, dt) + D.shakeY, hz: springTo(lionSp.hz, 0, 20, dt) + D.shakeZ,
+        legs: D.legs, sq: 1 - D.squash };
+    } else P = lionRoute(t, amp);
+    // the walk over (to the drum, or away from it): eased along the ground, facing the way it goes, legs stepping
+    if (lionGo) {
+      const u = (t - lionGo.t0) / lionGo.dur;
+      if (u >= 1) lionGo = null;
+      else {
+        const A = lionGo.toDrum ? (lionGo.via ? { ...lionGo.from, x: lionGo.via[0], z: lionGo.via[1], y: player.floorAt(...lionGo.via) } : lionGo.from) : lionGo.from;
+        const Bx = lionGo.toDrum || !lionGo.via ? P.x : lionGo.via[0], Bz = lionGo.toDrum || !lionGo.via ? P.z : lionGo.via[1];
+        const k = sm01(u), walkYaw = Math.atan2(Bx - A.x, Bz - A.z), wk = sm01(u / 0.15) * (1 - sm01((u - 0.8) / 0.2));
+        const endYaw = lionGo.toDrum || !lionGo.via ? P.ry : walkYaw;
+        // turning: into the way it goes over its first 0.7 s, to the way it ends facing over its last 0.7 s
+        const el = t - lionGo.t0, yaw0 = A.ry + wrapA(walkYaw - A.ry) * sm01(el / 0.7);
+        const ry = yaw0 + wrapA(endYaw - yaw0) * sm01((el - (lionGo.dur - 0.7)) / 0.7);
+        const by = lionGo.toDrum || !lionGo.via ? P.y : player.floorAt(Bx, Bz);
+        P = { ...P, x: A.x + (Bx - A.x) * k, z: A.z + (Bz - A.z) * k, y: A.y + (by - A.y) * k + Math.abs(Math.sin(t * 7)) * 0.06 * wk * amp, ry,
+          rx: A.rx + (P.rx - A.rx) * k, hx: A.hx + (P.hx - A.hx) * k, hy: A.hy + (P.hy - A.hy) * k, hz: A.hz + (P.hz - A.hz) * k,
+          legs: P.legs.map((l, i) => (A.legs[i] + (l - A.legs[i]) * k) * (1 - wk) + Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp * wk), sq: 1 };
+        if (!lionGo.toDrum && lionGo.via) { P.legs = legs.map((_, i) => Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp * wk); }
+      }
+    }
+    lion.position.set(P.x, P.y, P.z);
+    lion.rotation.set(P.rx, P.ry, P.rz);
+    const sq = P.sq < 0 ? 1 : P.sq;
+    lion.scaling.set(1 + (1 - sq) * 0.5, sq, 1 + (1 - sq) * 0.5);
+    lionHead.rotation.set(P.hx, P.hy, P.hz);
+    if (tail) tail.rotation.y = Math.sin(t * (drumStage ? 6 : 4)) * 0.5 * amp;
+    const rest = !drumStage && !lionGo && P.sq === -1;
+    legs.forEach((l, i) => { l.rotation.x = P.legs[i]; l.setEnabled(!rest); });
+  }
   // fireflies over the pond: one sphere, thin instances
   const fly = CreateSphere("fest_firefly", { diameter: 0.07, segments: 2 }, scene); fly.material = fireflyMat; fly.parent = root; fly.isPickable = false; fly.alwaysSelectAsActiveMesh = true;   // thin instances: not culled by the base sphere's bounds
   const FLY_MAX = 60, flyBuf = new Float32Array(FLY_MAX * 16), flySeed = Array.from({ length: FLY_MAX }, (_, i) => ({ a: i * 2.4, r: 1 + (i * 0.37) % 3.2, h: 0.4 + (i * 0.53) % 1.6, s: 0.4 + (i * 0.13) % 0.5 }));
@@ -465,8 +680,36 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       case "A04": return startGame(id, (h) => openRings(h, { ...common(), best: save.bestScores.A04 ?? null, goldAt: def.goldAt }));
       case "A06": return startGame(id, (h) => openLoto(h, { ...common(), seed: save.night.index * 977 + Math.floor(save.night.clockMin) }));
       case "A09": return startGame(id, (h) => openWord(h, common()));
-      // a good move on the drum makes the lion in the yard leap too (lionKick, in tick)
-      case "A11": return startGame(id, (h) => openDrum(h, { ...common(), best: save.bestScores.A11 ?? null, onMove: (j) => { if (j === "perfect" || j === "great") lionKick = performance.now() / 1000; } }));
+      // played at the drum in the yard itself: the strip over the stage, the player drumming, the lion dancing beside
+      // (beginDrumStage; the lion in tick)
+      case "A11": if (player.drum) return false;   // (still laying the sticks back from the last round)
+        return startGame(id, (h) => {
+        // the song waits for the sticks to be in hand (hold, then begin)
+        let g: ReturnType<typeof openDrum> | null = null;
+        const now = () => performance.now() / 1000;
+        g = openDrum({ ...h, onClose: (finished) => { endDrumStage(); h.onClose(finished); } }, {
+          ...common(), best: save.bestScores.A11 ?? null, hold: true,
+          onMove: (j) => {
+            if (!drumStage) return;
+            // a new judgement takes over from the last: that one is let go (eased out), this one eased in
+            const t = now();
+            for (const r of drumStage.recs) r.end = Math.min(r.end, t);
+            drumStage.recs = [...drumStage.recs.filter((r) => t - r.t < 2), { t, j, end: Infinity }];
+          },
+          onStrike: (j) => {
+            if (drumStage) { drumStage.hit = now(); drumStage.hitJ = j; if (j === "perfect") { drumStage.spark = now() + DRUM_CONTACT; player.punch(1, DRUM_CONTACT); } }
+            player.drumHit(j);
+          },
+          onKey: (a) => player.drumStep(a),
+          onBeat: (n) => {
+            const len = drumBeat();
+            if (drumStage) { const base = now() - n * len; drumStage.len = len; drumStage.base = drumStage.base === null ? base : drumStage.base + (base - drumStage.base) * 0.3; }
+            player.drumBeat(n, len);
+          },
+        });
+        beginDrumStage(() => g?.cover ?? 0.25, () => g?.begin());
+        return g;
+      });
       case "A13": {
         // sat on the hill's bench, in first person, looking round the field's own sky; up and back again after (the HUD
         // comes back once the camera is home: skyHold, in tick)
@@ -554,7 +797,6 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     return n ? `${STAY[n as ActivityId]!.verb} · ${ACTIVITY.get(n as ActivityId)!.name}` : "";
   };
   const mtx = new Matrix();
-  let lionKick = -9;   // when the drum game (A11) last made the lion leap
   let skyHold = false;   // A13 is over, the HUD stays hidden until the camera is back where it started
   let stargaze: ReturnType<typeof openStargaze> | null = null;   // A13 while it is on (tests read it)
   // the minimap: where everything the E prompt starts is, and how it stands by the clock (mapSpots.ts)
@@ -680,15 +922,9 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       s.m.position.set(s.x + Math.sin(a * 0.3 + s.x) * 1.5, 1 + Math.min(60, a * s.v), s.z - a * 0.2);
       s.m.isVisible = t > s.t0;
     }
-    // the lion: walks its route by the clock, dances in the yard, lies down to rest
-    const L = lionAt(save.night.clockMin), amp = calm ? 0.3 : 1;
-    const kick = t - lionKick < 0.5 ? Math.sin(((t - lionKick) / 0.5) * Math.PI) * 0.6 * amp : 0;
-    const hop = kick + (L.mode === "perform" ? Math.abs(Math.sin(t * 5.4)) * 0.35 * amp : L.mode === "parade" ? Math.abs(Math.sin(t * 7)) * 0.08 * amp : 0);
-    lion.position.set(L.x, hop + (L.mode === "rest" ? -0.25 : 0), L.z);
-    lion.rotation.y = L.heading + (L.mode === "perform" ? Math.sin(t * 1.3) * 0.6 * amp : 0);
-    lionHead.rotation.set(L.mode === "rest" ? 0.25 : Math.sin(t * (L.mode === "perform" ? 6 : 2)) * 0.18 * amp, Math.sin(t * 1.7) * 0.3 * amp, 0);
-    if (tail) tail.rotation.y = Math.sin(t * 4) * 0.5 * amp;
-    legs.forEach((l, i) => { l.rotation.x = L.mode === "parade" || L.mode === "perform" ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp : 0; l.setEnabled(L.mode !== "rest"); });
+    // the lion: walks its route by the clock, dances in the yard, lies down to rest; at the drum while A11 is played
+    lionTick(t, dt, calm ? 0.3 : 1);
+    drumTick(t);
     // fireflies: more in the quiet hour; they come round the player who sits with them
     const nFly = fireflyCount(save.night.clockMin), sitting = run?.id === "A02";
     for (let i = 0; i < FLY_MAX; i++) {
@@ -735,7 +971,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     dispose() {
       persist();
       game?.close();
-      document.body.classList.remove("fest-sky");
+      document.body.classList.remove("fest-sky", "fest-drumming");
       if (panelKind) closePanel();
       scene.onBeforeRenderObservable.removeCallback(tick);
       removeEventListener("keydown", onKey, true);
@@ -748,7 +984,9 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       for (const e of [hud, dock, actBtn, toasts, count, panel, fade, style]) e.remove();
       clearSkyLanterns();
       root.dispose(false, false);
-      for (const m of [skyMat, skyKitMat, glowMat, fireflyMat, kitMat, kitGlowMat, carpMat, emberMat, ...Object.values(mats)]) m.dispose();
+      for (const m of [skyMat, skyKitMat, glowMat, fireflyMat, kitMat, kitGlowMat, carpMat, emberMat, flashMat, ringMat, ...Object.values(mats)]) m.dispose();
+      for (const st of drumSticks) { st.mesh.material !== kitMat && st.mesh.material?.dispose(); st.mesh.dispose(); }
+      sparks.dispose();
       disposeLanternMaterials(scene);
     },
   };

@@ -5,13 +5,15 @@
 // in localStorage.
 import { sfx } from "./sound.js";
 import { createDartBoard } from "../festival/dartBoard.ts";
+import { createSackRace } from "./sackRace.ts";
+import { createFishing } from "./fishing.ts";
 
 const S = 420;
 const BEST_KEY = "ttd.fair.best";
 const META = {
   darts: { title: "Ném phi tiêu · Darts", how: "Tap (or Space) to throw a dart into the spinning board. Don't hit a dart already in it! Fill a board to get a faster one; coins on the rim are bonus points.", target: 100 },
   rings: { title: "Ném vòng · Ring toss", how: "Five rings. Tap once to aim, tap again to set the throw's strength. Far bottles score more.", target: 40 },
-  fishing: { title: "Câu cá · Fishing", how: "Fishing off the quay. Tap the river to cast; when the float dips and shows “!”, tap fast to reel in. Forty seconds.", target: 50 },
+  fishing: { title: "Câu cá · Fishing", how: "Hold (or Space) to charge the cast, let go to cast. When the float dips and shows “!”, tap fast to hook. Then hold to lift the green bar and keep the fish inside it until the gauge fills. Five casts.", target: 50 },
   pot: { title: "Đập niêu · Smash the pot", how: "You are blindfolded. Move (drag, mouse or ← →) and listen to the crowd, then tap (or Space) to swing. Three swings.", target: 70 },
   sack: { title: "Nhảy bao bố · Sack race", how: "Tap (or Space) when the needle is in the green to hop far. Red makes you stumble. Beat the other two kids!", target: 100 },
 };
@@ -65,10 +67,12 @@ function ensure() {
   cv.addEventListener("pointercancel", () => { downAt = null; });
   dlg.addEventListener("keydown", (e) => {
     if (!cur || !over.hidden) return;
-    if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); cur.act?.(); }
+    if (cur.hold && (e.code === "Space" || e.code === "Enter" || e.code === "ArrowUp")) { e.preventDefault(); if (!e.repeat) cur.hold(true); }   // games played by holding (fishing)
+    else if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); cur.act?.(); }
     else if (e.code === "ArrowLeft" || e.code === "ArrowRight") { e.preventDefault(); cur.key?.(e.code, true); }
   });
   dlg.addEventListener("keyup", (e) => { if (e.code === "ArrowLeft" || e.code === "ArrowRight") cur?.key?.(e.code, false); });
+  dlg.addEventListener("keyup", (e) => { if (e.code === "Space" || e.code === "Enter" || e.code === "ArrowUp") cur?.hold?.(false); });
 }
 
 export function openMiniGame(gameId) {
@@ -286,138 +290,8 @@ const GAMES = {
     };
   },
 
-  // Câu cá: off the quay's railing into the river. Cast where you tap; a fish comes, nibbles, then bites (the float
-  // dips): tap in time to reel it in
-  fishing(api) {
-    const W = { top: 92, bottom: 318 };   // the river between the far bank and the railing
-    const P = { x: 210, y: (W.top + W.bottom) / 2 };
-    const inPond = (x, y, m = 0) => x > m && x < S - m && y > W.top + m * 0.6 && y < W.bottom - m * 0.6;
-    const spawn = (golden = false) => {
-      let x, y;
-      do { x = rand(0, S); y = rand(W.top, W.bottom); } while (!inPond(x, y, 30));
-      const size = golden ? 1.1 : rand(0.7, 1.3);
-      return { x, y, a: rand(0, 6.28), v: rand(25, 45), size, golden, turn: 0, state: "swim", wait: 0 };
-    };
-    const fish = [spawn(true), ...Array.from({ length: 6 }, () => spawn())];
-    let time = 40, t = 0, bob = null, respawn = [];
-    api.left(`Time ${time}`);
-    const cast = (x, y) => {
-      if (!inPond(x, y, 12)) return;
-      for (const f of fish) if (f.state !== "swim") { f.state = "swim"; f.v = 70; }   // scared off
-      bob = { x, y, state: "wait", t: 0, fish: null };
-      sfx("click");
-    };
-    const reel = () => {
-      if (!bob) return false;
-      if (bob.state === "bite") {
-        const f = bob.fish;
-        fish.splice(fish.indexOf(f), 1);
-        const pts = f.golden ? 50 : Math.round(f.size * 15);
-        api.add(pts, bob.x, bob.y - 30);
-        burst(bob.x, bob.y, f.golden ? ["#F2C14E", "#fff"] : ["#9AD7F0", "#fff"], 18, 110);
-        sfx("pickup");
-        respawn.push(1.6);
-        bob = null;
-        return true;
-      }
-      return false;
-    };
-    return {
-      update(dt) {
-        t += dt;
-        if (!api.ended) {
-          time = Math.max(0, time - dt);
-          api.left(`Time ${Math.ceil(time)}`);
-          if (time <= 0) { bob = null; api.end(); }
-        }
-        respawn = respawn.map((r) => r - dt).filter((r) => { if (r <= 0) { fish.push(spawn(Math.random() < 0.15)); return false; } return true; });
-        if (bob) {
-          bob.t += dt;
-          if (bob.state === "wait" && !bob.fish && bob.t > 0.6) {
-            // the nearest fish in reach comes to the hook
-            let best = null, bd = 120;
-            for (const f of fish) { const d = Math.hypot(f.x - bob.x, f.y - bob.y); if (d < bd && f.state === "swim") { bd = d; best = f; } }
-            if (best) { best.state = "come"; bob.fish = best; }
-          }
-          if (bob.state === "bite" && bob.t > 0.75) {   // too slow: it gets away
-            bob.fish.state = "swim"; bob.fish.v = 80; bob.fish = null; bob.state = "wait"; bob.t = 0;
-          }
-        }
-        for (const f of fish) {
-          if (f.state === "come" && bob) {
-            const dx = bob.x - f.x, dy = bob.y - f.y, d = Math.hypot(dx, dy);
-            f.a = Math.atan2(dy, dx); f.v = 35;
-            if (d < 14) { f.state = "nibble"; f.wait = rand(0.5, 1.4); f.v = 0; }
-          } else if (f.state === "nibble" && bob) {
-            f.wait -= dt;
-            if (f.wait <= 0) { f.state = "bite"; bob.state = "bite"; bob.t = 0; sfx("open"); }
-          } else if (f.state === "swim") {
-            f.turn += dt;
-            if (f.turn > 1.2) { f.turn = 0; f.a += rand(-1, 1); }
-            f.v += (35 - f.v) * dt;
-          }
-          if (f.state === "swim" || f.state === "come") {
-            const nx = f.x + Math.cos(f.a) * f.v * dt, ny = f.y + Math.sin(f.a) * f.v * dt;
-            if (inPond(nx, ny, 22)) { f.x = nx; f.y = ny; } else f.a += Math.PI * 0.6;
-          }
-        }
-      },
-      draw(c) {
-        // night sky, the far bank with its lights, the river with their reflections shimmering
-        sky(c, "#0E1426", "#1A2340");
-        c.fillStyle = "#0B1018"; c.beginPath(); c.moveTo(0, 70);
-        for (let x = 0; x <= S; x += 30) c.lineTo(x, 62 - Math.abs(Math.sin(x * 0.07)) * 14 - (x % 90 === 0 ? 10 : 0));
-        c.lineTo(S, W.top); c.lineTo(0, W.top); c.closePath(); c.fill();
-        // lights on the far bank, each with its reflection: a column of short shimmering streaks fading toward us
-        const LIGHTS = ["#FFC47A", "#FF6A5A", "#FFE08A", "#7FD0FF"], LX = [22, 61, 118, 152, 197, 246, 268, 315, 362, 398];
-        LX.forEach((x, k) => {
-          c.fillStyle = LIGHTS[k % 4]; c.fillRect(x - 2, 72 + (k % 3) * 4, 4, 4);
-        });
-        const gr = c.createLinearGradient(0, W.top, 0, W.bottom);
-        gr.addColorStop(0, "#142848"); gr.addColorStop(1, "#0D1B30");
-        c.fillStyle = gr; c.fillRect(0, W.top, S, W.bottom - W.top);
-        LX.forEach((x, k) => {
-          for (let j = 0; j < 9; j++) {
-            const y = W.top + 4 + ((k * 5) % 7) + j * 9 + (j * j) * 0.6, w = (14 - j) * (0.8 + 0.3 * Math.sin(t * 2.4 + j * 1.7 + k));
-            c.globalAlpha = 0.5 * (1 - j / 9); c.fillStyle = LIGHTS[k % 4];
-            c.fillRect(x - w / 2 + Math.sin(t * 1.8 + j * 1.3 + k) * 2.5, y, w, 2);
-          }
-        });
-        c.globalAlpha = 1;
-        c.strokeStyle = "rgba(255,255,255,.07)"; c.lineWidth = 1.5;
-        for (let k = 0; k < 5; k++) { const y = W.top + 30 + k * 40; c.beginPath(); c.moveTo(0, y); for (let x = 0; x <= S; x += 20) c.lineTo(x, y + Math.sin(x * 0.05 + t * 1.5 + k) * 2.5); c.stroke(); }
-        for (const f of fish) {
-          c.save(); c.translate(f.x, f.y); c.rotate(f.a); c.scale(f.size, f.size);
-          const wig = Math.sin(t * 12 + f.x) * (f.v > 1 ? 0.35 : 0.1);
-          c.fillStyle = f.golden ? "#F2C14E" : "rgba(150,190,210,.55)";
-          c.beginPath(); c.ellipse(0, 0, 14, 6.5, 0, 0, Math.PI * 2); c.fill();
-          c.beginPath(); c.moveTo(-12, 0); c.lineTo(-22, -7 + wig * 10); c.lineTo(-22, 7 + wig * 10); c.closePath(); c.fill();
-          c.fillStyle = "#1a1a1a"; c.beginPath(); c.arc(8, -2, 1.4, 0, Math.PI * 2); c.fill();
-          c.restore();
-        }
-        // the quay at our feet: the stone kerb at the water, the promenade, and the iron railing in front, over the river
-        c.fillStyle = "#5E5A52"; c.fillRect(0, W.bottom, S, 14);
-        c.fillStyle = "#2B2925"; c.fillRect(0, W.bottom + 14, S, S - W.bottom - 14);
-        c.fillStyle = "#16191C";
-        c.fillRect(0, 300, S, 7); c.fillRect(0, 344, S, 4);
-        for (let x = 18; x < S; x += 64) c.fillRect(x, 300, 7, S - 300);
-        c.fillStyle = "rgba(255,196,122,.25)"; c.fillRect(0, 300, S, 2);   // lamplight on the top rail
-        const tip = { x: 330, y: 250 };
-        c.strokeStyle = "#8A5A2B"; c.lineWidth = 5; c.beginPath(); c.moveTo(400, 420); c.lineTo(tip.x, tip.y); c.stroke();
-        if (bob) {
-          const dip = bob.state === "bite" ? 4 + Math.sin(bob.t * 40) * 2 : Math.sin(t * 3) * 1.2;
-          c.strokeStyle = "rgba(255,255,255,.5)"; c.lineWidth = 1; c.beginPath(); c.moveTo(tip.x, tip.y); c.quadraticCurveTo((tip.x + bob.x) / 2, Math.min(tip.y, bob.y) - 40, bob.x, bob.y + dip); c.stroke();
-          c.fillStyle = "#E23B3B"; c.beginPath(); c.arc(bob.x, bob.y + dip, 5, Math.PI, 0); c.fill();
-          c.fillStyle = "#fff"; c.beginPath(); c.arc(bob.x, bob.y + dip, 5, 0, Math.PI); c.fill();
-          if (bob.state === "bite") text(c, "!", bob.x, bob.y - 22, 26, "#FFE08A", "center", 900);
-        } else if (!api.ended) text(c, "Tap the river to cast", 210, 340, 14, "#FFE08A");
-      },
-      get cast() { return !!bob; },
-      get biting() { return bob?.state === "bite"; },
-      down(x, y) { if (!api.ended && !reel()) cast(x, y); },
-      act() { if (!reel() && !bob) cast(P.x + rand(-80, 80), P.y + rand(-50, 50)); },
-    };
-  },
+  // Câu cá: drawn in src/game/fishing.ts (cast, wait for the bite, the reel meter, the catch flying into your hand)
+  fishing(api) { return createFishing(api, burst); },
 
   // Đập niêu: blindfolded; the crowd shouts hot or cold as you walk under the pot, three swings of the stick
   pot(api) {
@@ -496,73 +370,6 @@ const GAMES = {
   },
 
   // Nhảy bao bố: tap in time with the needle to hop; two kids race you to the finish line
-  sack(api) {
-    const FIN = 380, START = 40;
-    const kids = [
-      { x: START, lane: 0, c: "#3BA5E2", hop: 0, cd: rand(0.3, 0.6), you: false, done: 0 },
-      { x: START, lane: 1, c: "#5FD06A", hop: 0, cd: rand(0.3, 0.6), you: false, done: 0 },
-      { x: START, lane: 2, c: "#FFB547", hop: 0, cd: 0, you: true, done: 0, stun: 0 },
-    ];
-    let t = 0, needle = 0, go = -1.5, place = 0;
-    api.left("Ready…");
-    const zone = (n) => { const d = Math.abs(n - 0.5); return d < 0.1 ? "green" : d < 0.24 ? "yellow" : "red"; };
-    const hopYou = () => {
-      const me = kids[2];
-      if (go < 0 || me.done || me.hop > 0 || me.stun > 0 || api.ended) return;
-      const z = zone(needle);
-      me.hop = 0.001; me.dist = z === "green" ? 26 : z === "yellow" ? 15 : 4;
-      if (z === "red") { me.stun = 0.6; sfx("deny"); } else sfx("click");
-    };
-    return {
-      update(dt) {
-        t += dt;
-        if (go < 0) { go += dt; api.left(go < -1 ? "Ready…" : "Set…"); if (go >= 0) { api.left("Go!"); sfx("open"); } }
-        needle = (Math.sin(t * 4.2) + 1) / 2;
-        for (const k of kids) {
-          if (k.stun > 0) k.stun -= dt;
-          if (go >= 0 && !k.you && !k.done && k.hop === 0) {
-            k.cd -= dt;
-            if (k.cd <= 0) { k.hop = 0.001; k.dist = rand(14, 24); k.cd = rand(0.15, 0.4); }
-          }
-          if (k.hop > 0) {
-            const before = k.hop;
-            k.hop += dt / 0.42;
-            k.x += (k.dist * (Math.min(1, k.hop) - before));
-            if (k.hop >= 1) k.hop = 0;
-          }
-          if (!k.done && k.x >= FIN) {
-            k.done = ++place;
-            if (k.you) { api.add([100, 60, 30][k.done - 1], k.x, 230 + k.lane * 60); burst(k.x, 250 + k.lane * 60, ["#F2C14E", "#E23B3B", "#fff"], 24); api.end(); }
-          }
-        }
-        if (!kids[2].done && place >= 2 && !api.ended) { kids[2].done = 3; api.add(30, kids[2].x, 330); api.end(); }
-      },
-      draw(c) {
-        sky(c, "#1B1530", "#203A2C"); lanterns(c, t);
-        c.fillStyle = "#2F5A2A"; c.fillRect(0, 170, S, 210);
-        for (let l = 0; l < 3; l++) { c.fillStyle = l % 2 ? "#356A30" : "#2F5A2A"; c.fillRect(0, 180 + l * 60, S, 56); }
-        c.fillStyle = "#fff"; for (let k = 0; k < 9; k++) { c.fillStyle = k % 2 ? "#fff" : "#222"; c.fillRect(FIN + 8, 180 + k * 20, 8, 20); }
-        c.fillStyle = "rgba(255,255,255,.5)"; c.fillRect(START - 4, 180, 3, 176);
-        text(c, "ĐÍCH", FIN + 12, 166, 12, "#FFE08A");
-        for (const k of kids) {
-          const y = 226 + k.lane * 60 - Math.sin(Math.min(1, k.hop) * Math.PI) * 26;
-          c.fillStyle = "#B08D57"; c.beginPath(); c.roundRect(k.x - 13, y - 22, 26, 34, 6); c.fill();
-          c.fillStyle = k.c; c.fillRect(k.x - 10, y - 38, 20, 18);
-          c.fillStyle = "#E2B48C"; c.beginPath(); c.arc(k.x, y - 46, 9, 0, Math.PI * 2); c.fill();
-          if (k.you) text(c, "YOU", k.x, y - 66, 11, "#FFE08A");
-          if (k.done) text(c, ["1st", "2nd", "3rd"][k.done - 1], k.x - 34, y - 30, 12, "#FFE08A");
-        }
-        // the timing meter
-        c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(60, 384, 300, 22);
-        c.fillStyle = "#E23B3B"; c.fillRect(60, 384, 300, 22);
-        c.fillStyle = "#F2C14E"; c.fillRect(60 + 300 * 0.26, 384, 300 * 0.48, 22);
-        c.fillStyle = "#5FD06A"; c.fillRect(60 + 300 * 0.4, 384, 300 * 0.2, 22);
-        c.fillStyle = "#fff"; c.fillRect(60 + needle * 300 - 2, 378, 4, 34);
-        if (go < 0) text(c, go < -1 ? "Ready…" : "Set…", 210, 120, 26, "#FFE08A");
-        else if (t < 1.8 + 1.5 && !api.ended) text(c, "Go!", 210, 120, 26, "#5FD06A");
-      },
-      up(x, y, tap) { if (tap) hopYou(); },
-      act: hopYou,
-    };
-  },
+  // Nhảy bao bố: drawn in src/game/sackRace.ts (the village night, the crowd, the kids in their rice sacks, the meter)
+  sack(api) { return createSackRace(api, burst); },
 };

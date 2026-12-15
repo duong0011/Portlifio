@@ -27,6 +27,7 @@ import { createKeepers, type KeeperSpot } from "./keepers.ts";
 import { buildMarket } from "./market.ts";
 import { createStrollers, type Footprint } from "./strollers.ts";
 import { Crowd } from "./crowd.ts";
+import { splitDrum } from "./drumKit.ts";
 
 export interface StageOpts {
   /** Build the darts and ring toss booths in Sân Hội (false when the fair's booths are used). */
@@ -343,7 +344,10 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   const [lx, lz] = ANCHOR.A11;
   if (!put("env_lion_yard", [lx, lz])) cyl([lx, lz], 14, 14, 0.04, "#4f3a30", 0.02, 40);   // beaten earth, a brick rim (kit_v2 env_E17)
   paths.push([lx, lz, lx, lz, 14]);   // the yard is bare earth: no grass over it
-  if (!put("env_lion_drum", [lx, lz])) {
+  // the kit's drum is built apart by festival.ts (A11: its two sticks are picked up off the skin; drumKit.ts splits them
+  // off): only its footprint here, its geometry into a scratch Geo that is never drawn
+  const drumKit = opts.kit?.get("env_lion_drum");
+  if (!(drumKit && splitDrum(drumKit) ? put("env_lion_drum", [lx, lz], 0, 0, new Geo(), new Geo()) : put("env_lion_drum", [lx, lz]))) {
     cyl([lx, lz], 1.2, 1.2, 0.9, PALETTE.red, 0.5, 18);                // the drum on its stand
     cyl([lx, lz], 1.25, 1.25, 0.05, PALETTE.cream, 1.4, 18);
     box([lx, lz], 0.9, 0.9, 0.5, PALETTE.darkwood);
@@ -474,14 +478,23 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   if (import.meta.env.DEV) (window as unknown as { __market: unknown }).__market = { stalls: market?.stalls ?? [], obstacles: market?.obstacles ?? [], keepers: keeperSpots, strollers, paths, crowd };
 
   // ------------------------------------------------------------ the way onto the pier: hide the railing, kerb and bench there
-  const restore = clearArea(scene, (p) => Math.abs(p.x - AXIS.x) <= PIER.half - 0.3 && p.z > bank0 - 0.9 && p.z < bank0 + 6.4 && p.y < 3,
+  const onPierWay = (x: number, z: number) => Math.abs(x - AXIS.x) <= PIER.half - 0.3 && z > bank0 - 0.9 && z < bank0 + 6.4;
+  const restore = clearArea(scene, (p) => onPierWay(p.x, p.z) && p.y < 3,
     (name) => name.startsWith("riverside_props") || name.startsWith("riverside_lights") || name === "fair_booths" || name === "fair_bulbs");
+  // and what those hidden props stood for: the bench's two seats (else the player sits on air there) and the riverside's
+  // obstacles for them (the stage's own, pushed above, stay)
+  const goneSeats = river.seats.filter((s) => onPierWay(s.x, s.z));
+  const goneObstacles = river.obstacles.filter((o) => !obstacles.includes(o) && onPierWay(o.x, o.z));
+  for (const s of goneSeats) river.seats.splice(river.seats.indexOf(s), 1);
+  for (const o of goneObstacles) river.obstacles.splice(river.obstacles.indexOf(o), 1);
 
   return {
     meshes: [...merged, ...(market?.meshes ?? [])],
     paths,
     dispose() {
       restore();
+      river.seats.push(...goneSeats);
+      river.obstacles.push(...goneObstacles);
       keepers.dispose();
       river.water.setLights([]);
       strollers.dispose();

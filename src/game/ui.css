@@ -699,3 +699,78 @@ dialog.fest-bigmap .legend i.now { background: var(--ui-gold); box-shadow: 0 0 0
   dialog.fest-bigmap { padding: 26px 10px 10px; }
   dialog.fest-bigmap .legend { font-size: 12px; gap: 5px 10px; }
 }
+
+/* ---------------------------------------------------------------- A11 the lion drum on the field (games.ts openDrum):
+   no board over the scene, a rhythm game's HUD: one dark wooden strip along the bottom edge (the row of arrows, the beat
+   bar, the pad, the judgement popping over it, score / combo / measure), the live stage above it (festival.ts frames
+   the player at the drum and the lion). The result is a small framed card in the middle. Uses .dance's colours and
+   keycaps above; here only the strip's layout and sizes. */
+dialog.fest-drumhud {
+  position: fixed; inset: auto 0 0 0; z-index: 30; width: 100%; max-width: none; height: auto; max-height: none;
+  margin: 0; padding: 0; border: 0; background: none; overflow: visible; color: var(--ui-cream); pointer-events: none;
+}
+dialog.fest-drumhud[open] { display: block; }
+.fest-drumhud .dh-strip {
+  position: relative; box-sizing: border-box; width: min(940px, calc(100% - 20px)); margin: 0 auto 10px; padding: 9px 16px 10px;
+  pointer-events: auto; outline: none; animation: dh-up .3s ease-out;
+  border: 3px solid var(--ui-wood-dk); border-radius: var(--ui-r);
+  background:
+    repeating-linear-gradient(177deg, transparent 0 9px, rgba(255, 220, 160, .025) 9px 11px),
+    linear-gradient(rgba(66, 40, 22, .80), rgba(36, 22, 14, .88));
+  box-shadow: inset 0 0 0 2px rgba(220, 119, 34, .75), inset 0 4px 0 rgba(255, 214, 140, .22), 0 4px 0 var(--ui-wood-dk), 0 10px 28px rgba(0, 0, 0, .35);
+}
+.fest-drumhud .dh-strip[hidden] { display: none; }
+@keyframes dh-up { 0% { transform: translateY(30px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.fest-drumhud .dh-title { position: absolute; left: 14px; top: -18px; z-index: 1; font-size: 15px; padding: 2px 13px 4px; }
+.fest-drumhud .dh-x { position: absolute; top: -15px; right: -11px; z-index: 2; width: 34px; height: 34px; font-size: 15px; }
+.fest-drumhud .dh-head { display: flex; align-items: baseline; gap: 14px; min-width: 0; padding-left: 150px; padding-right: 22px; }
+.fest-drumhud .dh-help { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 12.5px/1.3 var(--ui-font-body); color: var(--ui-muted); }
+.fest-drumhud .dh-stats { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; font: 800 15px/1.2 var(--ui-font-display); color: var(--ui-cream); text-shadow: 0 2px 0 var(--ui-wood-dk); font-variant-numeric: tabular-nums; }
+.fest-drumhud .dh-score { color: var(--ui-gold); }
+.fest-drumhud .dh-stats .dh-best { color: var(--ui-muted); }
+.fest-drumhud .dh-stats .dh-best:empty { display: none; }
+.fest-drumhud .dance-combo { position: static; font-size: 15px; animation: ui-pop .25s ease-out; }
+.fest-drumhud .dh-main { display: flex; align-items: center; gap: 18px; margin-top: 5px; }
+.fest-drumhud .dh-lane { flex: 1; min-width: 0; }
+.fest-drumhud .dance-row { justify-content: flex-start; gap: 6px; min-height: 44px; margin: 0; }
+.fest-drumhud .dance-arrow { width: 40px; height: 40px; padding: 4px; }
+.fest-drumhud .dance-track { height: 20px; margin: 9px 2px 3px; }
+.fest-drumhud .dance-pad { flex: none; gap: 8px; margin: 0; }
+.fest-drumhud .dh-arrows { display: flex; gap: 6px; }
+.fest-drumhud .dance-key { width: 46px; height: 46px; padding: 6px; }
+.fest-drumhud .dance-drum { width: 66px; height: 66px; margin-left: 2px; font-size: 16px; }
+/* the judgement pops just over the strip's top edge, over the ground in front of the drum */
+.fest-drumhud .dance-pop { top: auto; bottom: calc(100% + 10px); font-size: 40px; }
+.fest-drumhud .dance-pop.miss { font-size: 32px; }
+.fest-drumhud .dance-pop.ready { color: var(--ui-gold); font-size: 30px; }
+/* the result: a small framed card in the strip's place, under the stage (the lion and the drummer stay in view) */
+.fest-drumhud .dh-end {
+  position: fixed; left: 50%; bottom: 16px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; padding: 28px 18px 18px;
+  transform: translateX(-50%); pointer-events: auto; text-align: center; overflow: visible; animation: dh-up-x .3s ease-out;
+}
+@keyframes dh-up-x { 0% { transform: translate(-50%, 30px); opacity: 0; } 100% { transform: translate(-50%, 0); opacity: 1; } }
+.fest-drumhud .dh-end[hidden] { display: none; }
+.fest-drumhud .dh-end h3 { position: absolute; left: 16px; top: -19px; max-width: calc(100% - 40px); }
+.fest-drumhud .dh-final { margin: 0 0 6px; font: 800 46px/1 var(--ui-font-display); color: var(--ui-gold); text-shadow: var(--ui-outline-text); animation: ui-pop .45s cubic-bezier(.3, 1.5, .5, 1); }
+.fest-drumhud .dh-reward { margin: 0; font: 800 15px/1.35 var(--ui-font-display); color: var(--ui-cream); text-shadow: 0 2px 0 var(--ui-wood-dk); }
+.fest-drumhud .dh-end .dh-best { margin: 4px 0 0; font: 700 13px/1.3 var(--ui-font-body); color: var(--ui-muted); }
+.fest-drumhud .dh-end .dh-best:empty { display: none; }
+.fest-drumhud .dh-end .row { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+/* a phone: the stats over the row, the pad under the beat bar (arrows left, the drum right) */
+@media (max-width: 720px) {
+  .fest-drumhud .dh-strip { width: calc(100% - 12px); margin-bottom: 6px; padding: 8px 10px 9px; }
+  .fest-drumhud .dh-title { font-size: 13px; top: -16px; left: 10px; padding: 1px 10px 3px; }
+  .fest-drumhud .dh-head { flex-wrap: wrap; gap: 2px 10px; padding-left: 0; padding-right: 18px; }
+  .fest-drumhud .dh-help { order: 2; flex-basis: 100%; font-size: 11.5px; }
+  .fest-drumhud .dh-stats { gap: 10px; font-size: 14px; margin-top: 4px; }
+  .fest-drumhud .dh-main { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 2px; }
+  .fest-drumhud .dance-row { justify-content: center; gap: 4px; min-height: 36px; }
+  .fest-drumhud .dance-arrow { width: 34px; height: 34px; padding: 3px; border-width: 2.5px; }
+  .fest-drumhud .dance-track { margin: 6px 2px 2px; height: 18px; }
+  .fest-drumhud .dance-pad { justify-content: space-between; }
+  .fest-drumhud .dance-key { width: 46px; height: 46px; }
+  .fest-drumhud .dance-drum { width: 60px; height: 60px; }
+  .fest-drumhud .dh-x { right: -3px; top: -16px; }
+  .fest-drumhud .dance-pop { font-size: 32px; bottom: calc(100% + 6px); }
+}
+@media (prefers-reduced-motion: reduce) { .fest-drumhud .dh-strip, .fest-drumhud .dh-end, .fest-drumhud .dance-combo, .fest-drumhud .dh-final { animation: none; } }

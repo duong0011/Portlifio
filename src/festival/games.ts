@@ -1,6 +1,7 @@
 // The dialogs of the activities after the slice (GDD v2 phases 3–4), on one shell: a modal <dialog> with a title, a line
 // of help, a canvas (or a panel), a status bar and an end row (Chơi lại / Xong). ✕ or Esc before the end cancels the run.
-// The dialog blocks the player's keys (player.ts skips input while a dialog is open). Every game can be played with the
+// The dialog blocks the player's keys (player.ts skips input while a dialog is open). A11's lion drum is the exception to the
+// shell: a slim non-modal strip over the live field (openDrum). Every game can be played with the
 // pointer and with the keyboard; the drag games trace themselves while Space is held (an alternative to dragging).
 // A04 ring toss · A11 lion drum · A08 bánh chưng · A09 the scholar's word · A06 lô tô · A15 flowers (A13's stars are in 3D: stargaze.ts),
 // and the 14/14 postcard. Rules live in rules.ts and kits.ts.
@@ -16,7 +17,15 @@ import type { LanternState } from "./save.ts";
 
 export interface GameResult { score?: number; choice?: string }
 export interface GameHooks { onFinish(r: GameResult): void; onReplay?(): void; onClose(finished: boolean): void }
-export interface GameOpts { assist?: boolean; best?: number | null; goldAt?: number; /** A11: each judged move (the lion can answer it). */ onMove?(j: DanceJudge): void }
+export interface GameOpts {
+  assist?: boolean; best?: number | null; goldAt?: number;
+  /** A11: each judged move (the lion can answer it). */ onMove?(j: DanceJudge): void;
+  /** A11: each strike of the drum with its judgement (null: not in a window), each arrow key, each beat of the
+   *  metronome (from 0, the count-in's first). */
+  onStrike?(j: DanceJudge | null): void; onKey?(a: Arrow): void; onBeat?(n: number): void;
+  /** A11: the song waits (the strip up, "Cầm dùi…") until begin() is called (the player has the sticks in hand). */
+  hold?: boolean;
+}
 
 // the layout; the look (the framed board, the title's name plate, the chunky buttons, the lô tô tiles) is the game's UI kit
 // (src/game/ui.css)
@@ -202,35 +211,60 @@ const KEY_ARROW: Record<string, Arrow> = { ArrowLeft: "left", ArrowUp: "up", Arr
 const JUDGE_TEXT: Record<DanceJudge, string> = { perfect: "Perfect", great: "Great", cool: "Cool", bad: "Bad", miss: "Miss" };
 /**
  * A11 Trống múa lân: a dance on the drum's beat (rules.ts drumMeasures). Each measure shows a row of arrows to type
- * (arrows or WASD; a wrong key empties the row), then the drum is struck (Space, the drum button or the stage) as the
+ * (arrows or WASD; a wrong key empties the row), then the drum is struck (Space or the Tùng! button) as the
  * metronome's cursor crosses the gold zone on the 4th beat. Perfect / Great / Cool / Bad / Miss by the strike's timing;
  * Perfect and Great chains build the combo. No fail state: the song plays to its end (about 40 s).
+ *
+ * Played over the field itself, as a rhythm game's stage: no modal and no 2D stage, only a slim strip along the bottom
+ * edge (the row, the beat bar, the pad, the judgement, combo, score and measure) while the festival frames the player
+ * at the drum and the lion beside it in 3D (festival.ts: opts.onStrike / onKey / onBeat / onMove drive them). The strip
+ * is a non-modal <dialog>: dialog[open] still blocks the player's walking keys and hides the field's bottom HUD; the
+ * game's own keys are taken on the window (capture) while it is open. The result is a small card in the middle.
  */
 export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
-  const W = 420, H = 190;
   const touch = matchMedia("(pointer: coarse)").matches;   // a phone has the on-screen pad, not keys
-  const sh = shell("fest-drum", "Trống múa lân", touch
-    ? "Chạm các mũi tên theo đúng thứ tự, rồi chạm Tùng! khi kim chạy vào ô vàng ở nhịp 4. Chạm sai thì chạm lại. Lỡ nhịp không sao, lân vẫn múa."
-    : "Gõ đúng hàng mũi tên (phím mũi tên hoặc W A S D), rồi đánh trống (Space) khi kim chạy tới vạch vàng ở nhịp 4. Gõ sai thì gõ lại. Lỡ nhịp không sao, lân vẫn múa.", hooks, { w: W, h: H });
-  const g = sh.g!, cv = sh.cv!;
-  sh.body.classList.add("dance");
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement) => { const e = document.createElement(tag); e.className = cls; parent.appendChild(e); return e; };
-  const pop = mk("div", "dance-pop", sh.body); pop.setAttribute("aria-live", "polite");
-  const comboEl = mk("div", "dance-combo", sh.body);
-  const rowEl = mk("div", "dance-row", sh.body); rowEl.setAttribute("aria-label", "Hàng mũi tên");
-  const track = mk("div", "dance-track", sh.body); track.setAttribute("aria-hidden", "true");
+  const dlg = document.createElement("dialog"); dlg.id = "fest-drum"; dlg.className = "fest-drumhud dance";
+  dlg.setAttribute("aria-label", "Trống múa lân");
+  // ---------------------------------------------------------------- the strip
+  const strip = mk("div", "dh-strip", dlg); strip.tabIndex = -1;
+  const x = mk("button", "btn-x dh-x", strip); x.type = "button"; x.setAttribute("aria-label", "Đóng"); x.textContent = "✕";
+  const pop = mk("div", "dance-pop", strip); pop.setAttribute("aria-live", "polite");
+  mk("b", "name-tab dh-title", strip).textContent = "Trống múa lân";
+  const head = mk("div", "dh-head", strip);
+  mk("span", "dh-help", head).textContent = touch
+    ? "Chạm mũi tên theo hàng, rồi Tùng! khi kim vào ô vàng"
+    : "Gõ hàng mũi tên (← ↑ → ↓ / WASD) · Space khi kim vào ô vàng · Esc thoát";
+  const stats = mk("span", "dh-stats", head);
+  const scoreEl = mk("b", "dh-score", stats), comboEl = mk("b", "dance-combo", stats), measureEl = mk("span", "dh-measure", stats), bestEl = mk("span", "dh-best", stats);
+  const main = mk("div", "dh-main", strip);
+  const lane = mk("div", "dh-lane", main);
+  const rowEl = mk("div", "dance-row", lane); rowEl.setAttribute("aria-label", "Hàng mũi tên");
+  const track = mk("div", "dance-track", lane); track.setAttribute("aria-hidden", "true");
   const zone = mk("i", "zone", track);
   for (let b = 0; b < DRUM.beats; b++) mk("i", "beat", track).style.left = `${(b / DRUM.beats) * 100}%`;
   const cursor = mk("b", "cursor", track);
-  const pad = mk("div", "dance-pad", sh.body);
+  const pad = mk("div", "dance-pad", main);
   const keyBtns = new Map<Arrow, HTMLButtonElement>();
+  const arrows = mk("div", "dh-arrows", pad);
   for (const a of ARROWS) {
-    const b = mk("button", `dance-key a-${a}`, pad); b.type = "button"; b.innerHTML = ARROW_SVG; b.setAttribute("aria-label", `Mũi tên ${ARROW_NAME[a]}`);
+    const b = mk("button", `dance-key a-${a}`, arrows); b.type = "button"; b.innerHTML = ARROW_SVG; b.setAttribute("aria-label", `Mũi tên ${ARROW_NAME[a]}`);
     b.addEventListener("pointerdown", (e) => { e.preventDefault(); key(a); });
     keyBtns.set(a, b);
   }
   const drumBtn = mk("button", "dance-drum", pad); drumBtn.type = "button"; drumBtn.textContent = "Tùng!"; drumBtn.setAttribute("aria-label", "Đánh trống (Space)");
   drumBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); strike(); });
+  // ---------------------------------------------------------------- the end card
+  const end = mk("div", "dialog-box framed dh-end", dlg); end.hidden = true; end.setAttribute("role", "status");
+  mk("h3", "name-tab", end).textContent = "Trống múa lân";
+  const endScore = mk("p", "dh-final", end), endLine = mk("p", "dh-reward", end), endBest = mk("p", "dh-best", end);
+  const endRow = mk("div", "row", end);
+  const button = (text: string, fn: () => void) => { const b = mk("button", "btn-chunky", endRow); b.type = "button"; b.textContent = text; b.onclick = fn; return b; };
+  const again = button("Chơi lại", () => { hooks.onReplay?.(); replay(); });
+  button("Xong", () => dlg.close());
+  x.onclick = () => dlg.close();
+  document.body.appendChild(dlg);
+
   // the hit zone: Cool's window wide, Perfect's a brighter core
   const mLen = drumMeasureLen(), beat = drumBeat(), hitAt = DRUM.hitBeat / DRUM.beats;
   const k = opts.assist ? 1.5 : 1;
@@ -238,7 +272,7 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
   zone.style.setProperty("--core", `${(DANCE_WINDOW.perfect / DANCE_WINDOW.cool) * 100}%`);
 
   let s = danceState(opts.seed ?? Math.floor(Math.random() * 1e9), opts.assist), t0 = performance.now(), lastBeat = -1;
-  let rowKey = "", lion = 0, droop = 0, flash = 0;
+  let rowKey = "", finished = false, raf = 0, cover = 0.25, counted = 0, held = !!opts.hold;
   const now = () => (performance.now() - t0) / 1000;
   const lastHit = () => s.measures[s.measures.length - 1].hit;
   function setPop(text: string, cls: string) {
@@ -246,35 +280,67 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
     void pop.offsetWidth; pop.classList.add("on");
   }
   function key(a: Arrow, t = now()) {
-    if (sh.finished) return;
+    if (finished || held) return;
     const r = danceKey(s, t, a);
     keyBtns.get(a)!.classList.remove("hit"); void keyBtns.get(a)!.offsetWidth; keyBtns.get(a)!.classList.add("hit");
     if (r === "wrong") { rowEl.classList.remove("wrong"); void rowEl.offsetWidth; rowEl.classList.add("wrong"); sfx("deny"); }
     else if (r) sfx("click");
+    opts.onKey?.(a);
   }
   function judged(j: DanceJudge) {
     const c = comboScore(s.judges);
     setPop(j === "perfect" && c.perfects > 1 ? `Perfect ×${c.perfects}` : JUDGE_TEXT[j], j);
-    if (j === "perfect" || j === "great") lion = 1; else if (j === "cool") lion = 0.5; else droop = 1;
     opts.onMove?.(j);
   }
   function strike(t = now()) {
-    if (sh.finished) return;
-    flash = 1; sfx("drum");
+    if (finished || held) return;
+    sfx("drum");   // at the press: the stick meets the skin 30 ms later (drummer.ts), within a frame or two
     const j = danceStrike(s, t);
+    opts.onStrike?.(j);
     if (j) judged(j);
   }
-  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); strike(); });
-  sh.dlg.addEventListener("keydown", (e) => {
+  function finish() {
+    if (finished) return;
+    finished = true;
+    const c = comboScore(s.judges);
+    hooks.onFinish({ score: c.score });
+    endScore.textContent = `${c.score} điểm`;
+    endLine.textContent = `Combo cao nhất ${c.best} · Được khung Đầu lân`;
+    endBest.textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, c.score)}` : "";
+    again.hidden = !hooks.onReplay;
+    strip.hidden = true; end.hidden = false;
+    (again.hidden ? endRow.lastElementChild as HTMLElement : again).focus();
+  }
+  function replay() {
+    s = danceState(Math.floor(Math.random() * 1e9), opts.assist); t0 = performance.now(); lastBeat = -1; rowKey = ""; finished = false; counted = 0;
+    pop.className = "dance-pop"; end.hidden = true; strip.hidden = false; strip.focus();
+  }
+  // the keys, on the window while the strip is up (nothing else on the page takes them meanwhile: the player is held by
+  // dialog[open], the festival's E and the field's Esc are stopped here)
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.code === "Escape") { take(); dlg.close(); return; }
+    if (finished) return;   // the card's buttons keep Space / Enter
     const a = KEY_ARROW[e.code];
-    if (a) { e.preventDefault(); if (!e.repeat) key(a); }
-    else if (e.code === "Space" || e.code === "Enter") { if (e.target instanceof HTMLButtonElement && e.target.closest(".row")) return; e.preventDefault(); if (!e.repeat) strike(); }
+    if (a) { take(); if (!e.repeat) key(a); }
+    else if (e.code === "Space" || e.code === "Enter") { take(); if (!e.repeat) strike(); }
+    else if (e.code === "KeyE") take();
+  };
+  // Space's click on a focused button comes on keyup: not while playing (the ✕ would close the game)
+  const onKeyUp = (e: KeyboardEvent) => { if (!finished && (e.code === "Space" || e.code === "Enter")) e.preventDefault(); };
+  addEventListener("keydown", onKeyDown, true);
+  addEventListener("keyup", onKeyUp, true);
+  dlg.addEventListener("close", () => {
+    cancelAnimationFrame(raf);
+    removeEventListener("keydown", onKeyDown, true);
+    removeEventListener("keyup", onKeyUp, true);
+    hooks.onClose(finished); dlg.remove();
   });
-  sh.onReplay(() => { s = danceState(Math.floor(Math.random() * 1e9), opts.assist); t0 = performance.now(); lastBeat = -1; rowKey = ""; pop.className = "dance-pop"; cv.focus(); });
 
   function paintRow(t: number) {
     const live = danceRow(s, t), i = live ? s.m : s.m - 1, m = s.measures[Math.max(0, i)];
-    const state = sh.finished ? "past" : !live ? (i >= 0 ? "past" : "wait") : s.typed >= m.arrows.length ? "ready" : "typing";
+    const state = finished ? "past" : !live ? (i >= 0 ? "past" : "wait") : s.typed >= m.arrows.length ? "ready" : "typing";
     const key_ = `${i}:${live ? s.typed : -1}:${state}`;
     if (key_ === rowKey) return;
     rowKey = key_;
@@ -286,59 +352,40 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
       sp.innerHTML = ARROW_SVG; return sp;
     }));
   }
-  const drawLion = (t: number) => {
-    // the stage: a red carpet, the drum on the left, the lion dancing on the right
-    g.fillStyle = "#2b2f40"; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#6e1c18"; g.fillRect(0, H - 46, W, 46); g.fillStyle = "rgba(255,210,63,.35)"; g.fillRect(0, H - 46, W, 3);
-    // the drum
-    const dx = 96, dy = H - 70, sq = 1 + flash * 0.08;
-    g.save(); g.translate(dx, dy); g.scale(sq, 1 / sq);
-    g.lineWidth = 4; g.strokeStyle = "#2e1709";
-    g.fillStyle = "#c8322b"; g.beginPath(); g.ellipse(0, 18, 48, 16, 0, 0, Math.PI); g.lineTo(-48, -14); g.ellipse(0, -14, 48, 16, 0, Math.PI, 0, true); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = flash > 0.05 ? `rgb(255,${Math.round(243 - flash * 30)},${Math.round(214 - flash * 150)})` : "#f3dfb2";
-    g.beginPath(); g.ellipse(0, -14, 48, 16, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = "#ffd23f"; for (const x of [-30, -10, 10, 30]) { g.beginPath(); g.arc(x, 6, 3, 0, Math.PI * 2); g.fill(); }
-    g.restore();
-    // the lion: bobs on the beat; a good strike makes it leap and shake its head, a miss makes it droop
-    const bob = Math.abs(Math.sin((t / beat) * Math.PI)) * 4, leap = Math.sin(Math.min(1, 1 - lion) * Math.PI) * 26 * (lion > 0 ? 1 : 0);
-    const lx = 300, ly = H - 66 - bob - leap + droop * 10, tilt = lion > 0 ? Math.sin(t * 30) * 0.25 * lion : -droop * 0.25;
-    g.save(); g.translate(lx, ly); g.rotate(tilt);
-    g.lineWidth = 4; g.strokeStyle = "#2e1709";
-    g.fillStyle = "#c8322b"; g.beginPath(); g.ellipse(0, 0, 50, 36, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = "#ffd23f"; g.beginPath(); g.ellipse(0, -30, 44, 12, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = "#fff3d6"; for (const e of [-1, 1]) { g.beginPath(); g.arc(e * 18, -6, 10, 0, Math.PI * 2); g.fill(); g.stroke(); }
-    g.fillStyle = "#2e1709"; for (const e of [-1, 1]) { g.beginPath(); g.arc(e * 18 + (lion > 0 ? 2 : 0), -6 + droop * 3, 4.5, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = "#fff3d6"; g.beginPath(); g.ellipse(0, 22, 26, 7 + lion * 6, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.restore();
-    // the dancers' legs under the cloth
-    g.strokeStyle = "#2e1709"; g.lineWidth = 7; g.lineCap = "round";
-    for (const [k2, x] of [[0, lx - 26], [1, lx - 8], [0, lx + 10], [1, lx + 28]]) { const sw = Math.sin((t / beat) * Math.PI + k2 * Math.PI) * (4 + lion * 6); g.beginPath(); g.moveTo(x, ly + 30); g.lineTo(x + sw, H - 18); g.stroke(); }
-    if (t < DRUM.countIn * mLen && !sh.finished) text(g, `Chuẩn bị… ${Math.min(DRUM.beats, Math.floor(t / beat) + 1)}`, W / 2, 26, "800 20px 'Baloo 2',system-ui,sans-serif", GOLD);
-  };
-  sh.start((dt) => {
+  const frame = () => {
+    if (held) {
+      if (counted !== -1) { counted = -1; setPop("Cầm dùi…", "ready"); rowEl.replaceChildren(); rowEl.dataset.state = "wait"; cursor.style.left = "0%"; }
+      raf = requestAnimationFrame(frame);
+      return;
+    }
     const t = now();
-    if (!sh.finished) {
+    if (!finished) {
       const missed = danceUpdate(s, t);
       if (missed) judged("miss");
       const b = Math.floor(t / beat);
-      if (b !== lastBeat && b >= 0) { lastBeat = b; sfx(b % DRUM.beats === DRUM.hitBeat ? "cac" : "tick"); }
-      if (danceDone(s) && t > lastHit() + 0.8) {
-        const c = comboScore(s.judges);
-        sh.finish({ score: c.score });
-        setPop(`${c.score} điểm`, "result");
-      }
+      if (b !== lastBeat && b >= 0) { lastBeat = b; sfx(b % DRUM.beats === DRUM.hitBeat ? "cac" : "tick"); opts.onBeat?.(b); }
+      if (danceDone(s) && t > lastHit() + 0.8) finish();
     }
-    lion = Math.max(0, lion - dt * 2.2); droop = Math.max(0, droop - dt * 1.6); flash = Math.max(0, flash - dt * 5);
-    drawLion(t);
+    // the count-in measure: "Chuẩn bị… 1 2 3 4" over the strip, where the judgements pop
+    const count = !finished && t < DRUM.countIn * mLen ? Math.min(DRUM.beats, Math.floor(t / beat) + 1) : 0;
+    if (count !== counted) { counted = count; if (count) setPop(`Chuẩn bị… ${count}`, "ready"); else if (pop.classList.contains("ready")) pop.className = "dance-pop"; }
     paintRow(t);
-    cursor.style.left = `${sh.finished ? hitAt * 100 : ((t % mLen) / mLen) * 100}%`;
+    cursor.style.left = `${finished ? hitAt * 100 : ((t % mLen) / mLen) * 100}%`;
     const c = comboScore(s.judges);
     comboEl.textContent = c.combo >= 2 ? `Combo ${c.combo}` : "";
-    sh.status[0].textContent = `Điểm: ${c.score}`;
-    sh.status[1].textContent = sh.finished ? `Combo cao nhất ${c.best} · Được khung Đầu lân` : `Nhịp ${Math.min(s.measures.length, s.m + 1)}/${s.measures.length}`;
-    sh.status[2].textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, sh.finished ? c.score : 0)}` : "";
-  });
-  return { dialog: sh.dlg, close: sh.close, get score() { return comboScore(s.judges).score; },
+    scoreEl.textContent = `Điểm ${c.score}`;
+    measureEl.textContent = `Nhịp ${Math.min(s.measures.length, s.m + 1)}/${s.measures.length}`;
+    bestEl.textContent = opts.best != null ? `Kỷ lục ${Math.max(opts.best, finished ? c.score : 0)}` : "";
+    raf = requestAnimationFrame(frame);
+  };
+  dlg.show();   // not modal: the field stays in view and live round the strip
+  strip.focus();
+  frame();
+  return { dialog: dlg, close: () => dlg.close(), get score() { return comboScore(s.judges).score; },
+    /** The song starts (opts.hold: once the player has the sticks up). */
+    begin() { if (!held) return; held = false; t0 = performance.now(); lastBeat = -1; rowKey = ""; counted = 0; },
+    /** How much of the window's height the strip covers from the bottom (0..1; the result card takes its place). */
+    get cover() { if (!strip.hidden) { const r = strip.getBoundingClientRect(); cover = Math.max(0, Math.min(1, (innerHeight - r.top) / innerHeight)); } return cover; },
     /** For tests: the judgements so far, the song, and the clock moved to t (s from the start; the song goes on from there). */
     get judges() { return [...s.judges]; }, get measures() { return s.measures; }, get typed() { return s.typed; }, get clock() { return now(); },
     testJump(t: number) { t0 = performance.now() - t * 1000; },

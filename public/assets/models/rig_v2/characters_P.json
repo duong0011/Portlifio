@@ -9,18 +9,18 @@
     "loop": true
    },
    "Walk": {
-    "frames": 28,
+    "frames": 36,
     "fps": 30,
     "loop": true,
-    "stride": 0.8401,
-    "speed": 0.9001
+    "stride": 1.1039,
+    "speed": 0.9199
    },
    "Run": {
-    "frames": 30,
+    "frames": 36,
     "fps": 30,
     "loop": true,
-    "stride": 1.3572,
-    "speed": 1.3572
+    "stride": 2.2168,
+    "speed": 1.8474
    },
    "Talk": {
     "frames": 90,

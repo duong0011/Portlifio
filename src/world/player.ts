@@ -13,6 +13,7 @@ import { Geo, T, lin, type Riverside, type StallKind } from "./riverside";
 import type { Grass } from "./grass";
 import { Actor, type RigAsset } from "./rig";
 import { Feet, posOf, reach, yawBone } from "./ik";
+import { createDrummer, type DrumJudge, type DrumSpot } from "./drummer";
 
 const WALK = 1.75, RUN = 5.0, TURN = 6, STAND_TURN = 4.2, REACH = 2.2, KEEP_TALKING = 3.4;
 const BOUNDS = { minX: -94, maxX: 84, maxZ: 3 };   // the riverside from the first stall to past the last bench
@@ -75,9 +76,21 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     return Vector3.TransformCoordinates(mouth, worldOf(head).clone().invert());
   })();
   // the feet kept on the ground: planted where they touch down, a step when left behind
+  // the soles: how far the model's underside (the shoes' soles) sits above the root at rest; the body is let down by
+  // that, so they stand on the ground rather than over it
+  const sole0 = (() => {
+    root.computeWorldMatrix(true);
+    let lo = Infinity;
+    for (const m of actor.meshes) {
+      const P = m.getVerticesData(VertexBuffer.PositionKind)!, W = worldOf(m as unknown as TransformNode);
+      for (let k = 0; k < P.length; k += 3) lo = Math.min(lo, Vector3.TransformCoordinates(new Vector3(P[k], P[k + 1], P[k + 2]), W).y);
+    }
+    return isFinite(lo) ? Math.max(0, Math.min(0.05, lo - root.position.y)) : 0;
+  })();
   const feet = new Feet(actor.bones, () => new Vector3(Math.sin(yaw), 0, Math.cos(yaw)));
-  feet.calibrate(0);
+  feet.calibrate(sole0);
   const upperArmR = bone("upper_arm.R"), chest = bone("chest");
+  const upperArmL = bone("upper_arm.L"), forearmL = bone("forearm.L"), handL = bone("hand.L");
 
   const pos = new Vector3(1.4, 0, -6.2);
   let yaw = Math.PI;   // facing the river
@@ -223,7 +236,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     sitPrev = { clip: name[sitting.phase], t: sitting.t, w: 1 };
     sitting.phase = phase; sitting.t = 0;
   };
-  let glide: { x0: number; z0: number; x1: number; z1: number; t: number; dur: number } | null = null;   // a step clear of the bench, after standing
+  let glide: { x0: number; z0: number; x1: number; z1: number; t: number; dur: number; foot?: number } | null = null;   // a step clear of the bench, after standing
   function sit(s: Riverside["seats"][number]) {
     stopTalking();
     seat = s; speed = 0; glide = null; faceTo = null; sitPrev = null;
@@ -263,7 +276,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     const x0 = pos.x, z0 = pos.z;
     collide();
     const L = Math.hypot(pos.x - x0, pos.z - z0);
-    glide = L > 0.05 ? { x0, z0, x1: pos.x, z1: pos.z, t: 0, dur: Math.min(0.5, Math.max(0.35, L / 0.7)) } : null;
+    // at the walk's own pace, so its steps carry the body there (and the feet do not slide or hurry)
+    glide = L > 0.05 ? { x0, z0, x1: pos.x, z1: pos.z, t: 0, dur: Math.min(0.9, Math.max(0.4, L / (WALK_STRIDE / clip("Walk").duration))) } : null;
     pos.x = x0; pos.z = z0;
     goBack();
   }
@@ -279,6 +293,68 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     if (talking) return talk();
     act?.run();
   }
+
+  // ------------------------------------------------------------ the lion drum (festival A11): drummer.ts poses the player
+  // over the clips (taking the drum's sticks up, playing, laying them back); held still meanwhile (the strip's dialog
+  // holds the keys too). Off the drum, a step clear of it (the spot is nearer it than walking would let the player come).
+  const drummer = createDrummer({
+    bones: { spine: bone("spine"), chest, head, shoulderL: bone("shoulder.L"), shoulderR: bone("shoulder.R"),
+      upperL: upperArmL, foreL: forearmL, handL, upperR: upperArmR, foreR: forearmR, handR },
+    pos, yaw: () => yaw, setYaw: (y) => { yaw = lastYaw = y; },
+    walk: (path, then) => { walkTo = { path, t: 0, then }; },
+  });
+  function drumAt(spot: DrumSpot, onReady: () => void) {
+    stopTalking(); finishFood();
+    if (seat) { seat = null; sitPrev = null; }
+    walkTo = null; away = null; glide = null; faceTo = null;
+    drummer.start(spot, onReady);
+  }
+  function drumOff(onDone: () => void) {
+    drummer.stop(() => {
+      const x0 = pos.x, z0 = pos.z;
+      collide();
+      if (Math.hypot(pos.x - x0, pos.z - z0) > 0.02) glide = { x0, z0, x1: pos.x, z1: pos.z, t: 0, dur: 0.35 };
+      pos.x = x0; pos.z = z0;
+      onDone();
+    });
+  }
+  // a framed shot (stage): the camera off the follow, at a fixed angle (alpha, beta, a slow sway of alpha) and as near as
+  // it can be with every point of the shot in view, above the part of the window the caller's HUD covers at the bottom
+  // (cover, 0..1 of the height) and a margin under the top; eased in, and back out to the framing it had (its angles and
+  // radius, its target as an offset from the player), the limits put back
+  type Shot = { pts: Vector3[]; alpha: number; beta: number; sway: number; cover: () => number };
+  let shot: { want: Shot | null; u: number; t: number; a: number; b: number; r: number; T: Vector3; set: boolean;
+    alpha: number; beta: number; radius: number; fov: number; punch: { t: number; k: number } | null; off: Vector3; lim: (number | null)[] } | null = null;
+  const fitShot = (pts: Vector3[], alpha: number, beta: number, cover: number, fov: number) => {
+    const aspect = engine.getAspectRatio(camera), tf = Math.tan(fov / 2);
+    const tanV = camera.fovMode === 1 ? tf / aspect : tf, tanH = tanV * aspect;
+    const u = new Vector3(Math.cos(alpha) * Math.sin(beta), Math.cos(beta), Math.sin(alpha) * Math.sin(beta));
+    const f = u.negate(), rt = Vector3.Cross(Vector3.UpReadOnly, f).normalize(), up = Vector3.Cross(f, rt);
+    const c = pts.reduce((a, p) => a.addInPlace(p), new Vector3()).scaleInPlace(1 / pts.length);
+    const bot = -1 + 2 * Math.min(0.6, cover) + 0.05, top = 0.78, wide = 0.9;
+    const T = new Vector3(), C = new Vector3(), d = new Vector3();
+    let lo = 1, hi = 80, best = c.clone();
+    for (let k = 0; k < 28; k++) {
+      const r = (lo + hi) / 2;
+      T.copyFrom(c);
+      let fits = false;
+      for (let n = 0; n < 6; n++) {
+        C.copyFrom(T).addInPlace(u.scale(r));
+        let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity, ok = true;
+        for (const p of pts) {
+          p.subtractToRef(C, d);
+          const z = Vector3.Dot(d, f); if (z < 0.3) { ok = false; break; }
+          const y = Vector3.Dot(d, up) / (z * tanV), x = Vector3.Dot(d, rt) / (z * tanH);
+          y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+        }
+        if (!ok) break;
+        fits = y1 - y0 <= top - bot && x1 - x0 <= 2 * wide;
+        T.subtractInPlace(up.scale(((bot + top) / 2 - (y0 + y1) / 2) * r * tanV)).subtractInPlace(rt.scale((-(x0 + x1) / 2) * r * tanH));
+      }
+      if (fits) { hi = r; best = T.clone(); } else lo = r;
+    }
+    return { r: hi, T: best };
+  };
 
   // ------------------------------------------------------------ per frame
   const fwd = new Vector3(), right = new Vector3(), screen = new Vector3();
@@ -314,7 +390,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const ahead2 = new Vector3();
   let turning = false;
   // the clips' clocks and weights (each eased, so one way of moving blends into the next)
-  let lead = 0, cycle = 0, idleT = 0, talkT = 0, talkW = 0, sitW = 0, moveW = 0, runW = 0, lastYaw = yaw, turnRate = 0, leanX = 0, leanZ = 0;
+  let held = 0, lead = 0, cycle = 0, idleT = 0, talkT = 0, talkW = 0, sitW = 0, moveW = 0, runW = 0, lastYaw = yaw, turnRate = 0, leanX = 0, leanZ = 0;
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   // where the walk sets off from a stand: a little before the left foot leaves the ground (sampled from the clip)
   const startPhase = (() => {
@@ -365,7 +441,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       else { const [nx, nz] = walkTo.path[0]; auto = Math.atan2(nx - pos.x, nz - pos.z); target = WALK * Math.min(1, 0.3 + Math.hypot(nx - pos.x, nz - pos.z) * 0.8); }
     }
     let brake = 5.5;
-    if ((il > 0.05 || auto !== null) && !seat) {
+    const drumming = !!drummer.phase && drummer.phase !== "walk";
+    if ((il > 0.05 || auto !== null) && !seat && !drumming) {
       const dx = (right.x * ix + ahead2.x * iy) / il, dz = (right.z * ix + ahead2.z * iy) / il;
       const want = auto ?? Math.atan2(dx, dz);
       const d = wrap(want - yaw);
@@ -383,26 +460,37 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       yaw += Math.max(-STAND_TURN * dt, Math.min(STAND_TURN * dt, d * Math.min(1, dt * TURN)));
       if (Math.abs(d) < 0.02) { yaw += wrap(faceTo - yaw); faceTo = null; }   // the last degree straight onto it
     }
-    if (seat) target = 0;
+    if (seat || drumming) target = 0;
     // a person's pick-up and slowing down
     speed += Math.max(-brake * dt, Math.min(4.5 * dt, target - speed));
     if (seat) speed = 0;
     let gait = speed;   // how fast the legs go (a step clear of the bench too)
+    const pushing = target > 0.05;   // asked to go (not turning on the spot first)
+    let stuck = false;                 // and held up (by a stall, a railing): going less than half as far as asked
     if (speed > 0.02) {
       const x0 = pos.x, z0 = pos.z;
       pos.x += Math.sin(yaw) * speed * dt;
       pos.z += Math.cos(yaw) * speed * dt;
       collide();
       // held up against something (a stall, a railing): the legs keep to the pace the body really goes, not on the spot
-      if (dt > 0) gait = speed = Math.min(speed, Math.hypot(pos.x - x0, pos.z - z0) / dt);
+      const asked = speed * dt, went = Math.hypot(pos.x - x0, pos.z - z0);
+      stuck = went < 0.5 * asked;
+      if (dt > 0) gait = speed = Math.min(speed, went / dt);
       if (gait < 0.03) gait = 0;
       glide = null;
     } else if (glide) {
-      const e0 = smooth(glide.t);
+      // eased in and out over the first and last fifth, at a steady pace between
+      const ease = (u: number) => { const a = 0.2, v = 1 / (1 - a); return u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) * (1 - u) / (2 * a) : v * (u - a / 2); };
+      // the body carried by two even steps of the feet (ik.ts) over the standing pose, not by the walk: the foot behind
+      // first, the other from about halfway
+      const gx = glide.x1 - glide.x0, gz = glide.z1 - glide.z0;
+      // (each lands where the pose's foot will be when the body gets there)
+      if (glide.foot === undefined) glide.foot = feet.stepNow(-1, glide.dur * 0.55, 0.05, gx, gz, gx * 0.45, gz * 0.45);
+      else if (glide.foot >= 0 && glide.t >= 0.45) { feet.stepNow(1 - glide.foot, glide.dur * 0.55, 0.05); glide.foot = -1; }
       glide.t = Math.min(1, glide.t + dt / glide.dur);
-      const e = smooth(glide.t), L = Math.hypot(glide.x1 - glide.x0, glide.z1 - glide.z0);
-      pos.x = glide.x0 + (glide.x1 - glide.x0) * e; pos.z = glide.z0 + (glide.z1 - glide.z0) * e;
-      if (dt > 0) gait = L * (e - e0) / dt;
+      const e = ease(glide.t);
+      pos.x = glide.x0 + gx * e; pos.z = glide.z0 + gz * e;
+      gait = 0;
       if (glide.t >= 1) glide = null;
     }
     // the rate of turn (for the lean into it); turning on the spot is the feet's steps (ik.ts), not the walk cycle
@@ -417,12 +505,14 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     const before = Math.floor(cycle * 2);
     cycle += (gait * dt) / (WALK_STRIDE + (RUN_STRIDE - WALK_STRIDE) * runW);
     idleT += dt;
-    // the lean into a turn: toward its centre, as the speed and the rate of turn take it, at most about 6°
+    // the lean into a turn: toward its centre, a hint of it (half what the speed and the rate of turn would take, at
+    // most 3°), only while really turning (none under ~0.2 rad/s: running straight it is 0), settling back quickly
     {
-      let lx = (Math.cos(yaw) * turnRate * gait) / 9.81, lz = (-Math.sin(yaw) * turnRate * gait) / 9.81;
-      const l = Math.hypot(lx, lz), cap = 0.11;
+      const k = 0.5 * smooth((Math.abs(turnRate) - 0.2) / 0.4);
+      let lx = (Math.cos(yaw) * turnRate * gait * k) / 9.81, lz = (-Math.sin(yaw) * turnRate * gait * k) / 9.81;
+      const l = Math.hypot(lx, lz), cap = 0.052;
       if (l > cap) { lx *= cap / l; lz *= cap / l; }
-      leanX = approach(leanX, seat ? 0 : lx, 8, dt); leanZ = approach(leanZ, seat ? 0 : lz, 8, dt);
+      leanX = approach(leanX, seat ? 0 : lx, 12, dt); leanZ = approach(leanZ, seat ? 0 : lz, 12, dt);
       feet.lean.set(leanX, 1, leanZ).normalize();
     }
     // sitting: down onto the seat (sliding the last bit into place, turning to face the river), sat, then up again
@@ -463,26 +553,42 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
         food.t += dt;
         const u = Math.min(1, food.t / dur);
         bite = eatUp(u);
-        eat = smooth(u / 0.24) * smooth((1 - u) / 0.24);   // the clip takes the arm over, then gives it back
+        const ramp = 0.24 + 0.1 * moveW;   // slower on the move, where the arm comes from (and goes back to) its swing
+        eat = smooth(u / ramp) * smooth((1 - u) / ramp);   // the clip takes the arm over, then gives it back
         if (food.t >= dur) { food.t = -1; food.bites++; food.next = 4 + Math.random() * 3; if (food.bites >= 6) finishFood(); }
       }
     }
     const eatT = food && food.t >= 0 ? food.t * EAT_RATE : 0;
+    const carry = 0.5 * moveW;
     actor.apply(layers, [
       { clip: "Talk", t: talkT, w: talkW * sitW, mask: ARMS },
-      { clip: "Eat", t: eatT, w: eat, mask: EAT_ARM },
+      // the food arm, carried (half out of the walk's swing) while there is food, and the bite over that
+      { clip: "Eat", t: eatT, w: food ? carry + (1 - carry) * eat : 0, mask: EAT_ARM },
       { clip: "Eat", t: eatT, w: eat * 0.7, mask: EAT_HEAD },
     ]);
 
     // the body: on the ground (or, sitting, the seat's height over the clip's), facing the way it goes
     const floor = floorAt(pos.x, pos.z);
-    root.position.set(pos.x, floor + (seat ? Math.max(0, seat.y - floor - SEAT_H) * sitW : 0), pos.z);
+    root.position.set(pos.x, floor - sole0 * (1 - sitW) + (seat ? Math.max(0, seat.y - floor - SEAT_H) * sitW : 0), pos.z);
     root.rotation.y = yaw;
-    feet.update(dt, floorAt, speed > 0.3 || !!glide, 1, turning && speed > 0.3);
+    const drumBody = drummer.body();
+    if (drumBody) {
+      // at the drum: stepping in and out (pos moved by the drummer), the bob, dip, hop and side step
+      root.position.set(pos.x + drumBody.x, floor - sole0 + drumBody.y, pos.z + drumBody.z);
+      root.rotation.y = yaw;
+      root.rotation.z = drumBody.roll;
+    } else root.rotation.z = 0;
+    // walked into something and held there: the feet stay put (no steps to the pose's stance) until it moves or turns
+    held = pushing && stuck && !glide && !seat && Math.abs(turnRate) < 0.5 ? held + dt : 0;
+    // sitting down and sat, the clips place the feet; standing up, they stay planted where they were (the clip draws them
+    // back under the seat; the step out from the bench takes them on from there)
+    const rising = !!seat && sitting.phase === "up";
+    feet.update(dt, floorAt, speed > 0.3 || !!glide, seat && !rising ? 1 - sitW : 1, turning && speed > 0.3, held > 0.05 || rising || !!glide);
     // turning on the spot: the head and shoulders lead the hips round a little
     lead = approach(lead, gait < 0.5 && !seat ? Math.max(-0.2, Math.min(0.2, turnRate * 0.06)) : 0, 10, dt);
     yawBone(chest, lead * 0.45);
     yawBone(head, lead * 0.55);
+    drummer.pose();
     grass?.setCenter(pos.x, pos.z);   // the grass is densest around the player
     // a foot lands each step, left and right in turn: the grass parts under the lower one
     if (Math.floor(cycle * 2) !== before && moveW > 0.3 && !seat) {
@@ -510,7 +616,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       if (bite > 0) probe = { bite, lips: Vector3.TransformCoordinates(mouthInHead, worldOf(head)), tip: palm.add(Vector3.TransformNormal(food.at, tmpM)), wrist: h };
     }
     // the camera target follows, the same distance ahead of the player as at the start
-    if (follow) {
+    if (follow && !shot) {
       // the camera swings round behind the player, the way they face (not while they walk back toward it); the mouse
       // can still turn it, it comes back once they walk on
       camera.lowerAlphaLimit = camera.upperAlphaLimit = null;
@@ -551,6 +657,36 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
         camera.alpha = gaze.alpha; camera.beta = gaze.beta; camera.radius = gaze.radius;
         if (gaze.hidden) hideSelf(false);
         gaze = null;
+      }
+      camSet = camera.alpha;
+    }
+
+    // the framed shot (stage): in over a second, a slow sway while on, out again to the follow's framing
+    if (shot) {
+      shot.u = Math.min(1, Math.max(0, shot.u + (shot.want ? dt : -dt) / 1.1));
+      const w = smooth(shot.u);
+      if (shot.want) {
+        shot.t += dt;
+        const a = shot.want.alpha + shot.want.sway * Math.sin(shot.t * 0.21), fit = fitShot(shot.want.pts, a, shot.want.beta, shot.want.cover(), shot.fov);
+        if (!shot.set) { shot.set = true; shot.r = fit.r; shot.T.copyFrom(fit.T); }
+        shot.a = a; shot.b = shot.want.beta;
+        shot.r = approach(shot.r, fit.r, 3, dt);
+        shot.T.set(approach(shot.T.x, fit.T.x, 3, dt), approach(shot.T.y, fit.T.y, 3, dt), approach(shot.T.z, fit.T.z, 3, dt));
+      }
+      const hx = pos.x + shot.off.x, hy = shot.off.y, hz = pos.z + shot.off.z;
+      camera.target.set(hx + (shot.T.x - hx) * w, hy + (shot.T.y - hy) * w, hz + (shot.T.z - hz) * w);
+      camera.alpha = shot.alpha + wrap(shot.a - shot.alpha) * w;
+      camera.beta = shot.beta + (shot.b - shot.beta) * w;
+      camera.radius = shot.radius + (shot.r - shot.radius) * w;
+      // a punch: the view 1.5 % narrower at once, eased back over a quarter second
+      const pu = shot.punch ? (performance.now() / 1000 - shot.punch.t) / 0.25 : 1;
+      camera.fov = shot.fov * (1 - (pu >= 0 && pu < 1 ? 0.015 * shot.punch!.k * (1 - smooth(pu)) : 0));
+      camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;
+      camera.inertialPanningX = camera.inertialPanningY = 0;
+      if (!shot.want && shot.u <= 0) {
+        [camera.lowerAlphaLimit, camera.upperAlphaLimit, camera.lowerBetaLimit, camera.upperBetaLimit, camera.lowerRadiusLimit, camera.upperRadiusLimit] = shot.lim;
+        camera.alpha = shot.alpha; camera.beta = shot.beta; camera.radius = shot.radius; camera.fov = shot.fov;
+        shot = null;
       }
       camSet = camera.alpha;
     }
@@ -603,6 +739,31 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       camera.upperBetaLimit = Math.PI - 0.02;
       camera.lowerRadiusLimit = Math.min(camera.lowerRadiusLimit ?? GAZE.r, GAZE.r);
     },
+    /** The lion drum (festival A11): walk up behind it, take its sticks up off the skin (onReady once they are up). */
+    drumAt(spot: DrumSpot, onReady: () => void) { drumAt(spot, onReady); },
+    /** Lay the sticks back on the skin and step clear (onDone then). */
+    drumOff(onDone: () => void) { drumOff(onDone); },
+    /** A strike (its judgement: Perfect strikes with both sticks and the whole body). */
+    drumHit(j: DrumJudge) { drummer.hit(j); },
+    /** A beat of the song (n from 0, len its length in s): rim taps, the wind-up, the bob. */
+    drumBeat(n: number, len: number) { drummer.beat(n, len); },
+    /** An arrow key: a step and a look to that side, a stick twirl (up), a dip (down). */
+    drumStep(dir: "left" | "up" | "right" | "down") { drummer.move(dir); },
+    /** For tests: the drummer's phase and this frame's palms, stick tips, grab gaps, elbow angles and bends. */
+    get drum() { return drummer.phase ? { phase: drummer.phase, ...(drummer.probe ?? {}) } : null; },
+    /** A small punch of the framed shot (a Perfect): the view narrows a little and eases back. */
+    punch(k = 1, after = 0) { if (shot) shot.punch = { t: performance.now() / 1000 + after, k }; },
+    /** Frame a shot (see Shot) instead of following the player, or (null) ease back to the follow's framing. */
+    frame(want: Shot | null) {
+      if (shot) { shot.want = want; return; }
+      if (!want) return;
+      shot = { want, u: 0, t: 0, a: camera.alpha, b: camera.beta, r: camera.radius, T: camera.target.clone(), set: false,
+        alpha: camera.alpha, beta: camera.beta, radius: camera.radius, fov: camera.fov, punch: null, off: camera.target.subtract(new Vector3(pos.x, 0, pos.z)),
+        lim: [camera.lowerAlphaLimit, camera.upperAlphaLimit, camera.lowerBetaLimit, camera.upperBetaLimit, camera.lowerRadiusLimit, camera.upperRadiusLimit] };
+      camera.lowerAlphaLimit = camera.upperAlphaLimit = camera.lowerBetaLimit = camera.upperBetaLimit = camera.lowerRadiusLimit = camera.upperRadiusLimit = null;
+    },
+    /** The camera is on a framed shot (or easing back from one). */
+    get framed() { return !!shot; },
     /** How far the camera has come in to the eyes (0 following the player, 1 in first person). */
     get gaze() { return gaze ? smooth(gaze.u) : 0; },
     /** Where the eyes are while lookUp is on (the first-person camera's place; null otherwise). */
