@@ -13,9 +13,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
-import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { Riverside } from "../world/riverside";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Geo, type Riverside } from "../world/riverside";
+import type { Kit } from "../world/kit";
 import type { Player } from "../world/player";
 import { ACTIVITIES, ACTIVITY, DEFAULT_PART, NIGHT, PART, PARTS, PHASES, EVENTS, type ActivityId, type Slot } from "./data.ts";
 import { createStore, TOTAL, WISH_MAX, type LanternState, type SaveV2 } from "./save.ts";
@@ -100,6 +102,8 @@ export interface FestivalOpts {
   /** Activities whose booth is someone else's (the fair's darts and ring toss in the main game): their anchors here, and
    *  the booth's own prompt calls play(id), so the festival does not offer them itself. */
   booths?: Partial<Record<ActivityId, XZ>>;
+  /** The field's kit models (world/kit.ts): the lion and the markers use them when they are there, boxes otherwise. */
+  kit?: Kit;
 }
 
 export function createFestival(scene: Scene, river: Riverside, player: Player, opts: FestivalOpts = {}) {
@@ -284,7 +288,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const key = JSON.stringify(l) + save.goldParts.join();
     if (key === tableKey && tableModel) return;
     tableKey = key; tableModel?.dispose(false, false);
-    tableModel = buildLantern(scene, l, { gold: save.goldParts });
+    tableModel = buildLantern(scene, l, { gold: save.goldParts, kit: opts.kit });
     tableModel.parent = root; tableModel.position.set(TABLE[0], TABLE_TOP, TABLE[1]); tableModel.scaling.setAll(1.4);
   }
   refreshTableModel();
@@ -292,7 +296,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   function drawReleased(fresh = false) {
     for (const f of floating) f.node.dispose(false, false);
     floating = save.released.map((r, i, all) => {
-      const node = buildLantern(scene, r, { gold: save.goldParts }); node.parent = root; node.scaling.setAll(1.8);   // readable from the camera
+      const node = buildLantern(scene, r, { gold: save.goldParts, kit: opts.kit }); node.parent = root; node.scaling.setAll(1.8);   // readable from the camera
       const age = all.length - 1 - i;
       return { node, x0: AXIS.x + (age % 2 ? -1 : 1) * age * 1.4, z: bank0 - PIER.length - 2 - age * 1.6, phase: i * 1.7, born: fresh && age === 0 ? performance.now() / 1000 : -1e9 };
     });
@@ -300,13 +304,24 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   drawReleased();
   // sky lanterns at the new year: small warm lights rising from the far bank
   const skyMat = new StandardMaterial("fest_sky", scene); skyMat.disableLighting = true; skyMat.emissiveColor = Color3.FromHexString("#ffb347");
-  let sky: { m: Mesh; x: number; z: number; v: number; t0: number }[] = [];
+  let sky: { m: AbstractMesh; x: number; z: number; v: number; t0: number }[] = [];
+  // (the kit's sky lantern, its colours painted in and unlit: one source mesh out of sight, an instance per lantern)
+  const skyModel = opts.kit?.get("env_sky_lantern");
+  const skyKitMat = new StandardMaterial("fest_sky_kit", scene); skyKitMat.disableLighting = true; skyKitMat.emissiveColor = Color3.White();
+  let skySource: Mesh | null = null;
+  const skyLantern = (): AbstractMesh => {
+    if (!skyModel) { const m = CreateSphere("fest_sky_l", { diameterX: 0.45, diameterY: 0.6, diameterZ: 0.45, segments: 4 }, scene); m.material = skyMat; return m; }
+    if (!skySource) {
+      const g = new Geo(); for (const q of skyModel.parts) g.add(q, Matrix.Identity());
+      skySource = g.mesh("fest_sky_src", scene, skyKitMat); skySource.parent = root; skySource.position.y = -50; skySource.isPickable = false;
+    }
+    const m = skySource.createInstance("fest_sky_l"); m.scaling.setAll(1.8); return m;   // 0.6 m is a speck at 50 m
+  };
   function launchSkyLanterns() {
     clearSkyLanterns();
     const t0 = performance.now() / 1000;
     for (let i = 0, n = save.settings.reducedMotion ? 12 : 36; i < n; i++) {
-      const m = CreateSphere("fest_sky_l", { diameterX: 0.45, diameterY: 0.6, diameterZ: 0.45, segments: 4 }, scene);
-      m.material = skyMat; m.parent = root; m.isPickable = false;
+      const m = skyLantern(); m.parent = root; m.isPickable = false;
       sky.push({ m, x: -40 + Math.random() * 80, z: bank0 - 18 - Math.random() * 25, v: 0.6 + Math.random() * 0.7, t0: t0 + Math.random() * 6 });
     }
   }
@@ -336,40 +351,82 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const glowMat = new StandardMaterial("fest_glow", scene); glowMat.disableLighting = true; glowMat.emissiveColor = Color3.FromHexString("#ffd86b");
   const fireflyMat = new StandardMaterial("fest_firefly", scene); fireflyMat.disableLighting = true; fireflyMat.emissiveColor = Color3.FromHexString("#c8ff7a");
   const part = (m: Mesh, mat: StandardMaterial, parent: TransformNode) => { m.material = mat; m.parent = parent; m.isPickable = false; return m; };
-  // the lion: a body under a cloth, a big head with eyes and a gold brow, a tail, two dancers' legs
+  // kit models (vertex colours; origin on the floor, front +z): a model as up to two meshes under parent, moved by `at`
+  const kitMat = new StandardMaterial("fest_kit", scene); kitMat.diffuseColor = Color3.White(); kitMat.specularColor = Color3.Black(); kitMat.emissiveColor = new Color3(0.15, 0.16, 0.2);
+  const kitGlowMat = new StandardMaterial("fest_kit_glow", scene); kitGlowMat.disableLighting = true; kitGlowMat.emissiveColor = Color3.White();
+  const kitMesh = (name: string, parent: TransformNode, at = Vector3.Zero(), bodyMat = kitMat) => {
+    const model = opts.kit?.get(name);
+    if (!model) return false;
+    const m = Matrix.Translation(at.x, at.y, at.z);
+    for (const glow of [false, true]) {
+      const g = new Geo();
+      for (const q of model.parts) if (q.glow === glow) g.add(q, m);
+      if (!g.i.length) continue;
+      const mesh = g.mesh(`fest_${name}${glow ? "_glow" : ""}`, scene, glow ? kitGlowMat : bodyMat);
+      mesh.parent = parent; mesh.alwaysSelectAsActiveMesh = false; mesh.refreshBoundingInfo();
+    }
+    return true;
+  };
+  // the lion: the kit's dance body, head and the two dancers' legs; else boxes (a body under a cloth, a big head with
+  // eyes and a gold brow, a tail). The head nods about its neck; each leg swings about its hip.
   const lion = new TransformNode("fest_lion", scene); lion.parent = root;
-  const lionBody = part(CreateBox("fest_lion_body", { width: 0.8, height: 0.75, depth: 2.0 }, scene), mats.red, lion); lionBody.position.set(0, 1.05, -0.3);
-  const lionHead = new TransformNode("fest_lion_headpivot", scene); lionHead.parent = lion; lionHead.position.set(0, 1.25, 0.85);
-  part(CreateBox("fest_lion_head", { width: 1.0, height: 0.85, depth: 0.75 }, scene), mats.red, lionHead);
-  part(CreateBox("fest_lion_brow", { width: 1.1, height: 0.18, depth: 0.2 }, scene), mats.gold, lionHead).position.set(0, 0.42, 0.3);
-  part(CreateBox("fest_lion_mouth", { width: 0.7, height: 0.12, depth: 0.1 }, scene), mats.white, lionHead).position.set(0, -0.25, 0.4);
-  for (const sx of [-1, 1]) {
-    part(CreateSphere("fest_lion_eye", { diameter: 0.24, segments: 6 }, scene), mats.white, lionHead).position.set(sx * 0.25, 0.12, 0.36);
-    part(CreateSphere("fest_lion_pupil", { diameter: 0.11, segments: 4 }, scene), mats.dark, lionHead).position.set(sx * 0.25, 0.12, 0.47);
-    part(CreateSphere("fest_lion_ear", { diameter: 0.25, segments: 4 }, scene), mats.gold, lionHead).position.set(sx * 0.5, 0.42, 0);
+  const kitBody = kitMesh("env_lion_dance_body", lion);
+  let tail: Mesh | null = null;
+  if (!kitBody) {
+    part(CreateBox("fest_lion_body", { width: 0.8, height: 0.75, depth: 2.0 }, scene), mats.red, lion).position.set(0, 1.05, -0.3);
+    tail = part(CreateBox("fest_lion_tail", { width: 0.5, height: 0.2, depth: 0.5 }, scene), mats.gold, lion); tail.position.set(0, 1.2, -1.35);
   }
-  part(CreateCylinder("fest_lion_horn", { diameterTop: 0, diameterBottom: 0.16, height: 0.3, tessellation: 6 }, scene), mats.gold, lionHead).position.set(0, 0.62, 0.1);
-  const tail = part(CreateBox("fest_lion_tail", { width: 0.5, height: 0.2, depth: 0.5 }, scene), mats.gold, lion); tail.position.set(0, 1.2, -1.35);
-  const legs = [[-0.2, 0.55], [0.2, 0.55], [-0.2, -1.0], [0.2, -1.0]].map(([x, z]) => { const l = part(CreateCylinder("fest_lion_leg", { diameter: 0.18, height: 0.75, tessellation: 6 }, scene), mats.pants, lion); l.position.set(x, 0.38, z); return l; });
+  const lionHead = new TransformNode("fest_lion_headpivot", scene); lionHead.parent = lion;
+  if (kitBody) lionHead.position.set(0, 1.25, 0.95); else lionHead.position.set(0, 1.25, 0.85);
+  if (!kitMesh("env_lion_head", lionHead, new Vector3(0, -0.4, 0.3))) {   // the head model's neck at (0, 0.40, -0.30)
+    part(CreateBox("fest_lion_head", { width: 1.0, height: 0.85, depth: 0.75 }, scene), mats.red, lionHead);
+    part(CreateBox("fest_lion_brow", { width: 1.1, height: 0.18, depth: 0.2 }, scene), mats.gold, lionHead).position.set(0, 0.42, 0.3);
+    part(CreateBox("fest_lion_mouth", { width: 0.7, height: 0.12, depth: 0.1 }, scene), mats.white, lionHead).position.set(0, -0.25, 0.4);
+    for (const sx of [-1, 1]) {
+      part(CreateSphere("fest_lion_eye", { diameter: 0.24, segments: 6 }, scene), mats.white, lionHead).position.set(sx * 0.25, 0.12, 0.36);
+      part(CreateSphere("fest_lion_pupil", { diameter: 0.11, segments: 4 }, scene), mats.dark, lionHead).position.set(sx * 0.25, 0.12, 0.47);
+      part(CreateSphere("fest_lion_ear", { diameter: 0.25, segments: 4 }, scene), mats.gold, lionHead).position.set(sx * 0.5, 0.42, 0);
+    }
+    part(CreateCylinder("fest_lion_horn", { diameterTop: 0, diameterBottom: 0.16, height: 0.3, tessellation: 6 }, scene), mats.gold, lionHead).position.set(0, 0.62, 0.1);
+  }
+  const legs = [[-0.2, 0.55], [0.2, 0.55], [-0.2, -1.0], [0.2, -1.0]].map(([x, z]) => {
+    const hip = new TransformNode("fest_lion_hip", scene); hip.parent = lion; hip.position.set(x, 0.75, z);
+    if (!kitMesh("env_lion_dancer_leg", hip, new Vector3(0, -0.75, 0))) part(CreateCylinder("fest_lion_leg", { diameter: 0.18, height: 0.75, tessellation: 6 }, scene), mats.pants, hip).position.y = -0.375;
+    return hip;
+  });
   // fireflies over the pond: one sphere, thin instances
   const fly = CreateSphere("fest_firefly", { diameter: 0.07, segments: 2 }, scene); fly.material = fireflyMat; fly.parent = root; fly.isPickable = false; fly.alwaysSelectAsActiveMesh = true;   // thin instances: not culled by the base sphere's bounds
   const FLY_MAX = 60, flyBuf = new Float32Array(FLY_MAX * 16), flySeed = Array.from({ length: FLY_MAX }, (_, i) => ({ a: i * 2.4, r: 1 + (i * 0.37) % 3.2, h: 0.4 + (i * 0.53) % 1.6, s: 0.4 + (i * 0.13) % 0.5 }));
   fly.thinInstanceSetBuffer("matrix", flyBuf, 16, false);
   // markers over the activities not yet in the journal: a slowly turning gold diamond
-  const marker = CreateBox("fest_marker", { size: 0.32 }, scene); marker.material = glowMat; marker.parent = root; marker.isPickable = false; marker.alwaysSelectAsActiveMesh = true;
-  let markerAt: XZ[] = [], markerBuf = new Float32Array(16);
+  // (the kit's quest marker, one glowing mesh scaled to about 0.7 m: at 0.41 m it reads as one more lantern among the
+  // rest; else a gold box turned on its corner)
+  const markerModel = opts.kit?.get("env_quest_marker");
+  const marker = markerModel ? (() => { const g = new Geo(); for (const q of markerModel.parts) g.add(q, Matrix.Scaling(1.7, 1.7, 1.7)); return g.mesh("fest_marker", scene, kitGlowMat); })()
+    : CreateBox("fest_marker", { size: 0.32 }, scene);
+  if (!markerModel) marker.material = glowMat;
+  marker.parent = root; marker.isPickable = false; marker.alwaysSelectAsActiveMesh = true;
+  let markerAt: XZ[] = [], markerY: number[] = [], markerBuf = new Float32Array(16);
+  const MARKER_Y: Partial<Record<ActivityId, number>> = { A10: 4.6 };   // over the wish tree's crown (3.6 m), not inside it
   function refreshMarkers() {
-    markerAt = ACTIVITIES.filter((a) => a.id !== "A14" && !save.completedActivityIds.includes(a.id)).map((a) => anchor(a.id));
+    const left = ACTIVITIES.filter((a) => a.id !== "A14" && !save.completedActivityIds.includes(a.id));
+    markerAt = left.map((a) => anchor(a.id)); markerY = left.map((a) => MARKER_Y[a.id] ?? 2.9);
     markerBuf = new Float32Array(Math.max(1, markerAt.length) * 16);
     marker.thinInstanceSetBuffer("matrix", markerBuf, 16, false);
     marker.isVisible = markerAt.length > 0;
   }
   refreshMarkers();
   // the pot's fire while it boils
-  const ember = CreateCylinder("fest_ember", { diameter: 1.2, height: 0.1, tessellation: 12 }, scene); ember.material = fx("#ff7a2a", 1); ember.parent = root; ember.isPickable = false;
-  ember.position.set(ANCHOR.A08[0], 0.08, ANCHOR.A08[1] + 2.0);
+  // the fire under the pot while it boils: the kit's cooking fire (logs, stones, flames), else a glowing disc
+  const ember = new TransformNode("fest_ember", scene); ember.parent = root;
+  ember.position.set(ANCHOR.A08[0], 0, ANCHOR.A08[1] + 2.0);
+  const emberMat = fx("#ff7a2a", 1);
+  if (!kitMesh("env_cooking_fire", ember)) { const d = part(CreateCylinder("fest_ember_disc", { diameter: 1.2, height: 0.1, tessellation: 12 }, scene), emberMat, ember); d.position.y = 0.08; }
   // the golden carp (the secret)
-  const carp = CreateSphere("fest_carp", { diameterX: 0.35, diameterY: 0.25, diameterZ: 0.8, segments: 6 }, scene); carp.material = mats.gold; carp.parent = root; carp.isPickable = false; carp.isVisible = false;
+  // (the kit's golden carp, head +z, lit a little brighter than the props so it flashes in the dark; else a gold egg)
+  const carp = new TransformNode("fest_carp", scene); carp.parent = root; carp.setEnabled(false);
+  const carpMat = new StandardMaterial("fest_carp_kit", scene); carpMat.diffuseColor = Color3.White(); carpMat.specularColor = new Color3(0.6, 0.5, 0.3); carpMat.emissiveColor = new Color3(0.5, 0.45, 0.35);
+  if (!kitMesh("env_golden_carp", carp, Vector3.Zero(), carpMat)) part(CreateSphere("fest_carp_egg", { diameterX: 0.35, diameterY: 0.25, diameterZ: 0.8, segments: 6 }, scene), mats.gold, carp);
   let carpT = -1, secretStay = 0;
 
   // ------------------------------------------------------------ interactions
@@ -544,7 +601,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     } else secretStay = 0;
     if (carpT >= 0) {
       carpT += dt; const u = carpT / 1.4;
-      carp.isVisible = u < 1;
+      carp.setEnabled(u < 1);
       carp.position.set(BRIDGE_TOP.x - 3 + 6 * u, -0.2 + Math.sin(Math.PI * Math.min(1, u)) * 2.2, BRIDGE_TOP.z - 4);
       carp.rotation.set(-Math.cos(Math.PI * u) * 0.9, Math.PI / 2, 0);
       if (u >= 1) carpT = -1;
@@ -603,8 +660,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     lion.position.set(L.x, hop + (L.mode === "rest" ? -0.25 : 0), L.z);
     lion.rotation.y = L.heading + (L.mode === "perform" ? Math.sin(t * 1.3) * 0.6 * amp : 0);
     lionHead.rotation.set(L.mode === "rest" ? 0.25 : Math.sin(t * (L.mode === "perform" ? 6 : 2)) * 0.18 * amp, Math.sin(t * 1.7) * 0.3 * amp, 0);
-    tail.rotation.y = Math.sin(t * 4) * 0.5 * amp;
-    legs.forEach((l, i) => { l.rotation.x = L.mode === "parade" || L.mode === "perform" ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp : 0; l.isVisible = L.mode !== "rest"; });
+    if (tail) tail.rotation.y = Math.sin(t * 4) * 0.5 * amp;
+    legs.forEach((l, i) => { l.rotation.x = L.mode === "parade" || L.mode === "perform" ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp : 0; l.setEnabled(L.mode !== "rest"); });
     // fireflies: more in the quiet hour; they come round the player who sits with them
     const nFly = fireflyCount(save.night.clockMin), sitting = run?.id === "A02";
     for (let i = 0; i < FLY_MAX; i++) {
@@ -618,12 +675,12 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     fly.thinInstanceBufferUpdated("matrix");
     // markers bob over what is left to do
     markerAt.forEach(([x, z], i) => {
-      Matrix.RotationYawPitchRollToRef(t * 1.2, Math.PI / 4, Math.PI / 4, mtx);
-      mtx.setTranslationFromFloats(x, 2.9 + (calm ? 0 : 0.15 * Math.sin(t * 2 + i)), z);
+      Matrix.RotationYawPitchRollToRef(t * 1.2, markerModel ? 0 : Math.PI / 4, markerModel ? 0 : Math.PI / 4, mtx);
+      mtx.setTranslationFromFloats(x, markerY[i] + (calm ? 0 : 0.15 * Math.sin(t * 2 + i)), z);
       mtx.copyToArray(markerBuf, i * 16);
     });
     if (markerAt.length) marker.thinInstanceBufferUpdated("matrix");
-    ember.isVisible = night.banhChungState() === "boiling";
+    ember.setEnabled(night.banhChungState() === "boiling");
   };
   scene.onBeforeRenderObservable.add(tick);
 
@@ -656,7 +713,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       for (const e of [hud, actBtn, toasts, count, panel, fade, style]) e.remove();
       clearSkyLanterns();
       root.dispose(false, false);
-      for (const m of [skyMat, glowMat, fireflyMat, ...Object.values(mats), ember.material!]) m.dispose();
+      for (const m of [skyMat, skyKitMat, glowMat, fireflyMat, kitMat, kitGlowMat, carpMat, emberMat, ...Object.values(mats)]) m.dispose();
       disposeLanternMaterials(scene);
     },
   };

@@ -16,8 +16,9 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { Riverside } from "../world/riverside";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Geo, type Riverside } from "../world/riverside";
+import type { Kit } from "../world/kit";
 import { ANCHOR, AXIS, CANAL, GATE, HILL, HUB, PIER, POND, RING, pathGraph, type XZ } from "./layout.ts";
 import { DISHES } from "./slice.ts";
 import { FOOTBRIDGE_RISE } from "./ground.ts";
@@ -25,6 +26,8 @@ import { FOOTBRIDGE_RISE } from "./ground.ts";
 export interface StageOpts {
   /** Build the darts and ring toss booths in Sân Hội (false when the fair's booths are used). */
   ownBooths?: boolean;
+  /** The field's kit (world.kit): its festival props (kit_v2 env_E8–E11) replace the boxes wherever the kit has them. */
+  kit?: Kit | null;
 }
 
 const PALETTE = {
@@ -38,14 +41,16 @@ const ZONE_LIGHT = { market: "#ffcc4d", games: "#ff5a3c", garden: "#9be37a", hub
 export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}) {
   const bank = river.bankZ, bank0 = bank(AXIS.x);
   const mats = new Map<string, StandardMaterial>();
-  const mat = (hex: string, opt: { glow?: boolean; alpha?: number; spec?: number } = {}) => {
-    const key = hex + (opt.glow ? "g" : "") + (opt.alpha ?? 1);
+  const WATER = { spec: 0.6, lift: 0.8 };   // the canal and the pond: glossy, and still blue far from any lamp
+  // lift: how much of its own colour a lit material keeps in the dark (the water, far from any lamp, needs more)
+  const mat = (hex: string, opt: { glow?: boolean; alpha?: number; spec?: number; lift?: number } = {}) => {
+    const key = hex + (opt.glow ? "g" : "") + (opt.alpha ?? 1) + (opt.spec !== undefined || opt.lift !== undefined ? `s${opt.spec}l${opt.lift}` : "");
     let m = mats.get(key);
     if (!m) {
       m = new StandardMaterial("stage_" + key, scene);
       const c = Color3.FromHexString(hex);
       if (opt.glow) { m.disableLighting = true; m.emissiveColor = c.scale(0.75); }
-      else { m.diffuseColor = c; m.emissiveColor = c.scale(0.22); m.specularColor = new Color3(opt.spec ?? 0.05, opt.spec ?? 0.05, opt.spec ?? 0.05); }
+      else { m.diffuseColor = c; m.emissiveColor = c.scale(opt.lift ?? 0.22); m.specularColor = new Color3(opt.spec ?? 0.05, opt.spec ?? 0.05, opt.spec ?? 0.05); }
       if (opt.alpha !== undefined) m.alpha = opt.alpha;
       mats.set(key, m);
     }
@@ -55,12 +60,12 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   const add = (m: Mesh, material: StandardMaterial) => { m.isPickable = false; const l = parts.get(material) ?? []; l.push(m); parts.set(material, l); return m; };
   const obstacles: { x: number; z: number; r: number }[] = [];
   const block = (x: number, z: number, r: number) => obstacles.push({ x, z, r });
-  const box = (c: XZ, w: number, d: number, h: number, hex: string, y0 = 0, rotY = 0, o: { glow?: boolean } = {}) => {
+  const box = (c: XZ, w: number, d: number, h: number, hex: string, y0 = 0, rotY = 0, o: Parameters<typeof mat>[1] = {}) => {
     const m = CreateBox("stage_box", { width: w, height: h, depth: d }, scene);
     m.position.set(c[0], y0 + h / 2, c[1]); m.rotation.y = rotY;
     return add(m, mat(hex, o));
   };
-  const cyl = (c: XZ, dTop: number, dBot: number, h: number, hex: string, y0 = 0, tess = 12, o: { glow?: boolean } = {}) => {
+  const cyl = (c: XZ, dTop: number, dBot: number, h: number, hex: string, y0 = 0, tess = 12, o: Parameters<typeof mat>[1] = {}) => {
     const m = CreateCylinder("stage_cyl", { diameterTop: dTop, diameterBottom: dBot, height: h, tessellation: tess }, scene);
     m.position.set(c[0], y0 + h / 2, c[1]);
     return add(m, mat(hex, o));
@@ -70,12 +75,29 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     return add(m, mat(hex, o));
   };
   /** A flat strip on the ground from a to b. */
+  /** The dirt paths laid on the meadow, [a x, a z, b x, b z, width]: the grass leaves them bare (grass.setPaths). */
+  const paths: [number, number, number, number, number][] = [];
   const strip = (a: XZ, b: XZ, w: number, hex: string, y = 0.03) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (hex === PALETTE.earth) paths.push([a[0], a[1], b[0], b[1], w]);
     return box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w, len + w * 0.5, 0.03, hex, y - 0.015, Math.atan2(b[0] - a[0], b[1] - a[1]));
   };
+  // kit models (kit.ts: origin on the floor, facing +z), merged into one lit and one glowing mesh at the end
+  const kitBody = new Geo(), kitGlow = new Geo();
+  /** Puts kit model `name` at c, turned by rotY (0 faces +z) and raised by y; false when the kit lacks it (draw the boxes). */
+  const put = (name: string, c: XZ, rotY = 0, y = 0) => {
+    const model = opts.kit?.get(name);
+    if (!model) return false;
+    const m = Matrix.RotationY(rotY).multiply(Matrix.Translation(c[0], y, c[1]));
+    for (const part of model.parts) (part.glow ? kitGlow : kitBody).add(part, m);
+    return true;
+  };
+  const LANTERN_POST: Record<string, string> = { [ZONE_LIGHT.games]: "red", [ZONE_LIGHT.garden]: "green" };
   /** A post with a hanging lantern (zone colour). */
+  const pools: [XZ, string][] = [];   // a pool of lantern light on the ground under each post (built at the end)
   const lanternPost = (c: XZ, hex: string) => {
+    pools.push([c, hex]);
+    if (put(`env_lantern_post_${LANTERN_POST[hex] ?? "gold"}`, c, Math.atan2(HUB.c[0] - c[0], HUB.c[1] - c[1]))) return;
     cyl(c, 0.08, 0.1, 2.3, PALETTE.darkwood);
     box([c[0], c[1]], 0.05, 0.05, 0.05, PALETTE.darkwood, 2.3);
     ball(c, 0.42, hex, 2.0, { glow: true });
@@ -105,76 +127,122 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   for (let z = -6; z > bank0 + 8; z -= 6) for (const s of [-1, 1]) {
     if (Math.abs(z - HUB.c[1]) < HUB.r + 1) continue;
     const c: XZ = [AXIS.x + s * (AXIS.width / 2 + 0.7), z];
-    cyl(c, 0.5, 0.36, 0.42, PALETTE.brick); ball([c[0], c[1]], 0.85, PALETTE.mai, 0.85); block(c[0], c[1], 0.3);
+    if (!put(Math.round(z / 6) % 2 ? "env_pot_kumquat_axis" : "env_pot_mai_axis", c, -s * Math.PI / 2)) {
+      cyl(c, 0.5, 0.36, 0.42, PALETTE.brick); ball([c[0], c[1]], 0.85, PALETTE.mai, 0.85);
+    }
+    block(c[0], c[1], 0.3);
   }
 
   // ------------------------------------------------------------ Sân Đình: plaza, Cây Nêu, table, scholar, wish tree
-  cyl(HUB.c, HUB.r * 2, HUB.r * 2, 0.04, PALETTE.plaza, 0.02, 48);
-  cyl(HUB.c, (HUB.r - 1.5) * 2, (HUB.r - 1.5) * 2, 0.04, PALETTE.stone, 0.03, 48);
-  cyl(HUB.c, 0.22, 0.34, HUB.neu, PALETTE.bamboo, 0, 10);
-  box([HUB.c[0] + 0.8, HUB.c[1]], 1.4, 0.06, 3.6, PALETTE.cloth, HUB.neu - 6);
-  ball(HUB.c, 0.9, PALETTE.gold, HUB.neu + 0.2, { glow: true });
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; ball([HUB.c[0] + Math.cos(a) * 0.7, HUB.c[1] + Math.sin(a) * 0.7], 0.3, ZONE_LIGHT.hub, HUB.neu - 1.2, { glow: true }); }
-  cyl(HUB.c, 1.4, 1.6, 0.4, PALETTE.stone);
+  // the kit's paved courtyard (kit_v2 env_E17: Bát Tràng brick, a stone kerb, a stone circle round the pole)
+  if (!put("env_plaza_dinh", HUB.c)) {
+    cyl(HUB.c, HUB.r * 2, HUB.r * 2, 0.04, PALETTE.plaza, 0.02, 48);
+    cyl(HUB.c, (HUB.r - 1.5) * 2, (HUB.r - 1.5) * 2, 0.04, PALETTE.stone, 0.03, 48);
+  }
+  paths.push([HUB.c[0], HUB.c[1], HUB.c[0], HUB.c[1], HUB.r * 2]);   // the plaza is bare too (a zero segment is a disc)
+  const neu = put("env_cay_neu", HUB.c);   // the kit's pole stands on its own stone plinth
+  if (!neu) {
+    cyl(HUB.c, 0.22, 0.34, HUB.neu, PALETTE.bamboo, 0, 10);
+    box([HUB.c[0] + 0.8, HUB.c[1]], 1.4, 0.06, 3.6, PALETTE.cloth, HUB.neu - 6);
+    ball(HUB.c, 0.9, PALETTE.gold, HUB.neu + 0.2, { glow: true });
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; ball([HUB.c[0] + Math.cos(a) * 0.7, HUB.c[1] + Math.sin(a) * 0.7], 0.3, ZONE_LIGHT.hub, HUB.neu - 1.2, { glow: true }); }
+  }
+  if (!neu) cyl(HUB.c, 1.4, 1.6, 0.4, PALETTE.stone);
   block(HUB.c[0], HUB.c[1], 0.8);
   // the lantern table
-  box([-6, -23], 2.4, 1.4, 0.1, PALETTE.wood, 0.8);
-  for (const [dx, dz] of [[-1, -0.55], [1, -0.55], [-1, 0.55], [1, 0.55]]) box([-6 + dx, -23 + dz], 0.1, 0.1, 0.8, PALETTE.darkwood);
+  if (!put("env_lantern_table", [-6, -23])) {
+    box([-6, -23], 2.4, 1.4, 0.1, PALETTE.wood, 0.8);
+    for (const [dx, dz] of [[-1, -0.55], [1, -0.55], [-1, 0.55], [1, 0.55]]) box([-6 + dx, -23 + dz], 0.1, 0.1, 0.8, PALETTE.darkwood);
+  }
   block(-6, -23, 1.3);
   // the scholar's desk (A09): a low table on a mat, red paper, the scholar sitting behind it
   const [sx, sz] = ANCHOR.A09;
-  box([sx, sz], 3, 2.2, 0.02, PALETTE.leaf, 0.03);
-  box([sx, sz], 2.0, 0.9, 0.35, PALETTE.darkwood, 0.05);
-  box([sx, sz + 0.1], 0.7, 0.5, 0.01, PALETTE.paper, 0.4);
-  box([sx - 0.2, sz - 0.9], 0.5, 0.45, 0.55, PALETTE.cream, 0.05);
-  ball([sx - 0.2, sz - 0.9], 0.3, "#c99a72", 0.82);
-  cyl([sx - 0.2, sz - 0.9], 0.18, 0.18, 0.12, PALETTE.darkwood, 0.94, 8);
+  if (!put("env_ongdo_desk", [sx, sz])) {
+    box([sx, sz], 3, 2.2, 0.02, PALETTE.leaf, 0.03);
+    box([sx, sz], 2.0, 0.9, 0.35, PALETTE.darkwood, 0.05);
+    box([sx, sz + 0.1], 0.7, 0.5, 0.01, PALETTE.paper, 0.4);
+  }
+  if (!put("env_ongdo_seated", [sx - 0.2, sz - 0.9])) {
+    box([sx - 0.2, sz - 0.9], 0.5, 0.45, 0.55, PALETTE.cream, 0.05);
+    ball([sx - 0.2, sz - 0.9], 0.3, "#c99a72", 0.82);
+    cyl([sx - 0.2, sz - 0.9], 0.18, 0.18, 0.12, PALETTE.darkwood, 0.94, 8);
+  }
   block(sx, sz, 1.2);
   // the wish tree (A10): trunk, canopy, red tags
   const [wx, wz] = ANCHOR.A10;
-  cyl([wx, wz], 0.35, 0.55, 2.6, PALETTE.darkwood);
-  for (const [dx, dy, dz, d] of [[0, 3.1, 0, 2.6], [0.9, 2.7, 0.4, 1.8], [-0.8, 2.8, -0.3, 1.9], [0.2, 3.6, -0.5, 1.6]]) ball([wx + dx, wz + dz], d, PALETTE.leaf, dy);
-  for (let k = 0; k < 14; k++) { const a = k * 2.4, r = 1.0 + (k % 3) * 0.3; box([wx + Math.cos(a) * r, wz + Math.sin(a) * r], 0.12, 0.02, 0.26, PALETTE.cloth, 1.9 + (k % 4) * 0.25); }
+  if (!put("env_wish_tree", [wx, wz])) {
+    cyl([wx, wz], 0.35, 0.55, 2.6, PALETTE.darkwood);
+    for (const [dx, dy, dz, d] of [[0, 3.1, 0, 2.6], [0.9, 2.7, 0.4, 1.8], [-0.8, 2.8, -0.3, 1.9], [0.2, 3.6, -0.5, 1.6]]) ball([wx + dx, wz + dz], d, PALETTE.leaf, dy);
+    for (let k = 0; k < 14; k++) { const a = k * 2.4, r = 1.0 + (k % 3) * 0.3; box([wx + Math.cos(a) * r, wz + Math.sin(a) * r], 0.12, 0.02, 0.26, PALETTE.cloth, 1.9 + (k % 4) * 0.25); }
+  }
   block(wx, wz, 1.2);
 
   // ------------------------------------------------------------ the gate
-  for (const s of [-1, 1]) { box([s * GATE.half, GATE.z], 0.5, 0.5, GATE.height, PALETTE.red); box([s * GATE.half, GATE.z], 0.7, 0.7, 0.3, PALETTE.gold, GATE.height); block(s * GATE.half, GATE.z, 0.45); }
-  box([0, GATE.z], GATE.half * 2 + 1.4, 0.5, 0.35, PALETTE.red, GATE.height - 0.5);
+  // the kit's gate (kit_v2 env_E12): posts, roofed beam and the sign board whose faces carry the text planes below
+  const gate = put("env_festival_gate", [0, GATE.z]);
+  for (const s of [-1, 1]) {
+    if (!gate) { box([s * GATE.half, GATE.z], 0.5, 0.5, GATE.height, PALETTE.red); box([s * GATE.half, GATE.z], 0.7, 0.7, 0.3, PALETTE.gold, GATE.height); }
+    block(s * GATE.half, GATE.z, 0.45);
+  }
+  if (!gate) box([0, GATE.z], GATE.half * 2 + 1.4, 0.5, 0.35, PALETTE.red, GATE.height - 0.5);
   {
     const W = 1024, H = 160, tex = new DynamicTexture("stage_gate", { width: W, height: H }, scene, true);
     const c = tex.getContext() as unknown as CanvasRenderingContext2D;
     c.fillStyle = "#9e2a22"; c.fillRect(0, 0, W, H); c.strokeStyle = "#d9a441"; c.lineWidth = 10; c.strokeRect(8, 8, W - 16, H - 16);
     c.fillStyle = "#ffd86b"; c.font = "800 92px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CHÚC MỪNG NĂM MỚI", W / 2, H / 2 + 6, W - 60);
     tex.update();
-    const m = new StandardMaterial("stage_gate", scene); m.emissiveTexture = tex; m.diffuseTexture = tex; m.disableLighting = true; m.backFaceCulling = false;
+    tex.wrapU = 1; tex.uScale = -1;   // (wrap) the plane's front face shows the canvas mirrored
+    const m = new StandardMaterial("stage_gate", scene); m.emissiveTexture = tex; m.diffuseTexture = tex; m.disableLighting = true;   // one-sided: a face seen from behind would show the text mirrored
     mats.set("gate-sign", m);
+    if (!gate) box([0, GATE.z], GATE.half * 2 - 0.4, 0.5, 1.0, PALETTE.red, GATE.height - 1.65);   // the board between the two faces
     for (const s of [-1, 1]) {
       const p = CreatePlane("stage_gate_sign", { width: GATE.half * 2 - 0.4, height: 1.0 }, scene);
-      p.position.set(0, GATE.height - 1.15, GATE.z + s * 0.27); p.rotation.y = s > 0 ? 0 : Math.PI;
+      p.position.set(0, GATE.height - 1.15, GATE.z + s * 0.27); p.rotation.y = s > 0 ? Math.PI : 0;   // a plane faces -z: each face turned outward from the board
       add(p, m);
     }
   }
 
   // ------------------------------------------------------------ the pier and its ramp, lanterns at its end
   const pz1 = bank0 - PIER.length;
-  box([AXIS.x, (bank0 + pz1) / 2], PIER.half * 2, bank0 - pz1, 0.25, PALETTE.wood, PIER.top - 0.25);
-  for (let k = 0; k < Math.floor(PIER.length / 0.6); k++) box([AXIS.x, bank0 - 0.3 - k * 0.6], PIER.half * 2 - 0.1, 0.04, 0.012, PALETTE.darkwood, PIER.top);
+  // the kit's pier (kit_v2 env_E12): deck, ramp, railings, pilings; it runs out from the bank toward the river (−z)
+  const pier = put("env_pier", [AXIS.x, bank0]);
+  if (!pier) {
+    box([AXIS.x, (bank0 + pz1) / 2], PIER.half * 2, bank0 - pz1, 0.25, PALETTE.wood, PIER.top - 0.25);
+    for (let k = 0; k < Math.floor(PIER.length / 0.6); k++) box([AXIS.x, bank0 - 0.3 - k * 0.6], PIER.half * 2 - 0.1, 0.04, 0.012, PALETTE.darkwood, PIER.top);
+  }
   for (const s of [-1, 1]) {
-    box([AXIS.x + s * (PIER.half - 0.1), (bank0 + pz1) / 2], 0.1, bank0 - pz1, 0.08, PALETTE.darkwood, PIER.top + 0.85);
-    for (let z = bank0 - 1; z >= pz1; z -= 3) { box([AXIS.x + s * (PIER.half - 0.1), z], 0.14, 0.14, 0.9, PALETTE.darkwood, PIER.top); cyl([AXIS.x + s * (PIER.half - 0.4), z], 0.3, 0.3, 2.4, PALETTE.darkwood, -2.1, 8); }
+    if (!pier) {
+      box([AXIS.x + s * (PIER.half - 0.1), (bank0 + pz1) / 2], 0.1, bank0 - pz1, 0.08, PALETTE.darkwood, PIER.top + 0.85);
+      for (let z = bank0 - 1; z >= pz1; z -= 3) { box([AXIS.x + s * (PIER.half - 0.1), z], 0.14, 0.14, 0.9, PALETTE.darkwood, PIER.top); cyl([AXIS.x + s * (PIER.half - 0.4), z], 0.3, 0.3, 2.4, PALETTE.darkwood, -2.1, 8); }
+    }
     lanternPost([AXIS.x + s * (PIER.half - 0.2), pz1 + 0.4], ZONE_LIGHT.river);
   }
-  box([AXIS.x, pz1 + 0.07], PIER.half * 2, 0.14, 0.9, PALETTE.darkwood, PIER.top);   // the end rail
-  box([AXIS.x, bank0 + 0.6], PIER.half * 2, 1.2, 0.04, PALETTE.wood, PIER.top / 2 - 0.02);   // the ramp (ground.ts raises the player over it)
+  if (!pier) {
+    box([AXIS.x, pz1 + 0.07], PIER.half * 2, 0.14, 0.9, PALETTE.darkwood, PIER.top);   // the end rail
+    box([AXIS.x, bank0 + 0.6], PIER.half * 2, 1.2, 0.04, PALETTE.wood, PIER.top / 2 - 0.02);   // the ramp (ground.ts raises the player over it)
+  }
 
   // ------------------------------------------------------------ the canal: water, walls, bridges, boats
   const cx = (CANAL.x0 + CANAL.x1) / 2, cw = CANAL.x1 - CANAL.x0, cz0 = bank(cx) + 0.5;
-  box([cx, (cz0 + CANAL.south) / 2], cw, cz0 - CANAL.south, 0.02, PALETTE.water, -0.08).material = mat(PALETTE.water, { spec: 0.6 });
-  for (const wx of [CANAL.x0, CANAL.x1]) box([wx, (cz0 + CANAL.south) / 2], 0.35, cz0 - CANAL.south, 0.75, PALETTE.stone, -0.6);
-  box([cx, CANAL.south], cw + 0.35, 0.35, 0.75, PALETTE.stone, -0.6);
-  box([cx, bank(cx) + 3], cw + 2, 5.6, 0.12, PALETTE.stone, 0.0);   // the promenade's bridge over the mouth
+  box([cx, (cz0 + CANAL.south) / 2], cw, cz0 - CANAL.south, 0.02, PALETTE.water, -0.08, 0, WATER);
+  // the walls: the kit's 4 m stone embankment (kit_v2 env_E12) laid end to end, the last one pulled back to the end
+  // (its stone face, the kit's front, turned toward the water point w; the flat back is buried in the bank)
+  const wall = (a: XZ, b: XZ, w: XZ) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 4);
+    let rot = Math.atan2(b[0] - a[0], b[1] - a[1]) - Math.PI / 2;
+    if (Math.sin(rot) * (w[0] - (a[0] + b[0]) / 2) + Math.cos(rot) * (w[1] - (a[1] + b[1]) / 2) < 0) rot += Math.PI;
+    for (let k = 0; k < n; k++) {
+      const u = Math.min(k * 4 + 2, len - 2) / len;
+      if (!put("env_canal_wall", [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], rot)) return false;
+    }
+    return true;
+  };
+  const inCanal: XZ = [cx, (cz0 + CANAL.south) / 2];
+  for (const wx of [CANAL.x0, CANAL.x1]) if (!wall([wx, cz0], [wx, CANAL.south], inCanal)) box([wx, (cz0 + CANAL.south) / 2], 0.35, cz0 - CANAL.south, 0.75, PALETTE.stone, -0.6);
+  if (!wall([CANAL.x0 - 0.17, CANAL.south], [CANAL.x1 + 0.17, CANAL.south], inCanal)) box([cx, CANAL.south], cw + 0.35, 0.35, 0.75, PALETTE.stone, -0.6);
+  if (!put("env_canal_mouth_bridge", [cx, bank(cx) + 3])) box([cx, bank(cx) + 3], cw + 2, 5.6, 0.12, PALETTE.stone, 0.0);   // the promenade's bridge over the mouth
   // the footbridge: an arch of planks and two curved rails (ground.ts: its top FOOTBRIDGE_RISE)
-  const span = cw + 2, n = 9;
+  const span = cw + 2, n = put("env_footbridge", [cx, CANAL.bridgeZ]) ? 0 : 9;   // the kit's arched bridge (env_E12) follows the same rise
   for (let k = 0; k < n; k++) {
     const x0 = CANAL.x0 - 1 + (k * span) / n, w = span / n, u = (k + 0.5) / n, y = FOOTBRIDGE_RISE * Math.sin(Math.PI * u * u * (3 - 2 * u));
     box([x0 + w / 2, CANAL.bridgeZ], w + 0.05, CANAL.bridgeHalf * 2, 0.12, PALETTE.wood, y - 0.1);
@@ -184,6 +252,7 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   // the food boats: hull, awning, a lantern each (one per dish, moored by its stand)
   for (const d of DISHES) {
     const c: XZ = [cx - 2.2, d.at[1]];
+    if (put("env_food_boat", c, 0, -0.1)) continue;
     box(c, 2.0, 4.4, 0.45, PALETTE.darkwood, -0.1);
     box([c[0], c[1]], 1.7, 1.6, 0.06, PALETTE.cloth, 1.35);
     for (const [dx, dz] of [[-0.75, -0.7], [0.75, -0.7], [-0.75, 0.7], [0.75, 0.7]]) box([c[0] + dx, c[1] + dz], 0.06, 0.06, 1.0, PALETTE.darkwood, 0.35);
@@ -193,6 +262,7 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
 
   // ------------------------------------------------------------ Chợ Bến: stalls, the bánh chưng stove, the flower market
   const stall = (c: XZ, roof: string, faceX: number) => {
+    if (put("env_market_stall", c, faceX * Math.PI / 2)) return;
     box(c, 3.2, 2.6, 0.9, PALETTE.wood, 0);                       // counter
     for (const [dx, dz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2]]) box([c[0] + dx, c[1] + dz], 0.1, 0.1, 2.5, PALETTE.darkwood);
     box(c, 3.6, 3.0, 0.15, roof, 2.5);
@@ -200,31 +270,56 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   };
   for (const z of [-46, -40, -30]) { stall([49, z], PALETTE.cloth, 1); block(49, z, 1.6); }
   const [px, pz] = ANCHOR.A08;
-  box([px, pz], 4, 3, 0.6, PALETTE.brick);                          // the stove
-  cyl([px, pz], 1.5, 1.3, 1.0, PALETTE.pot, 0.6, 16);                // the pot
-  box([px, pz], 1.6, 0.12, 0.08, PALETTE.wood, 1.62);                 // its lid's handle
+  if (!put("env_banhchung_stove", [px, pz])) {
+    box([px, pz], 4, 3, 0.6, PALETTE.brick);                          // the stove
+    cyl([px, pz], 1.5, 1.3, 1.0, PALETTE.pot, 0.6, 16);                // the pot
+    box([px, pz], 1.6, 0.12, 0.08, PALETTE.wood, 1.62);                 // its lid's handle
+  }
   block(px, pz, 1.8);
+  paths.push([px, pz + 2.0, px, pz + 2.0, 2.0]);   // bare ground for the fire in front of the stove (festival.ts), so the grass hides no flame
+  if (put("env_banhchung_table", [px + 3.4, pz], -Math.PI / 2)) block(px + 3.4, pz, 1.0);   // the wrapping table beside it
   for (const z of [-44, -40, -32, -28]) {
-    box([75, z], 3, 2.4, 0.8, PALETTE.wood);
-    const hex = z < -36 ? PALETTE.mai : PALETTE.dao;
-    for (let k = 0; k < 5; k++) { const c: XZ = [74 + (k % 3) * 0.9, z - 0.7 + Math.floor(k / 3) * 1.2]; cyl(c, 0.35, 0.26, 0.3, PALETTE.brick, 0.8, 8); ball(c, 0.7, hex, 1.5); }
+    if (!put(z < -36 ? "env_flower_stand_mai" : "env_flower_stand_dao", [75, z], -Math.PI / 2)) {
+      box([75, z], 3, 2.4, 0.8, PALETTE.wood);
+      const hex = z < -36 ? PALETTE.mai : PALETTE.dao;
+      for (let k = 0; k < 5; k++) { const c: XZ = [74 + (k % 3) * 0.9, z - 0.7 + Math.floor(k / 3) * 1.2]; cyl(c, 0.35, 0.26, 0.3, PALETTE.brick, 0.8, 8); ball(c, 0.7, hex, 1.5); }
+    }
     block(75, z, 1.3);
   }
+  // the flower market is past the meadow's lanterns: posts along its walk, between the stands and the canal
+  for (const z of [-47, -42, -30, -25]) { lanternPost([71, z], ZONE_LIGHT.market); block(71, z, 0.2); }
+  // the flower market is past the canal and the ring's lanterns: a row behind the stands and a pair at its path
+  for (const p of [[79.5, -24], [79.5, -36], [79.5, -46], [71, -33.5], [71, -38.5]] as XZ[]) { lanternPost(p, ZONE_LIGHT.market); block(p[0], p[1], 0.2); }
 
   // ------------------------------------------------------------ Sân Hội: lion yard and drum, the lô tô stage, booths
   const [lx, lz] = ANCHOR.A11;
-  cyl([lx, lz], 14, 14, 0.04, "#4f3a30", 0.02, 40);
-  cyl([lx, lz], 1.2, 1.2, 0.9, PALETTE.red, 0.5, 18);                // the drum on its stand
-  cyl([lx, lz], 1.25, 1.25, 0.05, PALETTE.cream, 1.4, 18);
-  box([lx, lz], 0.9, 0.9, 0.5, PALETTE.darkwood);
+  if (!put("env_lion_yard", [lx, lz])) cyl([lx, lz], 14, 14, 0.04, "#4f3a30", 0.02, 40);   // beaten earth, a brick rim (kit_v2 env_E17)
+  paths.push([lx, lz, lx, lz, 14]);   // the yard is bare earth: no grass over it
+  if (!put("env_lion_drum", [lx, lz])) {
+    cyl([lx, lz], 1.2, 1.2, 0.9, PALETTE.red, 0.5, 18);                // the drum on its stand
+    cyl([lx, lz], 1.25, 1.25, 0.05, PALETTE.cream, 1.4, 18);
+    box([lx, lz], 0.9, 0.9, 0.5, PALETTE.darkwood);
+  }
   block(lx, lz, 0.8);
   const [ox, oz] = ANCHOR.A06;
-  box([ox, oz], 10, 6, 0.8, PALETTE.red);
-  box([ox, oz - 2.6], 10, 0.3, 2.6, PALETTE.darkwood, 0.8);
-  box([ox, oz - 2.4], 6, 0.1, 1.0, PALETTE.gold, 2.6);
-  box([ox, oz], 1.6, 0.8, 0.75, PALETTE.wood, 0.8);
+  if (put("env_loto_stage", [ox, oz])) put("env_loto_board", [ox + 3.4, oz - 1.6], 0, 0.8);
+  else {
+    box([ox, oz], 10, 6, 0.8, PALETTE.red);
+    box([ox, oz - 2.6], 10, 0.3, 2.6, PALETTE.darkwood, 0.8);
+    box([ox, oz - 2.4], 6, 0.1, 1.0, PALETTE.gold, 2.6);
+    box([ox, oz], 1.6, 0.8, 0.75, PALETTE.wood, 0.8);
+  }
   for (const s of [-1, 1]) lanternPost([ox + s * 5.4, oz + 3.2], ZONE_LIGHT.games);
   block(ox, oz, 3.5); block(ox - 3.5, oz, 2.6); block(ox + 3.5, oz, 2.6);
+  // lanterns round the lion yard's rim (the yard is past the ring's lanterns), clear of the lô tô stage and of the lion's
+  // way in from the east along z = lz
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + 0.3, p: XZ = [lx + Math.cos(a) * 7.8, lz + Math.sin(a) * 7.8];
+    if (p[0] > ox - 6.5 && p[0] < ox + 6.5 && p[1] > oz - 4.5 && p[1] < oz + 4.5) continue;
+    if (Math.abs(p[1] - lz) < 2 && p[0] > lx) continue;
+    if (p[1] < bank(p[0]) + 7) continue;
+    lanternPost(p, ZONE_LIGHT.games); block(p[0], p[1], 0.2);
+  }
   if (opts.ownBooths) for (const id of ["A03", "A04"] as const) {
     const c = ANCHOR[id];
     box([c[0], c[1] - 0.6], 4, 1.2, 1.0, PALETTE.wood);
@@ -234,12 +329,21 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   }
 
   // ------------------------------------------------------------ Vườn Xuân: the star hill and the firefly pond
-  const hill = CreateCylinder("stage_hill", { diameterTop: 2.4, diameterBottom: HILL.r * 2, height: HILL.top, tessellation: 40 }, scene);
-  hill.position.set(HILL.c[0], HILL.top / 2 - 0.12, HILL.c[1]); add(hill, mat(PALETTE.mound));
-  cyl([HILL.c[0] - 0.6, HILL.c[1] + 0.4], 0.6, 0.7, 0.4, PALETTE.stone, HILL.top - 0.15);   // a stone seat at the top
-  cyl(POND.c, POND.r * 2, POND.r * 2, 0.02, PALETTE.water, -0.02, 32).material = mat(PALETTE.water, { spec: 0.6 });
-  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; ball([POND.c[0] + Math.cos(a) * POND.r, POND.c[1] + Math.sin(a) * POND.r], 0.55, PALETTE.stone, 0.1); }
+  // the kit's mound (kit_v2 env_E13) follows ground.ts's height (the player walks on it), a stone bench at its top
+  if (!put("env_hill_mound", HILL.c)) {
+    const hill = CreateCylinder("stage_hill", { diameterTop: 2.4, diameterBottom: HILL.r * 2, height: HILL.top, tessellation: 40 }, scene);
+    hill.position.set(HILL.c[0], HILL.top / 2 - 0.12, HILL.c[1]); add(hill, mat(PALETTE.mound));
+  }
+  if (!put("env_stone_bench", [HILL.c[0] - 0.6, HILL.c[1] + 0.4], Math.PI, HILL.top - 0.07))   // facing the river and the sky over it
+    cyl([HILL.c[0] - 0.6, HILL.c[1] + 0.4], 0.6, 0.7, 0.4, PALETTE.stone, HILL.top - 0.15);   // a stone seat at the top
+  cyl(POND.c, POND.r * 2, POND.r * 2, 0.02, PALETTE.water, -0.02, 32, WATER);
+  if (!put("env_pond", POND.c)) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; ball([POND.c[0] + Math.cos(a) * POND.r, POND.c[1] + Math.sin(a) * POND.r], 0.55, PALETTE.stone, 0.1); }
   block(POND.c[0], POND.c[1], POND.r - 0.6);
+  // wildflower clusters around the pond and the hill's foot (GDD: "cụm hoa" so the meadow is not one flat carpet)
+  for (const [c, r, n] of [[POND.c, POND.r + 1.4, 9], [HILL.c, HILL.r + 0.8, 11]] as const) for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + 0.4, rr = r + (k % 3) * 0.5;
+    put(`env_flower_cluster_${"abc"[k % 3]}`, [c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr], k * 1.7);
+  }
 
   // ------------------------------------------------------------ merge per material (static)
   const merged: Mesh[] = [];
@@ -249,8 +353,55 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     one.name = "stage_" + m.name; one.material = m; one.isPickable = false; one.freezeWorldMatrix();
     merged.push(one);
   }
+  // the kit models: vertex colours on white, lit like the fair's booths (a little emissive so they read at night);
+  // their glowing parts (lantern paper, bulbs, embers) unlit, in the glow layer
+  if (kitBody.i.length) {
+    const m = new StandardMaterial("stage_kit", scene);
+    m.diffuseColor = Color3.White(); m.specularColor = Color3.Black(); m.emissiveColor = new Color3(0.15, 0.16, 0.2);
+    mats.set("kit", m);
+    const one = kitBody.mesh("stage_kit", scene, m);
+    one.alwaysSelectAsActiveMesh = false; one.refreshBoundingInfo(); one.freezeWorldMatrix();
+    merged.push(one);
+  }
+  if (kitGlow.i.length) {
+    const m = new StandardMaterial("stage_kit_glow", scene);
+    m.disableLighting = true; m.emissiveColor = Color3.White();
+    mats.set("kit-glow", m);
+    const one = kitGlow.mesh("stage_kit_glow", scene, m);
+    one.alwaysSelectAsActiveMesh = false; one.refreshBoundingInfo(); one.freezeWorldMatrix();
+    merged.push(one);
+  }
+  // the lantern light on the ground: one disc per post, warm in the middle and fading out, added onto what is beneath
+  // (unlit, additive, no depth write), so the dark yards past the meadow read as lit where the lanterns stand
+  if (pools.length) {
+    const SEG = 20, R = 3.6, pos: number[] = [], col: number[] = [], idx: number[] = [];
+    for (const [c, hex] of pools) {
+      const k = Color3.FromHexString(hex), base = pos.length / 3;
+      pos.push(c[0], 0.06, c[1]); col.push(k.r, k.g, k.b, 0.42);
+      for (let i = 0; i < SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2;
+        pos.push(c[0] + Math.cos(a) * R * 0.45, 0.06, c[1] + Math.sin(a) * R * 0.45); col.push(k.r, k.g, k.b, 0.2);
+        pos.push(c[0] + Math.cos(a) * R, 0.06, c[1] + Math.sin(a) * R); col.push(k.r, k.g, k.b, 0);
+      }
+      for (let i = 0; i < SEG; i++) {
+        const j = (i + 1) % SEG, m0 = base + 1 + i * 2, m1 = base + 1 + j * 2;
+        idx.push(base, m1, m0, m0, m1, m1 + 1, m0, m1 + 1, m0 + 1);
+      }
+    }
+    const one = new Mesh("stage_lantern_light", scene);
+    one.setVerticesData(VertexBuffer.PositionKind, pos);
+    one.setVerticesData(VertexBuffer.ColorKind, col, false, 4);
+    one.setIndices(idx);
+    const m = new StandardMaterial("stage_lantern_light", scene);
+    m.disableLighting = true; m.emissiveColor = Color3.White(); m.diffuseColor = Color3.Black(); m.specularColor = Color3.Black();
+    m.backFaceCulling = false; m.disableDepthWrite = true; m.alphaMode = 1;   // ALPHA_ADD
+    one.hasVertexAlpha = true; one.useVertexColors = true;
+    mats.set("lantern-light", m);
+    one.material = m; one.isPickable = false; one.freezeWorldMatrix();
+    merged.push(one);
+  }
   const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: Mesh): void } | undefined;
-  if (glow) for (const m of merged) if (!(m.material as StandardMaterial).disableLighting) glow.addExcludedMesh(m);
+  if (glow) for (const m of merged) if (!(m.material as StandardMaterial).disableLighting || m.name === "stage_lantern_light") glow.addExcludedMesh(m);
 
   river.obstacles.push(...obstacles);
 
@@ -260,6 +411,7 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
 
   return {
     meshes: merged,
+    paths,
     dispose() {
       restore();
       for (const o of obstacles) { const i = river.obstacles.indexOf(o); if (i >= 0) river.obstacles.splice(i, 1); }

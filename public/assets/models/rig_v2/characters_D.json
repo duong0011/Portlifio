@@ -1,0 +1,154 @@
+{
+ "grandma": {
+  "hipHeight": 0.6934,
+  "height": 1.6527,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 34,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.8274,
+    "speed": 0.73
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "kid_boy": {
+  "hipHeight": 0.5539,
+  "height": 1.2983,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 24,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.9756,
+    "speed": 1.2195
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   }
+  }
+ },
+ "kid_girl": {
+  "hipHeight": 0.5126,
+  "height": 1.195,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 24,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.7106,
+    "speed": 0.8883
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   }
+  }
+ },
+ "teen_girl": {
+  "hipHeight": 0.6918,
+  "height": 1.6769,
+  "clips": {
+   "Idle": {
+    "frames": 120,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 30,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.959,
+    "speed": 0.959
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 42,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ }
+}

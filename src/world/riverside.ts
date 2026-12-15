@@ -549,6 +549,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     : ["#FFD08A", "#FFD08A", "#FFB45E", "#FF7A6B", "#8FE3FF", "#FFE58A", "#B49BFF"];
   const WIRE = lin("#2A2D31"), bulbsNear = new Geo(), bulbsFar = new Geo();
   const bulbShape = CreateSphereVertexData({ segments: 4, diameter: 0.1 });
+  const bulbFarShape = CreateSphereVertexData({ segments: 2, diameter: 0.1 });   // far away: still round, fewer faces
   const festoonLat = kit.has("env_lamp") ? LAMP.light : LAMP.lateral;
   const wireY = (t: number) => 3.3 - Math.sin(Math.PI * t) * 0.6;
   for (let k = 0; k + 1 < lampXs.length; k++) {
@@ -567,7 +568,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
       props.box(0.03, 0.07, 0.03, quay(x, festoonLat, yw - 0.035), WIRE);
       const f = quay(x, festoonLat, yw - 0.12);
       bulbsNear.shape(bulbShape, along(Matrix.Scaling(1, 1.25, 1), f), color);
-      bulbsFar.box(0.09, 0.11, 0.09, f, color);
+      bulbsFar.shape(bulbFarShape, along(Matrix.Scaling(1, 1.15, 1), f), color);
     }
   }
 

@@ -18,6 +18,12 @@ export const PIER = { half: 5, length: 12, top: 0.3 };
 export const CANAL = { x0: 56, x1: 68, south: -24, bridgeZ: -36, bridgeHalf: 1.5 };
 export const HILL = { c: [28, -3.5] as XZ, r: 6, top: 1.5, h: 2.5 };
 export const POND = { c: [-26, -3.5] as XZ, r: 4 };
+/** Where the field's grass and soil are cut away so the sunken water shows (grass.setClear): the canal from its south
+ *  wall to past the bank, and the pond. */
+export const GRASS_CLEAR: readonly (readonly [number, number, number, number])[] = [
+  [(CANAL.x0 + CANAL.x1) / 2, (CANAL.south - 62) / 2, (CANAL.x1 - CANAL.x0) / 2, (CANAL.south + 62) / 2],
+  [POND.c[0], POND.c[1], POND.r, -1],
+];
 /** Side zones' centres (the hub's cross paths run straight to them). */
 export const MARKET: XZ = [48, -36];
 export const GAMES: XZ = [-56, -36];

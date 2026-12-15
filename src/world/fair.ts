@@ -66,8 +66,19 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
   for (const s of SPOTS) {
     const f = frameOf(s);
     const at = (x: number, y: number, z: number, m = Matrix.Identity()) => m.multiply(T(x, y, z)).multiply(f);
+    // a kit model in the booth frame (the kit's front, +z, faces the promenade like the booth); false when the kit lacks it
+    const kitModel = (name: string, x: number, y: number, z: number) => {
+      const model = kit.get(name);
+      if (!model) return false;
+      for (const part of model.parts) (part.glow ? bulbs : body).add(part, at(x, y, z));
+      return true;
+    };
+    const table = s.id === "rings" && kitModel("env_ringtoss_table", 0, 0, 0.02);
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: typeof RED, m?: Matrix) => body.box(w, h, d, at(x, y, z, m), c);
-    if (s.id === "fishing") {
+    if (s.id === "fishing" && kitModel("env_fishing_spot", 0, 0, 0)) {
+      // the kit's fishing spot (kit_v2 env_E14): rods over the railing, bucket, stool, net, the sign post and its lantern
+      block(s, 0.9, 1.2, 0.22); block(s, 1.0, 1.75, 0.25); block(s, -1.75, 1.35, 0.15); block(s, 1.58, 1.0, 0.2);
+    } else if (s.id === "fishing") {
       // at the railing: rods leaning on it out over the water, a bait bucket, a stool, a sign on a post with a lantern
       for (const [k, rx] of [1.35, 1.58, 1.8].entries()) {
         // from the foot on the quay up over the railing toward the water, fanned out a little so they read from behind
@@ -83,27 +94,38 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
       bulbs.shape(ball(0.16), at(-1.75, 2.12, 1.4), lin("#FF6A3A"));
       block(s, 0.9, 1.2, 0.22); block(s, 1.0, 1.75, 0.25); block(s, -1.75, 1.35, 0.15); block(s, 1.58, 1.0, 0.2);
     } else {
-      // a booth like the food stalls: posts, counter with a gold rim, back wall, a striped awning sloping to the front
-      for (const px of [-1.2, 1.2]) for (const pz of [0.55, -0.62]) box(0.09, 2.4, 0.09, px, 1.2, pz, WOOD);
-      box(2.3, 0.92, 0.55, 0, 0.46, 0.28, RED);
-      box(2.36, 0.07, 0.6, 0, 0.955, 0.28, GOLD);
-      box(2.3, 0.08, 0.5, 0, 0.12, 0.3, DARK);
-      box(2.4, 1.95, 0.07, 0, 1.2, -0.62, DARK);
-      for (let k = 0; k < 6; k++) box(0.4, 0.05, 1.55, -1.0 + k * 0.4, 2.47, -0.02, k % 2 ? YEL : RED, Matrix.RotationX(-0.28));
-      box(2.5, 0.16, 0.05, 0, 2.28, 0.74, GOLD);
-      for (let k = 0; k < 9; k++) bulbs.shape(ball(0.09), at(-1.2 + k * 0.3, 2.18, 0.77), lin(k % 2 ? "#FFD27A" : "#FF8A5C"));
+      // a booth like the food stalls: posts, counter with a gold rim, back wall, a striped awning sloping to the front.
+      // The ring toss's counter is the kit's ring toss table (kit_v2 env_E8) when the kit has it: pegs, prize shelf, skirt.
+      // The booth itself is the kit's (kit_v2 env_E14: posts, back wall, awning, sign board, bulbs; its counter apart).
+      const booth = kitModel("env_game_booth", 0, 0, 0), counter = !table && kitModel("env_booth_counter", 0, 0, 0);
+      if (!booth) for (const px of [-1.2, 1.2]) for (const pz of [0.55, -0.62]) box(0.09, 2.4, 0.09, px, 1.2, pz, WOOD);
+      if (!table && !counter) {
+        box(2.3, 0.92, 0.55, 0, 0.46, 0.28, RED);
+        box(2.36, 0.07, 0.6, 0, 0.955, 0.28, GOLD);
+        box(2.3, 0.08, 0.5, 0, 0.12, 0.3, DARK);
+      }
+      if (!booth) {
+        box(2.4, 1.95, 0.07, 0, 1.2, -0.62, DARK);
+        for (let k = 0; k < 6; k++) box(0.4, 0.05, 1.55, -1.0 + k * 0.4, 2.47, -0.02, k % 2 ? YEL : RED, Matrix.RotationX(-0.28));
+        box(2.5, 0.16, 0.05, 0, 2.28, 0.74, GOLD);
+        for (let k = 0; k < 9; k++) bulbs.shape(ball(0.09), at(-1.2 + k * 0.3, 2.18, 0.77), lin(k % 2 ? "#FFD27A" : "#FF8A5C"));
+      }
       for (const d of [-0.75, 0, 0.75]) block(s, d, 0.25, 0.75);   // like the stalls: three circles along the counter
     }
     if (s.id === "darts") {
+      // the kit's balloon board (kit_v2 env_E8) on the back wall, over the counter; else a round board and balloons
+      if (kitModel("env_darts_board", 0, 0.92, -0.43)) continue;
       body.shape(cyl(1.3, 0.06, 28), at(-0.2, 1.5, -0.56, Matrix.RotationX(Math.PI / 2)), lin("#C9A26B"));
       const C = ["#E23B3B", "#F2C14E", "#3BA5E2", "#E25FB0", "#5FD06A"];
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) body.shape(ball(0.2), at(-0.56 + c * 0.24, 1.25 + r * 0.25, -0.47), lin(C[(r * 4 + c) % 5]));
-    } else if (s.id === "rings") {
+    } else if (s.id === "rings" && !table) {
       for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
         body.shape(cyl(0.09, 0.26, 10), at(-0.6 + c * 0.4, 1.12, 0.42 - r * 0.2), lin("#2E8F55"));
         body.shape(cyl(0.035, 0.08, 8), at(-0.6 + c * 0.4, 1.29, 0.42 - r * 0.2), lin("#2E8F55"));
       }
       for (let k = 0; k < 3; k++) body.shape(cyl(0.34, 0.04, 16), at(0.95, 1.0 + k * 0.045, 0.2), lin(["#F2C14E", "#E23B3B", "#3BA5E2"][k]));
+    } else if (s.id === "pot" && kitModel("env_pot_game", 0, 0, 0)) {
+      // the kit's smash-the-pot dressing (kit_v2 env_E14): pole, the hanging clay pot, blindfold, stick
     } else if (s.id === "pot") {
       box(2.4, 0.07, 0.07, 0, 2.05, 0.55, lin("#C8B56A"));   // bamboo pole across the front, the pot hanging from it
       box(0.015, 0.45, 0.015, 0.3, 1.82, 0.55, lin("#D8CFA8"));
@@ -111,6 +133,8 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
       body.shape(cyl(0.2, 0.08, 12), at(0.3, 1.67, 0.55), lin("#7E4426"));
       box(0.5, 0.05, 0.16, 0.6, 1.02, 0.3, lin("#D83A2A"));   // the blindfold, and a stick leaning on the counter
       box(0.05, 1.1, 0.05, 1.0, 0.55, 0.62, lin("#C8B56A"), Matrix.RotationZ(0.3));
+    } else if (s.id === "sack" && kitModel("env_sack_race", 0, 0, 0)) {
+      // the kit's sack race dressing (kit_v2 env_E14): sacks against the counter, pennants between the posts
     } else if (s.id === "sack") {
       for (let k = 0; k < 3; k++) box(0.45, 0.75, 0.12, -0.7 + k * 0.6, 0.4, 0.66, lin("#B08D57"), Matrix.RotationX(-0.25));
       for (let k = 0; k < 6; k++) bulbs.shape(ball(0.07), at(-1.0 + k * 0.4, 1.95, -0.55), lin(k % 2 ? "#FF5F5F" : "#FFE07A"));

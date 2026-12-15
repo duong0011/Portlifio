@@ -144,6 +144,7 @@ uniform vec3 uBend;               // max bend, press down, recovery seconds
 uniform float uMacroScale;
 uniform vec4 uFocus;              // centre of the grass tile (x, z), ring fade start, ring fade end (distance from it)
 uniform vec2 uArea;               // grass stops this far from the bank line (the path's land edge), fading over y metres
+${clearGLSL}
 uniform vec4 uMeadow;             // swathe scale, dry scale, dry threshold, hue jitter
 uniform vec3 uLush;
 uniform vec3 uPale;
@@ -174,6 +175,7 @@ void main() {
   float keep = 1.0 - smoothstep(uFocus.z, uFocus.w, max(abs(rel.x), abs(rel.y)));
   float bank = -54.0 + 1.5 * sin(0.045 * rootXZ.x + 2.2) + 0.7 * sin(0.11 * rootXZ.x + 0.7);   // = riverside bankZ
   keep *= clamp((rootXZ.y - bank - uArea.x) / uArea.y, 0.0, 1.0);
+  keep *= 1.0 - max(cleared(rootXZ, 0.25), onPath(rootXZ, 0.1));
   if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress) * keep) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vFog = 0.0; vMacro = 0.0; vPress = 0.0;
     vTint = vec3(1.0); vVar = vec3(0.0); vDry = 0.0; return;
@@ -253,6 +255,38 @@ void main() {
   gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
 }`;
 
+/** Where nothing grows: up to CLEAR_MAX areas cut out of the grass and its soil (water sunk into the field, set by the
+ *  festival). Each is (centre x, z, half size x, z) for a rectangle, or (centre x, z, radius, -1) for a circle. */
+const CLEAR_MAX = 4;
+/** Paths the festival lays on the meadow (dirt strips): no blades grow on them, at most PATH_MAX segments. */
+const PATH_MAX = 32;
+const clearGLSL = `
+uniform vec4 uClear[${CLEAR_MAX}];
+float cleared(vec2 p, float margin) {
+  float c = 0.0;
+  for (int i = 0; i < ${CLEAR_MAX}; i++) {
+    vec4 a = uClear[i];
+    vec2 d = abs(p - a.xy);
+    c = max(c, a.w < 0.0 ? step(length(p - a.xy), a.z + margin) : step(d.x, a.z + margin) * step(d.y, a.w + margin));
+  }
+  return c;
+}
+uniform vec4 uPath[${PATH_MAX}];       // path segments: a.xz, b.xz (a zero segment is unused)
+uniform vec4 uPathW[${PATH_MAX / 4}];  // their half widths, four to a vec4
+float onPath(vec2 p, float margin) {
+  float c = 0.0;
+  for (int i = 0; i < ${PATH_MAX}; i++) {
+    vec4 s = uPath[i];
+    vec4 w4 = uPathW[i / 4];
+    int j = i - (i / 4) * 4;
+    float hw = j == 0 ? w4.x : j == 1 ? w4.y : j == 2 ? w4.z : w4.w;
+    if (hw <= 0.0) continue;
+    vec2 ab = s.zw - s.xy;
+    float t = clamp(dot(p - s.xy, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+    c = max(c, step(length(p - s.xy - ab * t), hw + margin));
+  }
+  return c;
+}`;
 const soilVertex = `
 precision highp float;
 attribute vec3 position;
@@ -276,6 +310,7 @@ uniform vec3 uLush;
 uniform vec3 uPale;
 uniform vec3 uDryColor;
 varying vec3 vPos;
+${clearGLSL}
 ${macroGLSL}
 float hash(vec2 p) { return mHash(p); }
 vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -300,6 +335,7 @@ float blades(vec2 p, float cell, float turn, out float t, out float k) {
 }
 void main() {
   vec2 p = vPos.xz;
+  if (cleared(p, 0.0) > 0.5) discard;
   float d = length(p - uCam.xz);
   float near = 1.0 - smoothstep(9.0, 20.0, d), close = 1.0 - smoothstep(5.0, 11.0, d);
   // the same patches and palette as the root of the grass, so a gap between clumps reads as low grass, not a hole
@@ -395,7 +431,7 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
         attributes: instanced ? ["position", "aH", "aInst"] : ["position", "aH"],
         uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uCenter", "uFog", "uStateSize", "uBend", "uFocus", "uArea",
           "uMacroScale", "uGroundDark", "uGroundLight", "uRootColor", "uMidColor", "uTipColor", "uTipColor2", "uFogColor", "uMoon",
-          "uColorVariation", "uRootShade", "uClumpData", "uMeadow", "uLush", "uPale", "uDryColor"],
+          "uColorVariation", "uRootShade", "uClumpData", "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW"],
         samplers: ["uState"],
       });
     m.backFaceCulling = false;
@@ -425,9 +461,15 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   // same distance fog as the grass, so gaps read as low grass instead of a flat plane
   const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
     attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uGroundDark", "uGroundLight", "uMacro", "uFogColor", "uSky", "uSkyFog", "uBump",
-      "uMeadow", "uLush", "uPale", "uDryColor"],
+      "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW"],
   });
   setMeadow(soil);
+  const clearAreas = new Array<number>(CLEAR_MAX * 4).fill(0);
+  const setClearOn = (m: ShaderMaterial) => m.setArray4("uClear", clearAreas);
+  for (const m of [matChunked, matNaive, soil]) setClearOn(m);
+  const pathSegs = new Array<number>(PATH_MAX * 4).fill(0), pathW = new Array<number>(PATH_MAX).fill(0);
+  const setPathsOn = (m: ShaderMaterial) => { m.setArray4("uPath", pathSegs); m.setArray4("uPathW", pathW); };
+  for (const m of [matChunked, matNaive, soil]) setPathsOn(m);
   // farther out it follows the scene fog into the sky colour, like the river, trees and the ground extension
   soil.setColor3("uSky", scene.fogColor);
   soil.setVector2("uSkyFog", new Vector2(scene.fogStart, scene.fogEnd));
@@ -669,6 +711,20 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
     footstep(x: number, z: number) { steps.push(new Vector2(x, z)); },
     /** Where the player stands: the blades are densest around them. */
     setCenter(x: number, z: number) { center.set(x, z); },
+    /** Areas where nothing grows and the soil is cut away (water sunk into the field), at most CLEAR_MAX: a rectangle
+     *  [centre x, z, half x, half z] or a circle [centre x, z, radius, -1]. An empty list gives the whole field back. */
+    setClear(areas: readonly (readonly [number, number, number, number])[]) {
+      clearAreas.fill(0);
+      areas.slice(0, CLEAR_MAX).forEach((a, i) => a.forEach((v, k) => { clearAreas[i * 4 + k] = v; }));
+      for (const m of [matChunked, matNaive, soil]) setClearOn(m);
+    },
+    /** Paths laid on the meadow, where no blades grow: segments [a x, a z, b x, b z, width], at most PATH_MAX (the
+     *  soil stays, the path's own strip covers it). An empty list lets the grass grow everywhere again. */
+    setPaths(paths: readonly (readonly [number, number, number, number, number])[]) {
+      pathSegs.fill(0); pathW.fill(0);
+      paths.slice(0, PATH_MAX).forEach(([ax, az, bx, bz, w], i) => { pathSegs.splice(i * 4, 4, ax, az, bx, bz); pathW[i] = w / 2; });
+      for (const m of [matChunked, matNaive, soil]) setPathsOn(m);
+    },
     setCount(n: number) { count = n; costs.length = 0; clear(); scatter(); build(); },
     dispose() {
       scene.onBeforeRenderObservable.remove(before);

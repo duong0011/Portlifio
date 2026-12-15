@@ -123,6 +123,8 @@ async function go(name) {
   festival?.dispose(); festival = null;
   stage?.dispose(); stage = null;
   blockout?.dispose(); blockout = null;
+  world.grass?.setClear?.([]);
+  world.grass?.setPaths?.([]);
   let slow = 0;
   going = (async () => {
     if (trip) { await world.settle(); await world.leaveFor(name); }
@@ -147,12 +149,14 @@ async function go(name) {
       const at = sceneName, here = () => sceneName === at && world.room === "field";
       const look = BLOCKOUT
         ? import("../world/blockout").then(({ createBlockout }) => { if (here()) blockout = createBlockout(world.scene, world.camera, world.river, world.player, world.grass); })
-        : import("../festival/stage").then(({ createStage }) => { if (here()) stage = createStage(world.scene, world.river, { ownBooths: false }); });
-      look.then(() => import("../festival/festival")).then(({ createFestival }) => {
+        : import("../festival/stage").then(({ createStage }) => { if (here()) stage = createStage(world.scene, world.river, { ownBooths: false, kit: world.kit }); });
+      look.then(() => Promise.all([import("../festival/festival"), import("../festival/layout")])).then(([{ createFestival }, { GRASS_CLEAR }]) => {
         if (!here()) return;
+        world.grass?.setClear(GRASS_CLEAR);   // the canal and the pond: no grass or soil over the sunken water
+        world.grass?.setPaths?.(stage?.paths ?? []);   // and no blades on the dirt paths
         const booths = {};
         for (const [id, act] of Object.entries(FESTIVAL_BOOTH)) { const b = boothAt(id); if (b) booths[act] = b; }
-        festival = createFestival(world.scene, world.river, world.player, { say: (t) => speak(esc(t)), booths });
+        festival = createFestival(world.scene, world.river, world.player, { say: (t) => speak(esc(t)), booths, kit: world.kit });
         if (import.meta.env.DEV) window.__festival = festival;
       });
     }

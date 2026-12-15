@@ -51,14 +51,19 @@ import { rigDuong, type DuongRig } from "./duong";
 import { loadRigs, type Rigs } from "./rig";
 export type { Kind, Mode, FreeRect };
 
-// the stylised field models (Blender, public/assets/models/kit): characters A-D, riverside props E1-E4, more stalls and
-// the food they sell E5, Tết decorations E6, the player as Duong P (its char_player replaces the one in A: later files win)
-const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "characters_P"];
+// the stylised field models (Blender, public/assets/models/kit_v2, remodelled in blender-remodel/; the first low-poly kit
+// stays in kit/): characters A-E, riverside props E1-E4, more stalls and the food they sell E5, Tết decorations E6, the
+// new Tết props E7, the festival's props (GDD) E8 game booths, E9 market and food, E10 culture, E11 decor; the last boxes
+// replaced: E12 structures, E13 garden and the scholar, E14 riverside game booths, E15 lion dance, E16 the hoa đăng's
+// parts, E17 the festival's ground and effects; the duck pet X, the player as Duong P (later files win)
+const KIT_DIR = "kit_v2";
+const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "characters_E", "env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "env_E7", "env_E8", "env_E9", "env_E10", "env_E11", "env_E12", "env_E13", "env_E14", "env_E15", "env_E16", "env_E17", "pets_X", "characters_P"];
 
-// the characters rigged and keyframed in Blender (blender-rig/ → public/assets/models/rig): the player and the riverside
-// people on the field, Duong at his desk in the studio. Paths are under public/assets/models.
+// the characters rigged and keyframed in Blender (blender-rig/ → public/assets/models/rig; the kit_v2 characters rigged
+// with the same rig_lib by blender-remodel/rig_v2/build_rig_v2.py → rig_v2): the player and the riverside people on the
+// field, Duong at his desk in the studio. Paths are under public/assets/models.
 const RIG_FILES: Partial<Record<RoomName, string[]>> = {
-  field: ["rig/characters_P", "rig/characters_A", "rig/characters_B", "rig/characters_C", "rig/characters_D"],
+  field: ["rig_v2/characters_P", "rig_v2/characters_A", "rig_v2/characters_B", "rig_v2/characters_C", "rig_v2/characters_D", "rig_v2/characters_E"],
   studio: ["rig/duong_studio"],
 };
 
@@ -174,7 +179,7 @@ export class World {
     this.room = room;
 
     // the field's stylised models (characters, riverside props) load alongside the room
-    const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => `assets/models/kit/${f}.glb`), scene) : null;
+    const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => `assets/models/${KIT_DIR}/${f}.glb`), scene) : null;
     const rigFiles = RIG_FILES[room];
     const roomRigs: Promise<Rigs> = rigFiles ? loadRigs(rigFiles.map((f) => `assets/models/${f}.glb`), scene) : Promise.resolve(new Map());
     let cam: Camera | null = null;

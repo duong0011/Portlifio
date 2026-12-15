@@ -1,6 +1,8 @@
 // A hoa đăng built from its parts (GDD v2: the lantern you make is the one you release): a base shaped by the frame, the
 // offering on it, a word tag and a wish tag on the side, and the flame coloured by the light. Low poly, unlit emissive
-// colours (readable at night and on the river), about 10 meshes; materials shared across lanterns.
+// colours (readable at night and on the river), about 10 meshes; materials shared across lanterns. With the kit's hoa đăng
+// parts (env_hd_*, all in one frame on the waterline) it is two meshes instead: the parts merged, painted and unlit, and
+// the flame tinted by the light.
 import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -11,6 +13,9 @@ import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder"
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Geo } from "../world/riverside";
+import type { Kit } from "../world/kit";
 import type { LanternState } from "./save.ts";
 
 const FRAME: Record<string, { color: string; petals: number; shape: "lotus" | "star" | "carp" | "boat" | "lion" }> = {
@@ -31,11 +36,48 @@ function mat(scene: Scene, hex: string) {
   return x;
 }
 
+const HD_PARTS = ["env_hd_base", "env_hd_candle", "env_hd_flame"];
+/** The kit's parts for this lantern, or null when the kit lacks any of them (then the lantern is built from shapes). */
+function kitParts(kit: Kit | undefined, l: LanternState, gold: string[]) {
+  if (!kit || !HD_PARTS.every((n) => kit.has(n))) return null;
+  const shape = (FRAME[l.frame] ?? FRAME["frame.lotus"]).shape;
+  const names = ["env_hd_base", `env_hd_frame_${shape}`, "env_hd_candle"];
+  if (gold.includes(l.frame)) names.push("env_hd_rim_gold");
+  if (l.offering) names.push(`env_hd_offering_${l.offering.replace("offering.", "")}`);
+  if (l.word) names.push("env_hd_tag_word");
+  if (l.wish) names.push("env_hd_tag_wish");
+  const models = names.map((n) => kit.get(n));
+  if (!models.every((m) => m)) return null;
+  // where each part goes in the shared frame: the offering, modelled just inside the frame's front where the frame hides it
+  // from the camera, moves out onto the dish's lip, or onto the top of the carp's and the star's bodies; the word tag
+  // stands a little wider of the lion's side flaps
+  const frame = models[1]!;
+  const at = (n: string, m: NonNullable<(typeof models)[number]>) =>
+    n.startsWith("env_hd_offering_") && (shape === "carp" || shape === "star") ? Matrix.Translation(0, frame.max.y - m.min.y - 0.03, 0.14)
+      : n.startsWith("env_hd_offering_") ? Matrix.Translation(0, 0.01, 0.17)   // out onto the dish's front lip, before the frame's front
+      : n === "env_hd_tag_word" && shape === "lion" ? Matrix.Translation(0.08, 0, 0)
+        : Matrix.Identity();
+  return { body: models.map((m, i) => ({ model: m!, m: at(names[i], m!) })), flame: kit.get("env_hd_flame")! };
+}
+
 /** Build a lantern (about 0.8 m across, its waterline at y 0). Gold parts get a gold rim. */
-export function buildLantern(scene: Scene, l: LanternState, opts: { gold?: string[] } = {}): TransformNode {
+export function buildLantern(scene: Scene, l: LanternState, opts: { gold?: string[]; kit?: Kit } = {}): TransformNode {
   const root = new TransformNode("fest_lantern", scene);
   // only the flame glows; the scene's glow layer would wash the coloured parts out to white
   const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as GlowLayer | undefined;
+  const kp = kitParts(opts.kit, l, opts.gold ?? []);
+  if (kp) {
+    const body = new Geo(), flame = new Geo(), I = Matrix.Identity();
+    for (const { model, m } of kp.body) for (const q of model.parts) (q.glow ? flame : body).add(q, m);
+    for (const q of kp.flame.parts) flame.add(q, I);
+    // the flame's colours came through kit.ts's glow boost (about ×2): back to at most 1, so the light's tint shows
+    let peak = 0;
+    for (let k = 0; k < flame.c.length; k++) if (k % 4 !== 3) peak = Math.max(peak, flame.c[k]);
+    if (peak > 1) for (let k = 0; k < flame.c.length; k++) if (k % 4 !== 3) flame.c[k] /= peak;
+    const b = body.mesh("lm_kit", scene, mat(scene, "#ffffff")); b.parent = root; b.alwaysSelectAsActiveMesh = false; glow?.addExcludedMesh(b);
+    if (flame.i.length) { const f = flame.mesh("lm_kit_flame", scene, mat(scene, LIGHT[l.light] ?? LIGHT["light.candle"])); f.parent = root; f.alwaysSelectAsActiveMesh = false; }
+    return root;
+  }
   const add = (m: Mesh, hex: string) => { m.material = mat(scene, hex); m.parent = root; m.isPickable = false; glow?.addExcludedMesh(m); return m; };
   const f = FRAME[l.frame] ?? FRAME["frame.lotus"];
   // the base: a low dish, then the frame's petals or body
