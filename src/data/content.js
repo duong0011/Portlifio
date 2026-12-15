@@ -5,7 +5,7 @@ export const PROFILE = {
   name: "Truong Tan Duong",
   role: "Unity Developer",
   focus: "Playable Ads",
-  location: "Can Tho, Vietnam",
+  location: "Ho Chi Minh City, Vietnam",
   years: "Nearly 3 years",
   email: "duongtruong0011@gmail.com",
   cv: "assets/CV_Truong_Tan_Duong_Unity_Developer.pdf",

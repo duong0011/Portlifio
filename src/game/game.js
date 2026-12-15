@@ -108,11 +108,11 @@ const FESTIVAL_BOOTH = { darts: "A03", rings: "A04" };
 const FAIR_NAME = { sack: "Nhảy bao bố", pot: "Đập niêu" };
 /** Where the player stands at a fair booth (fair.ts's frame on the quay, near enough for the festival's markers). */
 const boothAt = (id) => { const s = SPOTS.find((q) => q.id === id); return s && world.river ? [s.x + s.px, world.river.bankZ(s.x) + s.lateral + s.pz] : null; };
-const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "the grass field" };
+const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "Tết Bên Sông" };
 
 async function go(name) {
   // mouse look (world/pointerLock.ts): let go of it on the way out of the field; the field picked again while there
-  // (the menu's Grass shader) looks around again
+  // (the menu's Tết Bên Sông) looks around again
   if (name !== "field") look.release();
   else if (name === sceneName) look.resume();
   if (name === sceneName || going) return;
@@ -188,7 +188,7 @@ function greet(name) {
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
     ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
-    : "Hundreds of thousands of grass blades in a few dozen draw calls, thickest around you. Walk through it with W A S D. Tonight is Tết Bên Sông: make a paper lantern at the fair and set it on the river at midnight!"), 450);
+    : "Tonight is Tết Bên Sông. Walk with W A S D, make a paper lantern at the fair and set it on the river at midnight!"), 450);
 }
 
 const hint = $(".drag-hint");
@@ -198,7 +198,7 @@ setTimeout(() => hint?.classList.add("gone"), 9000);
 /* ------------------------------------------------------------------ LABELS */
 
 const BELOW = new Set(["badge-iit"]);
-// no name tag on the window: it stays clickable (outline, hover) and the menu still lists the grass shader demo
+// no name tag on the window: it stays clickable (outline, hover) and the menu still lists Tết Bên Sông
 const NO_LABEL = new Set(["window"]);
 const labelEls = new Map();
 
@@ -329,42 +329,7 @@ dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
 /* ------------------------------------------------------------------ FIELD */
 
 function buildField() {
-  const grass = world.grass;
-  layer.innerHTML = `
-    <div class="field-ui">
-      <div class="fu-head">
-        <h2>Grass shader</h2>
-        <button class="fu-more" aria-expanded="false" aria-controls="fu-details">Details</button>
-      </div>
-      <div class="metrics">
-        <div class="fps" id="fps-box"><b id="ms">--</b><span>ms / frame</span></div>
-        <div class="fps"><b id="draws">--</b><span>draw calls</span></div>
-      </div>
-      <div class="fu-details" id="fu-details" hidden>
-        <p class="sub">Duong's grass system for playable ads, rebuilt in Babylon.js. Wind and player bend run in the vertex shader; the fast renderer keeps one tile of grass around the player in 5 m chunks that wrap ahead as you walk, skips chunks outside the view and thins the blades out away from you. <b>Walk with W A S D and watch the footprints; drag to turn the camera.</b></p>
-        <label>Blades <input id="plants" type="range" min="20000" max="320000" step="5000" value="${grass.count}"><output id="plants-out">${grass.count.toLocaleString("en-US")}</output></label>
-        <dl class="stats"><dt>Frame rate</dt><dd id="fps">–</dd><dt>Chunks drawn</dt><dd id="chunks">–</dd><dt>Blades drawn</dt><dd id="drawn">–</dd></dl>
-        <p class="note">Browser re-creation of the technique, not the shipped Unity build. Numbers are measured live on your device.</p>
-      </div>
-    </div>`;
-  const ui = layer.querySelector(".field-ui");
-  const more = ui.querySelector(".fu-more"), details = ui.querySelector(".fu-details");
-  more.addEventListener("click", () => {
-    details.hidden = !details.hidden;
-    more.setAttribute("aria-expanded", String(!details.hidden));
-    more.textContent = details.hidden ? "Details" : "Hide";
-  });
-  world.onGrassStats = ({ fps, ms, draws, mode, chunks, chunksTotal, drawn, count }) => {
-    $("#chunks").textContent = mode === "chunked" ? `${chunks} / ${chunksTotal}` : "no chunks";
-    $("#drawn").textContent = `${drawn.toLocaleString("en-US")} / ${count.toLocaleString("en-US")}`;
-    $("#fps").textContent = fps + " FPS";
-    $("#ms").textContent = ms < 10 ? ms.toFixed(1) : Math.round(ms);
-    $("#fps-box").className = "fps " + (ms > 16 ? "low" : ms > 8 ? "mid" : "high");
-    $("#draws").textContent = draws.toLocaleString("en-US");
-  };
-  const range = ui.querySelector("#plants");
-  range.addEventListener("input", () => { ui.querySelector("#plants-out").textContent = Number(range.value).toLocaleString("en-US"); });
-  range.addEventListener("change", () => grass.setCount(Number(range.value)));
+  world.onGrassStats = () => {};   // the field is the Tết Bên Sông game now: no grass-shader stats panel over it
 }
 
 /* ------------------------------------------------------------------ PROGRESS + HINTS */
@@ -390,7 +355,7 @@ function hintText() {
   if (next) return next[1];
   const play = PLAYABLES.find((p) => !has("seen", "play-" + p.slug));
   if (play) return `Still unwatched in the Arcade: ${play.title}.`;
-  return "You've seen everything. Look out the window for the grass shader demo, or grab the CV from the printer.";
+  return "You've seen everything. Go through the window to play Tết Bên Sông, or grab the CV from the printer.";
 }
 
 /* ------------------------------------------------------------------ PANEL */
@@ -398,12 +363,10 @@ function hintText() {
 const panel = $("#panel"), panelBody = $("#panel-body");
 
 function expHTML(x) {
-  const extra = x.id === "supercent"
-    ? `<div class="panel-actions"><button class="btn" data-go="field">See the grass shader demo →</button></div>` : "";
   return `<dl class="meta-row"><dt>Role</dt><dd>${esc(x.role)}</dd><dt>When</dt><dd>${esc(x.when)}</dd></dl>
     <section class="comp"><h3>Highlights <i>(Script)</i></h3><ul>
-      ${x.points.map(([t, d]) => `<li><b>${esc(t)}</b>${esc(d).replace("30 → 60 FPS on mid-range phones", "<em>30 → 60 FPS on mid-range phones</em>")}</li>`).join("")}
-    </ul>${extra}</section>`;
+      ${x.points.map(([t, d]) => `<li><b>${esc(t)}</b>${esc(d)}</li>`).join("")}
+    </ul></section>`;
 }
 
 const PANELS = {
@@ -415,8 +378,7 @@ const PANELS = {
     </dl>
     <section class="comp"><h3>Summary <i>(Script)</i></h3><p>${esc(PROFILE.summary)}</p></section>
     <section class="comp"><h3>Proudest frame-time win</h3>
-      <p>Doubled FPS from <em>30 → 60</em> on mid-range phones: a field of thousands of rice plants rebuilt with Data-Oriented Design, chunked meshes and a sway shader.</p>
-      <div class="panel-actions"><button class="btn" data-go="field">See the same idea live: grass shader demo →</button></div>
+      <p>A field of thousands of rice plants rebuilt with Data-Oriented Design, chunked meshes and a sway shader, which raised the frame rate on mid-range phones.</p>
     </section>
     <div class="panel-actions"><a class="btn primary" href="${PROFILE.cv}" target="_blank" rel="noopener">Open CV (PDF)</a><a class="btn" href="mailto:${PROFILE.email}">Email</a></div>`],
   skills: () => ["Skills", SKILLS.map((s) => `<section class="comp"><h3>${esc(s.title)}</h3><p class="chips">${s.items.map((i) => `<span>${esc(i)}</span>`).join("")}</p></section>`).join("")],
@@ -445,7 +407,7 @@ function row(attrs, title, sub, seenId) {
 function menuHTML() {
   return `<div class="dir-quick">
       <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>7 playable ad videos</small></button>
-      <button class="dir-q" data-go="field"><b>⚡ Grass shader</b><small>Live 3D demo</small></button>
+      <button class="dir-q" data-go="field"><b>🏮 Tết Bên Sông</b><small>3D game</small></button>
       <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
       <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>
     </div>
@@ -464,8 +426,8 @@ function menuHTML() {
       ${row('data-open="skills"', "Skills", "Unity, C#, shaders, optimization, tools", "bookshelf")}
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
     </section>
-    <section class="comp"><h3>Demo</h3>
-      ${row('data-go="field"', "Grass shader demo", "Wind and player bend on the GPU, live in your browser")}
+    <section class="comp"><h3>Game</h3>
+      ${row('data-go="field"', "Tết Bên Sông", "A riverside Tết fair at night, played in your browser")}
     </section>
     <button class="reset" id="reset">Reset explored marks</button>`;
 }
