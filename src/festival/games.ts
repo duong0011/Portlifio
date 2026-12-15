@@ -208,7 +208,10 @@ const JUDGE_TEXT: Record<DanceJudge, string> = { perfect: "Perfect", great: "Gre
  */
 export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
   const W = 420, H = 190;
-  const sh = shell("fest-drum", "Trống múa lân", "Gõ đúng hàng mũi tên (phím mũi tên hoặc W A S D), rồi đánh trống (Space) khi kim chạy tới vạch vàng ở nhịp 4. Gõ sai thì gõ lại. Lỡ nhịp không sao, lân vẫn múa.", hooks, { w: W, h: H });
+  const touch = matchMedia("(pointer: coarse)").matches;   // a phone has the on-screen pad, not keys
+  const sh = shell("fest-drum", "Trống múa lân", touch
+    ? "Chạm các mũi tên theo đúng thứ tự, rồi chạm Tùng! khi kim chạy vào ô vàng ở nhịp 4. Chạm sai thì chạm lại. Lỡ nhịp không sao, lân vẫn múa."
+    : "Gõ đúng hàng mũi tên (phím mũi tên hoặc W A S D), rồi đánh trống (Space) khi kim chạy tới vạch vàng ở nhịp 4. Gõ sai thì gõ lại. Lỡ nhịp không sao, lân vẫn múa.", hooks, { w: W, h: H });
   const g = sh.g!, cv = sh.cv!;
   sh.body.classList.add("dance");
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement) => { const e = document.createElement(tag); e.className = cls; parent.appendChild(e); return e; };

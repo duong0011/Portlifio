@@ -632,3 +632,13 @@ body[data-room="field"] #bubble .bubble-btn:focus-visible { outline: 3px solid v
   .walk-help { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 222px); }
   body[data-room="field"]:not(.panel-open) #bubble { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 270px); }
 }
+
+/* An open festival panel (Sổ Tết, Ghép đèn, the wish tree) or a game dialog owns the bottom of the screen: the studio's
+   bottom HUD (Explored, ← Studio) and Duckie would sit on its buttons on a phone. */
+body:has(.fest-panel.on) :is(.hud-bottom, #duckie, #bubble),
+body:has(dialog[open]) :is(.hud-bottom, #duckie, #bubble) { visibility: hidden; }
+
+/* A13: the progress line ("Sao Bắc Đẩu 3/7") clear of the screen's bottom edge */
+body .fest-stargaze .bottom { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
+/* A11 on a phone: the combo counter to the left corner, off the centred judgement and the score */
+@media (max-width: 520px) { .dance-combo { right: auto; left: 12px; } }

@@ -99,7 +99,11 @@ export function createBlobShadows(scene: Scene, floorAt: (x: number, z: number) 
         if (!a.root.isEnabled() || !a.meshes.some((m) => m.isVisible && m.isEnabled())) continue;   // hidden (first person)
         const h = a.asset.meta.height ?? ADULT, vx = prev ? (p.x - prev.x) / dt : 0, vz = prev ? (p.z - prev.z) / dt : 0, v = Math.hypot(vx, vz);
         const moving = v > 0.2 && v < 12;
-        add(p.x, p.y, p.z, BLOB_R * Math.min(1.15, h / ADULT), moving ? vx / v : 0, moving ? vz / v : 0, 1 + Math.min(0.18, v * 0.12));
+        // sitting (the hips well down from standing, the root still on the floor): its shadow as of one lifted by as
+        // much as the hips came down (the seat takes it), so smaller and fainter
+        const hips = a.bones.get("hips"), stand = a.asset.meta.hipHeight ?? 0.53 * h;
+        const down = hips ? Math.max(0, stand - (hips.getAbsolutePosition().y - p.y)) : 0;
+        add(p.x, p.y + (down > 0.25 * stand ? down : 0), p.z, BLOB_R * Math.min(1.15, h / ADULT), moving ? vx / v : 0, moving ? vz / v : 0, 1 + Math.min(0.18, v * 0.12));
       }
     },
   };
