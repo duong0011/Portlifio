@@ -15,9 +15,9 @@ export const PROFILE = {
     "Data-Oriented Design and squeezing out frames on mid-range phones.",
   summary:
     "Unity Developer with nearly 3 years of experience building mobile game systems, internal tools " +
-    "and performance-critical features in C#. Hands-on with custom shaders, Data-Oriented Design and " +
-    "draw call optimization (doubled FPS from 30 to 60 on mid-range devices), build-size optimization, " +
-    "and AI-assisted development workflows. Works closely with game designers to turn design specs into " +
+    "and performance-critical features in C#. Writes custom shaders, applies Data-Oriented Design and " +
+    "reduces draw calls and build size so games run smoothly on mid-range devices. Uses AI-assisted " +
+    "development workflows. Works closely with game designers to turn design specs into " +
     "polished, stable gameplay, and builds tools that help the whole team ship faster.",
   openTo: "Open to Unity / gameplay / playable roles.",
 };
@@ -32,7 +32,7 @@ export const EXPERIENCE = [
     color: "#ffb547",
     points: [
       ["Playable development", "Build playable ads in Unity from game design specs, polished and engaging."],
-      ["Large-scale field rendering", "Rebuilt a 2D field of thousands of rice plants with Data-Oriented Design, chunked meshes and a sway shader instead of per-plant GameObjects: 30 → 60 FPS on mid-range phones."],
+      ["Large-scale field rendering", "Rebuilt a 2D field of thousands of rice plants with Data-Oriented Design, chunked meshes and a sway shader instead of per-plant GameObjects, which raised the frame rate on mid-range phones."],
       ["UI draw calls", "Cut UI draw calls by packing UI sprites into Sprite Atlases."],
       ["Shaders & build size", "Custom lightweight mobile shaders; build size trimmed to strict playable-network limits."],
       ["Internal tools & AI", "Unity tools that speed up the team, with AI integrated into the workflow."],
