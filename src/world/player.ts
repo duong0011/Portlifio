@@ -310,6 +310,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     drummer.start(spot, onReady);
   }
   function drumOff(onDone: () => void) {
+    if (drummer.phase === "walk") walkTo = null;   // closed on the way to the drum: stop there, don't walk on to it
     drummer.stop(() => {
       const x0 = pos.x, z0 = pos.z;
       collide();
@@ -554,7 +555,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
         const u = Math.min(1, food.t / dur);
         bite = eatUp(u);
         const ramp = 0.24 + 0.1 * moveW;   // slower on the move, where the arm comes from (and goes back to) its swing
-        eat = smooth(u / ramp) * smooth((1 - u) / ramp);   // the clip takes the arm over, then gives it back
+        // the clip takes the arm over, then gives it back (on the move, more slowly still: back into the swing without a beat)
+        eat = smooth(u / ramp) * smooth((1 - u) / (ramp + 0.06 * moveW));
         if (food.t >= dur) { food.t = -1; food.bites++; food.next = 4 + Math.random() * 3; if (food.bites >= 6) finishFood(); }
       }
     }
@@ -583,7 +585,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     // sitting down and sat, the clips place the feet; standing up, they stay planted where they were (the clip draws them
     // back under the seat; the step out from the bench takes them on from there)
     const rising = !!seat && sitting.phase === "up";
-    feet.update(dt, floorAt, speed > 0.3 || !!glide, seat && !rising ? 1 - sitW : 1, turning && speed > 0.3, held > 0.05 || rising || !!glide);
+    feet.update(dt, floorAt, speed > 0.3 || !!glide, seat && !rising ? 1 - sitW : 1, turning && speed > 0.3, held > 0 || rising || !!glide);
     // turning on the spot: the head and shoulders lead the hips round a little
     lead = approach(lead, gait < 0.5 && !seat ? Math.max(-0.2, Math.min(0.2, turnRate * 0.06)) : 0, 10, dt);
     yawBone(chest, lead * 0.45);

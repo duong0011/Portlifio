@@ -72,11 +72,15 @@ type Side = {
   thigh: TransformNode; shin: TransformNode; foot: TransformNode; toe: TransformNode;
   ball0: number; ankle0: number;                                  // at rest, over the ground
   lock: { x: number; z: number; yaw: number } | null;             // where the ball of the foot is planted, the foot's yaw
-  step: { u: number; dur: number; dx: number; dz: number; dyaw: number; lift: number; lx: number; lz: number } | null;  // a correction fading out (to a lead ahead of the pose, lx/lz)
+  step: { u: number; dur: number; dx: number; dz: number; dyaw: number; lift: number; lx: number; lz: number; planned?: boolean; land?: { x: number; z: number; yaw: number } } | null;  // a correction fading out (to a lead ahead of the pose, lx/lz); planned: asked for (stepNow)
   dx: number; dz: number; dyaw: number; lift: number;             // this frame's correction to the clip's foot
   up: boolean;                                                    // off the ground this frame (the clip's swing or a step)
   over: boolean;                                                  // planted where the leg could not reach last frame
+  wait: boolean;                                                  // kept down this frame while the other foot lands
+  hold: { x: number; z: number; yaw: number; y: number; t: number; x0: number; z0: number; dur: number; bump: number } | null;   // held still in the air: set down there (from where it is, x0/z0)
+  heel: Vector3; ball: Vector3; tip: Vector3;                     // the sole's back, the ankle to the ball (the foot's frame), the toe's tip (the toe's)
 };
+const SET_DOWN = 0.1;   // how long a foot in the air takes to be set down where it is (held still)
 
 /**
  * Keeps an Actor's feet on the ground. Call update() each frame after the clips have posed the skeleton and the
@@ -93,15 +97,33 @@ export class Feet {
     this.hips = get("hips");
     this.sides = ["L", "R"].map((s) => {
       const foot = get(`foot.${s}`), toe = get(`toe.${s}`);
-      return { thigh: get(`thigh.${s}`), shin: get(`shin.${s}`), foot, toe, ball0: 0, ankle0: 0, lock: null, step: null, dx: 0, dz: 0, dyaw: 0, lift: 0, up: false, over: false };
+      return {
+        thigh: get(`thigh.${s}`), shin: get(`shin.${s}`), foot, toe, ball0: 0, ankle0: 0, lock: null, step: null,
+        dx: 0, dz: 0, dyaw: 0, lift: 0, up: false, over: false, wait: false, hold: null, heel: Vector3.Zero(), ball: Vector3.Zero(), tip: Vector3.Zero(),
+      };
     });
   }
   /** The feet's heights over the ground in the rest pose (call once, the skeleton at rest, its root on the ground at y). */
   calibrate(groundY: number) {
-    for (const s of this.sides) { s.ball0 = posOf(s.toe).y - groundY; s.ankle0 = posOf(s.foot).y - groundY; }
+    for (const s of this.sides) {
+      const A = posOf(s.foot), B = posOf(s.toe);
+      s.ball0 = B.y - groundY; s.ankle0 = A.y - groundY;
+      // the sole's ends on the ground: the heel behind the ankle, the tip ahead of the ball (as a shoe has them)
+      const f = new Vector3(B.x - A.x, 0, B.z - A.z), len = f.length();
+      f.scaleInPlace(1 / Math.max(1e-4, len));
+      const heel = new Vector3(A.x - f.x * 0.7 * len, groundY, A.z - f.z * 0.7 * len);
+      const tip = new Vector3(B.x + f.x * 0.4 * len, groundY, B.z + f.z * 0.4 * len);
+      const iF = worldRot(s.foot).invert(), iT = worldRot(s.toe).invert();
+      s.heel = Vector3.TransformNormal(heel.subtract(A), iF);
+      s.ball = Vector3.TransformNormal(B.subtract(A), iF);
+      s.tip = Vector3.TransformNormal(tip.subtract(B), iT);
+    }
   }
   /** Lets go of both feet (a teleport): they take the pose's place at once. */
-  reset() { for (const s of this.sides) { s.lock = null; s.step = null; s.over = false; } this.dropS = 0; }
+  reset() { for (const s of this.sides) { s.lock = null; s.step = null; s.over = false; s.hold = null; } this.dropS = 0; this.relaxed = null; this.settled = false; this.planned = false; }
+  private settled = false;                  // held still last frame
+  private planned = false;                  // steps were asked for while held still (the step off the bench): no closing step after
+  private relaxed: number | null = null;    // standing as the feet were left after being held still (the body's yaw then)
 
   /**
    * `moving`: the body travels (a foot may be left further behind); `turning`: it is coming round a sharp turn;
@@ -114,9 +136,21 @@ export class Feet {
     if (Math.abs(this.lean.x) + Math.abs(this.lean.z) > 1e-4) rotateWorld(this.hips, fromTo(UP, this.lean));
     const fk = this.sides.map((s) => {
       const A = posOf(s.foot), B = posOf(s.toe);
-      return { A, B, R: worldRot(s.foot), yaw: yawOf(B.subtract(A)) };
+      return { A, B, R: worldRot(s.foot), Rt: worldRot(s.toe), yaw: yawOf(B.subtract(A)) };
     });
     const stepping = () => this.sides.some((s) => s.step && s.step.lift > 0);
+    // let go after being held still (walked into something): one step closes the stance (the foot further off), and the
+    // other stays where it is unless it is well off, until the body moves or turns
+    const bodyYaw = yawOf(this.forward());
+    if (this.settled && !settle && !moving && !this.planned) {
+      const offs = this.sides.map((s, i) => s.lock ? Math.hypot(s.lock.x - fk[i].B.x, s.lock.z - fk[i].B.z) : 0);
+      const i = offs[0] >= offs[1] ? 0 : 1, s = this.sides[i];
+      if (s.lock && offs[i] > 0.04) this.release(s, 0.3, this.shuffle(offs[i]));
+      this.relaxed = bodyYaw;
+    }
+    if (moving || settle || (this.relaxed !== null && Math.abs(wrap(bodyYaw - this.relaxed)) > 0.25)) this.relaxed = null;
+    this.settled = settle;
+    if (!settle) this.planned = false;
     // each leg's hip and length, for how far a planted foot can be held
     const legs = this.sides.map((s) => {
       const H = posOf(s.thigh), K = posOf(s.shin), A = posOf(s.foot);
@@ -128,42 +162,91 @@ export class Feet {
       const contact = B.y - g < s.ball0 + 0.025 && A.y - g < s.ankle0 + 0.05;
       s.up = !contact;
       const other = this.sides[1 - i];
+      s.wait = false;
       if (s.lock) {
         s.dx = s.lock.x - B.x; s.dz = s.lock.z - B.z; s.dyaw = wrap(s.lock.yaw - yaw);
         const off = Math.hypot(s.dx, s.dz);
-        const far = off > (moving ? (turning ? 0.16 : 0.3) : 0.1) || Math.abs(s.dyaw) > (moving ? 0.7 : 0.38);
+        const far = off > (moving ? (turning ? 0.16 : 0.3) : this.relaxed !== null ? 0.24 : 0.1) || Math.abs(s.dyaw) > (moving ? 0.7 : 0.38);
         // held out of reach: the leg near straight (the hips let down as far as they go) with the foot well off the pose,
         // on the ground (setting off, a sharp turn)
         const at = A.add(new Vector3(s.dx, 0, s.dz));
         at.y = Math.max(at.y, floor(at.x, at.z) + s.ankle0 - 0.01);
         const hip = legs[i].H.subtract(new Vector3(0, DROP, 0));
         const reach = off > 0.04 && Vector3.Distance(hip, at) > 0.95 * legs[i].L;
-        if (s.over) { s.over = false; this.release(s, moving ? 0.16 : 0.24, 0.035 + Math.min(0.03, off * 0.15)); }   // never left hanging
+        // never left hanging (but one foot at a time: with the other in the air it holds on, the leg at full stretch)
+        if (s.over && other.lock) { s.over = false; this.release(s, moving ? 0.16 : 0.24, this.relaxed !== null ? this.shuffle(off) : 0.035 + Math.min(0.03, off * 0.15)); }
         else if (settle) { /* held still: the foot stays put */ }
-        else if (!contact) this.release(s, moving ? 0.12 : 0.24, off > 0.04 ? Math.min(0.06, 0.02 + off * 0.25) : 0);
-        else if (reach && other.lock) this.release(s, 0.2, 0.04 + Math.min(0.03, off * 0.15));
+        else if (!contact) {
+          // the clip lifts it (setting off) while the other foot is still in a step of its own (a turn on the spot): never
+          // both in the air; that step is hurried down first and this one holds on until it has landed
+          const os = other.step;
+          if (!other.lock && os && os.lift > 0 && os.u < 1) { s.wait = true; if ((1 - os.u) * os.dur > 0.08) os.dur = 0.08 / (1 - os.u); }
+          else this.release(s, moving ? 0.12 : 0.24, off > 0.04 ? Math.min(0.06, 0.02 + off * 0.25) : 0);
+        }
+        else if (reach && other.lock) this.release(s, this.relaxed !== null ? 0.26 : 0.2, this.relaxed !== null ? this.shuffle(off) : 0.04 + Math.min(0.03, off * 0.15));
         else if (far && other.lock && !stepping()) {
           // left behind: a step, unless the other foot is the one further off and can go first
           const oo = Math.hypot(other.lock.x - fk[1 - i].B.x, other.lock.z - fk[1 - i].B.z);
           if (oo <= off) this.release(s, 0.24, 0.05 + Math.min(0.03, off * 0.2));
         }
       }
-      if (!s.lock) {
+      if (s.over && !s.lock) s.over = false;
+      if (!s.lock && settle && !s.step?.planned) {
+        // held still with this foot in the air (the clip's swing, or a step): set down right where it is, not carried on
+        // along the ground by a clip still fading out
+        if (!s.hold) {
+          // (drawn in toward the hip if it is further out than the leg can reach to the ground: a foot reaching out in a
+          // long stride is set down where it can stand, not left hanging)
+          let x = B.x + s.dx, z = B.z + s.dz;
+          const { H, L } = legs[i], ax = A.x + s.dx - H.x, az = A.z + s.dz - H.z, hz = Math.hypot(ax, az);
+          const dy = H.y - DROP - (floor(x, z) + s.ankle0), maxH = Math.sqrt(Math.max(0, (0.95 * L) ** 2 - dy * dy));
+          if (hz > maxH) { const k = (hz - maxH) / hz; x -= ax * k; z -= az * k; }
+          const x0 = B.x + s.dx, z0 = B.z + s.dz, drawn = Math.hypot(x - x0, z - z0);
+          // (drawn in further than a couple of centimetres: a low step of its own, up, across and down)
+          s.hold = {
+            x, z, yaw: yaw + s.dyaw, y: Math.max(0, B.y + s.lift - g - s.ball0), t: 0, x0, z0,
+            dur: drawn > 0.02 ? 0.22 + Math.min(0.08, drawn * 0.3) : SET_DOWN, bump: drawn > 0.02 ? this.shuffle(drawn) : 0,
+          };
+          s.step = null;
+        }
+        const h = s.hold;
+        h.t += dt;
+        // across to its spot while it comes down, there before it touches (no slide along the ground)
+        const m = h.bump ? smooth((h.t / h.dur - 0.08) / 0.78) : smooth(h.t / (0.75 * h.dur));
+        s.dx = h.x0 + (h.x - h.x0) * m - B.x; s.dz = h.z0 + (h.z - h.z0) * m - B.z; s.dyaw = wrap(h.yaw - yaw);
+        s.lift = g + s.ball0 + h.y * (1 - smooth(h.t / h.dur)) + h.bump * Math.sin(Math.PI * Math.min(1, h.t / h.dur)) - B.y;
+        if (h.t >= h.dur) { s.lock = { x: h.x, z: h.z, yaw: h.yaw }; s.hold = null; s.lift = 0; }
+      } else if (!s.lock) {
+        if (s.hold) {
+          // let go while being set down: what is left of it fades out as a step
+          s.step = { u: 0, dur: 0.16, dx: s.dx, dz: s.dz, dyaw: s.dyaw, lift: 0, lx: 0, lz: 0 };
+          s.hold = null;
+        }
         if (s.step) {
           s.step.u = Math.min(1, s.step.u + dt / s.step.dur);
-          const k = 1 - smooth(s.step.u);
+          // a lifted step leaves the ground before it travels and is over its spot before it comes down (no low sweep
+          // along the ground at either end); a correction on the ground (no lift) slides over the whole of it
+          const k = 1 - (s.step.lift > 0 ? smooth((s.step.u - 0.08) / 0.78) : smooth(s.step.u));
           s.dx = s.step.dx * k + s.step.lx * (1 - k); s.dz = s.step.dz * k + s.step.lz * (1 - k); s.dyaw = s.step.dyaw * k;
           s.lift = Math.sin(Math.PI * s.step.u) * s.step.lift;
+          // over its spot (the pose's foot down then): coming straight down there, even if the pose moves on meanwhile
+          // (setting off); planted there, it then takes the pose's swing up from that spot if that has begun. (A step
+          // asked for, carried along by the body coming over it (off the bench), is not.)
+          if (s.step.lift > 0 && k <= 0 && !s.step.planned && (s.step.land || contact)) {
+            s.step.land ??= { x: B.x + s.dx, z: B.z + s.dz, yaw: yaw + s.dyaw };
+            s.dx = s.step.land.x - B.x; s.dz = s.step.land.z - B.z; s.dyaw = wrap(s.step.land.yaw - yaw);
+          }
           if (s.step.u >= 1) {
             // landed: planted there (ahead of the pose, if it was stepping ahead of the body)
-            if (s.step.lx || s.step.lz) s.lock = { x: B.x + s.step.lx, z: B.z + s.step.lz, yaw };
+            if (s.step.land) s.lock = { ...s.step.land };
+            else if (s.step.lx || s.step.lz) s.lock = { x: B.x + s.step.lx, z: B.z + s.step.lz, yaw };
             s.step = null;
           }
           // a correction sliding along the ground (no lift) while the pose has the foot down again: plant it where it is
           else if (contact && s.step.lift < 1e-4) { s.step = null; s.lock = { x: B.x + s.dx, z: B.z + s.dz, yaw: yaw + s.dyaw }; }
         } else { s.dx = s.dz = s.dyaw = s.lift = 0; }
         if (!s.step && !s.lock && contact) s.lock = { x: B.x, z: B.z, yaw };
-      } else s.lift = 0;
+      } else { s.lift = 0; s.hold = null; }
       if (s.lift > 0.005) s.up = true;
     });
 
@@ -177,18 +260,28 @@ export class Feet {
       if (s.lock) {
         // (eased off as the clip lifts it toward its release at 2.5 cm, so the foot comes up from the ground smoothly)
         const o = ball.y - floor(ball.x, ball.z) - s.ball0;
-        const pin = o > 0 ? o * (1 - smooth((o - 0.01) / 0.015)) * w : 0;
+        // (held still, it stays down however high the clip has it: standing up from the bench, being held up)
+        const pin = o > 0 ? o * (settle || s.wait ? 1 : 1 - smooth((o - 0.01) / 0.015)) * w : 0;
         ball.y -= pin; T.y -= pin;
       }
-      const sink = Math.max(floor(ball.x, ball.z) + s.ball0 - 0.002 - ball.y, floor(T.x, T.z) + s.ankle0 - 0.01 - T.y, 0);
-      T.y += sink;
       const D = fromTo(new Vector3(0, 0, 1), turnY(new Vector3(0, 0, 1), s.dyaw * w));
       const Rw = R.multiply(D);
+      // never into the ground: the ball, and the sole's heel and tip as the foot (and its toe) are turned
+      const Rt = fk[i].Rt.multiply(R.clone().invert()).multiply(Rw);
+      const heel = T.add(Vector3.TransformNormal(s.heel, Rw));
+      const ballN = T.add(Vector3.TransformNormal(s.ball, Rw));
+      const tip = ballN.add(Vector3.TransformNormal(s.tip, Rt));
+      const sink = Math.max(
+        floor(ball.x, ball.z) + s.ball0 - 0.002 - ball.y,
+        floor(heel.x, heel.z) - 0.002 - heel.y,
+        floor(tip.x, tip.z) - 0.002 - tip.y, 0);
+      T.y += sink;
       return { T, Rw };
     });
     // the hips come down if a foot cannot be reached (a planted foot left behind, a blend of two strides)
     let drop = 0;
     this.sides.forEach((s, i) => {
+      s.over = false;   // (as of this frame only: a foot out of reach a moment ago, while the other stepped, may be fine now)
       const H = posOf(s.thigh), K = posOf(s.shin), A = posOf(s.foot);
       const L = (Vector3.Distance(H, K) + Vector3.Distance(K, A)) * 0.995, T = targets[i].T;
       const hz = Math.hypot(T.x - H.x, T.z - H.z);
@@ -225,10 +318,14 @@ export class Feet {
       i = back[0] <= back[1] ? 0 : 1;
     }
     const s = this.sides[i];
-    if (s.lock) { this.release(s, dur, lift); s.step!.lx = lx; s.step!.lz = lz; }
-    else if (s.step) { s.step.lx = lx; s.step.lz = lz; s.step.dur = Math.max(s.step.dur, dur); }
+    this.planned = true;
+    if (s.lock) { this.release(s, dur, lift); s.step!.lx = lx; s.step!.lz = lz; s.step!.planned = true; }
+    else if (s.step) { s.step.lx = lx; s.step.lz = lz; s.step.dur = Math.max(s.step.dur, dur); s.step.planned = true; }
+    else if (s.hold) { s.step = { u: 0, dur, dx: s.dx, dz: s.dz, dyaw: s.dyaw, lift, lx, lz, planned: true }; s.hold = null; }
     return i;
   }
+  /** a closing step's lift, after being held still: low, a shuffle into stance rather than a march */
+  private shuffle(off: number) { return 0.025 + Math.min(0.01, off * 0.05); }
   private release(s: Side, dur: number, lift: number) {
     s.lock = null;
     s.step = { u: 0, dur, dx: s.dx, dz: s.dz, dyaw: s.dyaw, lift, lx: 0, lz: 0 };
