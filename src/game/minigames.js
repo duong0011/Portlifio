@@ -1,14 +1,15 @@
 // Tết fair mini games, played in a dialog over the field (the booths are in src/world/fair.ts):
-//   darts (ném phi tiêu), rings (ném vòng), fishing (câu cá), pot (đập niêu, blindfolded), sack (nhảy bao bố).
+//   darts (ném phi tiêu: a spinning board), rings (ném vòng), fishing (câu cá), pot (đập niêu, blindfolded), sack (nhảy bao bố).
 // Each game draws on one 2D canvas in a fixed 420 × 420 space and takes mouse, touch and the keyboard (Space / Enter to
 // act, arrows to move). Beat a game's target and you get a red envelope (lì xì) with a New Year wish. Best scores stay
 // in localStorage.
 import { sfx } from "./sound.js";
+import { createDartBoard } from "../festival/dartBoard.ts";
 
 const S = 420;
 const BEST_KEY = "ttd.fair.best";
 const META = {
-  darts: { title: "Ném phi tiêu · Darts", how: "Six darts. Tap (or Space) when the crosshair is over a balloon. Gold balloons count triple.", target: 50 },
+  darts: { title: "Ném phi tiêu · Darts", how: "Tap (or Space) to throw a dart into the spinning board. Don't hit a dart already in it! Fill a board to get a faster one; coins on the rim are bonus points.", target: 100 },
   rings: { title: "Ném vòng · Ring toss", how: "Five rings. Tap once to aim, tap again to set the throw's strength. Far bottles score more.", target: 40 },
   fishing: { title: "Câu cá · Fishing", how: "Fishing off the quay. Tap the river to cast; when the float dips and shows “!”, tap fast to reel in. Forty seconds.", target: 50 },
   pot: { title: "Đập niêu · Smash the pot", how: "You are blindfolded. Move (drag, mouse or ← →) and listen to the crowd, then tap (or Space) to swing. Three swings.", target: 70 },
@@ -91,7 +92,7 @@ function start() {
   parts.length = 0;
   let score = 0, ended = false;
   const api = {
-    add(n, x, y) { score += n; if (n > 0) float(`+${n}`, x, y); bar(); },
+    add(n, x, y, quiet = false) { score += n; if (n > 0 && !quiet) float(`+${n}`, x, y); bar(); },   // quiet: the game shows its own
     get score() { return score; },
     left(t) { dlg.querySelector(".mg-left").textContent = t; },
     end() { if (ended) return; ended = true; setTimeout(() => finish(score), 650); },
@@ -192,69 +193,21 @@ function text(c, s, x, y, size = 16, color = "#FBF6E8", align = "center", weight
 
 // ------------------------------------------------------------ the games
 const GAMES = {
-  // Ném phi tiêu: a crosshair drifts over a board of balloons; each tap throws a dart at it
+  // Ném phi tiêu: the spinning board (src/festival/dartBoard.ts, the same game as the festival's darts)
   darts(api) {
-    const COLORS = ["#E23B3B", "#3BA5E2", "#E25FB0", "#5FD06A", "#F28A3B"];
-    const balloons = [];
-    const gold = Math.floor(Math.random() * 12);
-    for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
-      const i = r * 4 + k;
-      balloons.push({ x: 120 + k * 60 + (r % 2) * 18, y: 120 + r * 62, r: 22, c: i === gold ? "#F2C14E" : COLORS[i % 5], gold: i === gold, alive: true, ph: Math.random() * 6 });
-    }
-    let darts = 6, t = 0, flying = null;
-    const stuck = [];
-    const aim = () => ({ x: 210 + 150 * Math.sin(t * 1.15) * Math.cos(t * 0.37), y: 150 + 95 * Math.sin(t * 1.83 + 0.6) });
-    api.left(`Darts ${darts}`);
-    const throwIt = () => {
-      if (flying || darts <= 0) return;
-      darts--; api.left(`Darts ${darts}`);
-      const a = aim();
-      flying = { x0: 210, y0: 410, x: a.x, y: a.y, t: 0 };
-      sfx("click");
-    };
+    const SOUND = { throw: "click", stick: "cac", coin: "pickup", clash: "deny", clear: "success" };
+    const game = createDartBoard({
+      onPoints: (n, x, y) => api.add(n, x, y, true),
+      onLeft: (left, board) => api.left(`Board ${board} · Darts ${left}`),
+      onOver: () => api.end(),
+      sound: (n) => sfx(SOUND[n]),
+    });
+    const throwIt = () => { if (!api.ended) game.throw(); };
     return {
-      update(dt) {
-        t += dt;
-        if (flying) {
-          flying.t += dt / 0.22;
-          if (flying.t >= 1) {
-            const { x, y } = flying;
-            flying = null;
-            const hit = balloons.find((b) => b.alive && Math.hypot(b.x - x, b.y + Math.sin(t * 2 + b.ph) * 3 - y) < b.r + 2);
-            if (hit) { hit.alive = false; burst(hit.x, hit.y, [hit.c, "#fff"], 20); api.add(hit.gold ? 30 : 10, hit.x, hit.y - 20); sfx("pickup"); }
-            else { stuck.push({ x, y }); sfx("deny"); }
-            if (darts === 0 || balloons.every((b) => !b.alive)) api.end();
-          }
-        }
-      },
-      draw(c) {
-        sky(c); lanterns(c, t);
-        // the board
-        c.fillStyle = "#6E1C18"; c.fillRect(64, 70, 292, 230);
-        c.fillStyle = "#C9A26B"; c.fillRect(74, 80, 272, 210);
-        c.strokeStyle = "#E8B64A"; c.lineWidth = 4; c.strokeRect(66, 72, 288, 226);
-        for (const b of balloons) if (b.alive) {
-          const y = b.y + Math.sin(t * 2 + b.ph) * 3;
-          c.strokeStyle = "rgba(60,40,20,.6)"; c.lineWidth = 1; c.beginPath(); c.moveTo(b.x, y + b.r); c.lineTo(b.x, y + b.r + 12); c.stroke();
-          c.fillStyle = b.c; c.beginPath(); c.ellipse(b.x, y, b.r * 0.9, b.r, 0, 0, Math.PI * 2); c.fill();
-          c.fillStyle = "rgba(255,255,255,.45)"; c.beginPath(); c.ellipse(b.x - 7, y - 8, 4, 7, -0.4, 0, Math.PI * 2); c.fill();
-          if (b.gold) text(c, "×3", b.x, y + 1, 12, "#6E1C18");
-        }
-        for (const s of stuck) { c.fillStyle = "#333"; c.fillRect(s.x - 1.5, s.y - 1.5, 3, 3); c.fillStyle = "#E23B3B"; c.fillRect(s.x - 1, s.y + 2, 2, 12); }
-        // counter
-        c.fillStyle = "#B8322A"; c.fillRect(0, 330, S, 90); c.fillStyle = "#E8B64A"; c.fillRect(0, 326, S, 6);
-        for (let k = 0; k < darts; k++) { c.fillStyle = "#3B3B3B"; c.fillRect(30 + k * 18, 360, 3, 34); c.fillStyle = "#E23B3B"; c.fillRect(27 + k * 18, 386, 9, 10); }
-        if (flying) {
-          const k = flying.t, x = flying.x0 + (flying.x - flying.x0) * k, y = flying.y0 + (flying.y - flying.y0) * k - Math.sin(k * Math.PI) * 40;
-          c.fillStyle = "#3B3B3B"; c.fillRect(x - 1.5, y - 1.5, 3, 18 * (1 - k * 0.6)); c.fillStyle = "#E23B3B"; c.fillRect(x - 4, y + 14 * (1 - k * 0.6), 8, 6);
-        }
-        if (!api.ended && darts > 0) {
-          const a = aim();
-          c.strokeStyle = "#FFF6C8"; c.lineWidth = 2;
-          c.beginPath(); c.arc(a.x, a.y, 12, 0, Math.PI * 2); c.moveTo(a.x - 18, a.y); c.lineTo(a.x + 18, a.y); c.moveTo(a.x, a.y - 18); c.lineTo(a.x, a.y + 18); c.stroke();
-        }
-      },
-      up(x, y, tap) { if (tap) throwIt(); },
+      get safe() { return game.safe; },   // for tests
+      update: (dt) => game.update(dt),
+      draw: (c) => game.draw(c),
+      down: throwIt,
       act: throwIt,
     };
   },
