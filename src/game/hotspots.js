@@ -14,7 +14,6 @@ export const HOTSPOTS = {
   window: "Window — Tết Bên Sông",
   printer: "Printer — CV (PDF)",
   phone: "Phone — Contact",
-  coffee: "Coffee",
   // arcade
   exit: "Back to the studio",
 };
@@ -24,6 +23,6 @@ PLAYABLES.forEach((p) => (HOTSPOTS["play-" + p.slug] = p.title));
 export const SHORT = {
   duong: "About me", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
   bookshelf: "Skills", education: "Education", door: "Arcade · 7 games I built", window: "Tết Bên Sông", printer: "CV (PDF)",
-  phone: "Contact", coffee: "Coffee", exit: "Studio",
+  phone: "Contact", exit: "Studio",
 };
 PLAYABLES.forEach((p) => (SHORT["play-" + p.slug] = p.short.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())));

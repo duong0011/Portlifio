@@ -17,18 +17,10 @@ const canHover = matchMedia("(hover: hover)").matches;
 const EXPLORABLE = ["duong", "badge-supercent", "badge-iit", "badge-maru", "bookshelf", "education", "phone",
   ...PLAYABLES.map((p) => "play-" + p.slug)];
 
-const COFFEE = [
-  "Coffee #1. Totally normal.",
-  "Coffee #2. Still fine.",
-  "Coffee #3. The build will compile out of pure caffeine.",
-  "Coffee #4. Duong can now hear the shaders.",
-  "That's enough coffee. I'm cutting you off.",
-];
-
 /* ------------------------------------------------------------------ STATE */
 
 const KEY = "ttd-game-v1";
-const fresh = () => ({ seen: [], coffee: 0, intro: false, sound: false, labels: true, greeted: [] });
+const fresh = () => ({ seen: [], intro: false, sound: false, labels: true, greeted: [] });
 let state = (() => {
   try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return fresh(); }
 })();
@@ -52,7 +44,7 @@ world.onActivate = (id) => activate(id);
 world.onMiss = () => { closePanel(); leaveCloseUp(); };
 
 // Small things you can pick up get the Item Inspection close-up; everything else that stays put gets a camera zoom.
-const PICK = new Set(["badge-supercent", "badge-iit", "badge-maru", "phone", "coffee"]);
+const PICK = new Set(["badge-supercent", "badge-iit", "badge-maru", "phone"]);
 const PORTAL = new Set(["door", "window", "exit"]);
 // zoom-in directions (object → camera) where the default view fails: Duong swivels his chair round to face this one
 // (world.hello), and the printer cart stands in front of the bookshelf's lower-left shelves
@@ -299,11 +291,6 @@ function activate(id) {
       window.open(PROFILE.cv, "_blank", "noopener");   // inside the click, or popup blockers stop it
       world.focus(id);
       return speak("Brrrr… printed. Duong's CV opened in a new tab.");
-    case "coffee":
-      closePanel();
-      state.coffee++; save();
-      world.inspect(id);
-      return speak(COFFEE[Math.min(state.coffee, COFFEE.length) - 1]);
   }
 }
 

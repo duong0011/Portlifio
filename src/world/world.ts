@@ -633,7 +633,6 @@ function fallback(room: RoomName, scene: Scene): Camera {
     const lampL = hs("lamp_light", -0.7, 1.3, -2.0); box("lamp", 0.1, 0.5, 0.1, -0.7, 1.0, -2.0, "#c8b080", lampL);
     const dr = hs("hs_drawer", 0.75, 0.55, -1.7); box("drawer_front", 0.5, 0.2, 0.5, 0.75, 0.55, -1.75, "#7a5a40", dr);
     const at = hs("item_atlas", 0.75, 0.68, -1.6); box("atlasMesh", 0.18, 0.02, 0.14, 0.75, 0.68, -1.6, "#5ad1ff", at);
-    const cf = hs("hs_coffee", 0.75, 0.85, -1.9); box("mug", 0.1, 0.12, 0.1, 0.75, 0.85, -1.9, "#e8ebf2", cf);
     const ph = hs("hs_phone", 0.95, 0.85, -2.0); box("phoneMesh", 0.08, 0.15, 0.02, 0.95, 0.86, -2.0, "#2a2f40", ph);
     const pr = hs("hs_printer", 1.7, 0.6, -2.0); box("printerMesh", 0.5, 0.3, 0.4, 1.7, 0.6, -2.0, "#c9cfdc", pr);
     const board = hs("cork", -2.0, 1.8, -2.44); box("corkMesh", 1.3, 0.9, 0.04, -2.0, 1.8, -2.44, "#b88a5a", board);
