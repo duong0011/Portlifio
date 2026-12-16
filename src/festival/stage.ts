@@ -478,8 +478,9 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
   if (import.meta.env.DEV) (window as unknown as { __market: unknown }).__market = { stalls: market?.stalls ?? [], obstacles: market?.obstacles ?? [], keepers: keeperSpots, strollers, paths, crowd };
 
   // ------------------------------------------------------------ the way onto the pier: hide the railing, kerb and bench there
+  // (all under 1.3 m); the festoon wire and its lantern overhead (2.1 m up and more) stay
   const onPierWay = (x: number, z: number) => Math.abs(x - AXIS.x) <= PIER.half - 0.3 && z > bank0 - 0.9 && z < bank0 + 6.4;
-  const restore = clearArea(scene, (p) => onPierWay(p.x, p.z) && p.y < 3,
+  const restore = clearArea(scene, (p) => onPierWay(p.x, p.z) && p.y < 1.9,
     (name) => name.startsWith("riverside_props") || name.startsWith("riverside_lights") || name === "fair_booths" || name === "fair_bulbs");
   // and what those hidden props stood for: the bench's two seats (else the player sits on air there) and the riverside's
   // obstacles for them (the stage's own, pushed above, stay)
