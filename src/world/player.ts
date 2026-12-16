@@ -228,7 +228,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   // ------------------------------------------------------------ benches: sit down (facing the river), get up by walking
   // sitting: the feet SIT_FORWARD + the clip's seatBack ahead of the seat's hip point; down, a while sat, then up again
   let seat: Riverside["seats"][number] | null = null;
-  let sitting = { phase: "down" as "down" | "idle" | "up", t: 0, x0: 0, z0: 0, yaw0: 0, x1: 0, z1: 0 };
+  let sitting = { phase: "down" as "down" | "idle" | "up", t: 0, x0: 0, z0: 0, yaw0: 0, x1: 0, z1: 0, fixed: 0 };
   // the bench clip just left, faded out over a few frames so one clip's last pose does not jump to the next one's first
   let sitPrev: { clip: string; t: number; w: number } | null = null;
   const sitPhase = (phase: "down" | "idle" | "up") => {
@@ -241,7 +241,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     stopTalking();
     seat = s; speed = 0; glide = null; faceTo = null; sitPrev = null;
     const d = SIT_FORWARD + SEAT_BACK;
-    sitting = { phase: "down", t: 0, x0: pos.x, z0: pos.z, yaw0: yaw, x1: s.x + Math.sin(s.yaw) * d, z1: s.z + Math.cos(s.yaw) * d };
+    sitting = { phase: "down", t: 0, x0: pos.x, z0: pos.z, yaw0: yaw, x1: s.x + Math.sin(s.yaw) * d, z1: s.z + Math.cos(s.yaw) * d, fixed: 0 };
   }
   function stand() {
     if (!seat || sitting.phase === "up") return;
@@ -393,15 +393,42 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   // the clips' clocks and weights (each eased, so one way of moving blends into the next)
   let held = 0, lead = 0, cycle = 0, idleT = 0, talkT = 0, talkW = 0, sitW = 0, moveW = 0, runW = 0, lastYaw = yaw, turnRate = 0, leanX = 0, leanZ = 0;
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  // where the walk sets off from a stand: a little before the left foot leaves the ground (sampled from the clip)
-  const startPhase = (() => {
-    const n = 60, walk = clip("Walk"), toe = bone("toe.L"), h: number[] = [];
-    for (let k = 0; k < n; k++) { actor.apply([{ clip: "Walk", t: (k / n) * walk.duration, w: 1 }]); h.push(posOf(toe).y); }
+  // where the walk sets off from a stand: with a planted foot just where the clip's stance has it under the body, the
+  // other in its swing. That foot then goes back under the body as the clip has it (never left behind out of reach), and
+  // the other steps through to the clip's next footfall. Of the two, the one with more of its stance left (the one
+  // further forward: after a turn on the spot they are seldom side by side). Sampled from the clip: each foot's stance
+  // is the longest run of its ball on the ground; forward is the way the ball goes back over it, reversed.
+  const STANCE = (() => {
+    const n = 72, walk = clip("Walk"), hips = bone("hips"), toes = [bone("toe.L"), bone("toe.R")], P: Vector3[][] = [[], []];
+    for (let k = 0; k < n; k++) {
+      actor.apply([{ clip: "Walk", t: (k / n) * walk.duration, w: 1 }]);
+      const H = posOf(hips);
+      toes.forEach((t, i) => P[i].push(posOf(t).subtract(H)));
+    }
     actor.apply([{ clip: "Idle", t: 0, w: 1 }]);
-    const lo = Math.min(...h);
-    for (let k = 0; k < n; k++) if (h[k] <= lo + 0.01 && h[(k + 1) % n] > lo + 0.01) return ((k - 3 + n) % n) / n;
-    return 0;
+    const runs = P.map((Q) => {
+      const lo = Math.min(...Q.map((p) => p.y)), down = (k: number) => Q[((k % n) + n) % n].y <= lo + 0.006;
+      let k0 = 0, m = 0;   // the longest run on the ground: its first sample and its length
+      for (let k = 0; k < n; k++) if (down(k) && !down(k - 1)) { let j = 0; while (j < n && down(k + j)) j++; if (j > m) { k0 = k; m = j; } }
+      return { Q, k0, m };
+    });
+    const { Q, k0, m } = runs[0], a = Q[k0], b = Q[(k0 + Math.max(1, m) - 1) % n];
+    const fwd = new Vector3(a.x - b.x, 0, a.z - b.z).normalize();   // (the clip's forward, in the frame it was sampled in)
+    return { n, feet: runs.map(({ Q, k0, m }) => ({ k0, m, along: Q.map((p) => p.x * fwd.x + p.z * fwd.z) })) };
   })();
+  const startPhase = () => {
+    const f = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), H = posOf(bone("hips")), { n } = STANCE;
+    let at = 0, left = -1;
+    STANCE.feet.forEach(({ k0, m, along }, i) => {
+      const lock = feet.sides[i].lock;
+      if (!lock || m < 2) return;
+      const d = (lock.x - H.x) * f.x + (lock.z - H.z) * f.z;
+      let j = 0;
+      for (let q = 1; q < m; q++) if (Math.abs(along[(k0 + q) % n] - d) < Math.abs(along[(k0 + j) % n] - d)) j = q;
+      if (m - j > left) { left = m - j; at = ((k0 + j) % n) / n; }
+    });
+    return at;
+  };
   const approach = (v: number, to: number, rate: number, dt: number) => v + (to - v) * Math.min(1, dt * rate);
   const smooth = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
   let probe: { bite: number; lips: Vector3; tip: Vector3; wrist: Vector3 } | null = null;   // the last bite, for tests
@@ -499,7 +526,7 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     lastYaw = yaw;
     turnRate = approach(turnRate, dt > 0 ? dyaw / dt : 0, 10, dt);
     const run = Math.min(1, Math.max(0, (gait - WALK) / (RUN - WALK)));
-    if (moveW < 0.02 && gait > 0.05 && !seat) cycle = startPhase;   // set off from the stance, a foot about to lift
+    if (moveW < 0.02 && gait > 0.05 && !seat) cycle = startPhase();   // set off from where the feet stand
     moveW = approach(moveW, Math.min(1, gait / 0.7), 8, dt);
     runW = approach(runW, run, 6, dt);
     // the gait's cycle: one stride (two steps) at a time, as far as the clips' feet go, so they do not slide
@@ -521,7 +548,10 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
       sitting.t += dt;
       const sd = clip("SitDown").duration, su = clip("StandUp").duration;
       if (sitting.phase === "down") {
-        const e = smooth(sitting.t / Math.min(0.35, sd));
+        // (in place by the time the first foot's step back is down: planted then, it is where the clip has it; from
+        // further off, at no more than a step's pace, the feet stepping back with it)
+        const far = Math.hypot(sitting.x1 - sitting.x0, sitting.z1 - sitting.z0);
+        const e = smooth(sitting.t / Math.min(0.8 * sd, Math.max(0.22, far / 0.9)));
         pos.x = sitting.x0 + (sitting.x1 - sitting.x0) * e; pos.z = sitting.z0 + (sitting.z1 - sitting.z0) * e;
         yaw = sitting.yaw0 + Math.atan2(Math.sin(seat.yaw - sitting.yaw0), Math.cos(seat.yaw - sitting.yaw0)) * e;
         lastYaw = yaw;
@@ -582,10 +612,25 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
     } else root.rotation.z = 0;
     // walked into something and held there: the feet stay put (no steps to the pose's stance) until it moves or turns
     held = pushing && stuck && !glide && !seat && Math.abs(turnRate) < 0.5 ? held + dt : 0;
-    // sitting down and sat, the clips place the feet; standing up, they stay planted where they were (the clip draws them
-    // back under the seat; the step out from the bench takes them on from there)
+    // sitting down, the feet stay planted where they are while the body slides back onto the seat, each until the
+    // clip's own step back takes it (then down where the clip puts it, under the seat), and are then left to the clip
+    // (sat, it places them); standing up, they stay planted where they were (the clip draws them back under the seat;
+    // the step out from the bench takes them on from there)
     const rising = !!seat && sitting.phase === "up";
-    feet.update(dt, floorAt, speed > 0.3 || !!glide, seat && !rising ? 1 - sitW : 1, turning && speed > 0.3, held > 0 || rising || !!glide);
+    let sitFeet = !seat || rising ? 1 : 0;
+    if (seat && sitting.phase === "down") {
+      // all but sat (the clip's steps back done), a foot still off the clip's place (slid onto the seat over it, or set
+      // down a little short) is lifted onto it in a small step of its own, one and then the other, rather than slid
+      const u = sitting.t / clip("SitDown").duration;
+      for (const i of [0, 1]) {
+        if (sitting.fixed & (1 << i) || u < 0.56 + 0.1 * i) continue;
+        sitting.fixed |= 1 << i;
+        const f = feet.sides[i];
+        if (f.lock && Math.hypot(f.dx, f.dz) > 0.012) feet.stepNow(i, 0.24, 0.03);
+      }
+      sitFeet = 1 - smooth((u - 0.84) / 0.14);
+    }
+    feet.update(dt, floorAt, speed > 0.3 || !!glide, sitFeet, turning && speed > 0.3, held > 0 || rising || !!glide, moveW);
     // turning on the spot: the head and shoulders lead the hips round a little
     lead = approach(lead, gait < 0.5 && !seat ? Math.max(-0.2, Math.min(0.2, turnRate * 0.06)) : 0, 10, dt);
     yawBone(chest, lead * 0.45);
