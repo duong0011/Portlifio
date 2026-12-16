@@ -25,7 +25,7 @@ import "@babylonjs/loaders/glTF/2.0";
 
 export type ClipMeta = { frames: number; fps: number; loop: boolean; speed?: number; stride?: number };
 export type RigMeta = { hipHeight?: number; height?: number; seatHeight?: number; seatBack?: number; clips: Record<string, ClipMeta>; [k: string]: unknown };
-type Track = { bone: string; rot?: Animation; pos?: Animation };
+type Track = { bone: string; rot?: Animation; pos?: Animation; scl?: Animation };   // scl: blinks, a mouth opening (Minh's eyes, mouth)
 export interface Clip { name: string; meta: ClipMeta; duration: number; tracks: Track[] }
 export interface RigAsset {
   id: string;
@@ -65,6 +65,7 @@ export async function loadRigs(urls: string[], scene: Scene): Promise<Rigs> {
             const bone = (ta.target as Node).name, t = byBone.get(bone) ?? { bone };
             if (ta.animation.targetProperty === "rotationQuaternion") t.rot = ta.animation;
             else if (ta.animation.targetProperty === "position") t.pos = ta.animation;
+            else if (ta.animation.targetProperty === "scaling") t.scl = ta.animation;
             byBone.set(bone, t);
           }
           const cm = m.clips[clip];
@@ -78,10 +79,11 @@ export async function loadRigs(urls: string[], scene: Scene): Promise<Rigs> {
 }
 
 // ------------------------------------------------------------------------------------------------ sampling + mixing
-/** A pose: per bone, its local rotation and position. */
+/** A pose: per bone, its local rotation, position and (for the bones a clip scales) scale. */
 export class Pose {
   q = new Map<string, Quaternion>();
   p = new Map<string, Vector3>();
+  s = new Map<string, Vector3>();
   w = new Map<string, number>();
   clear() { this.w.clear(); }
 }
@@ -111,6 +113,12 @@ export function accumulate(pose: Pose, clip: Clip, t: number, w: number, mask?: 
       if (!p || w0 === 0) pose.p.set(tr.bone, p ? p.copyFrom(v) : v.clone());
       else Vector3.LerpToRef(p, v, k, p);
     }
+    if (tr.scl) {
+      const v = tr.scl.evaluate(frameOf(clip, tr.scl, t)) as Vector3;
+      const s = pose.s.get(tr.bone);
+      if (!s || w0 === 0) pose.s.set(tr.bone, s ? s.copyFrom(v) : v.clone());
+      else Vector3.LerpToRef(s, v, k, s);
+    }
     pose.w.set(tr.bone, w0 + w);
   }
 }
@@ -119,7 +127,13 @@ export function accumulate(pose: Pose, clip: Clip, t: number, w: number, mask?: 
 export function overlay(pose: Pose, clip: Clip, t: number, w: number, mask: Set<string>) {
   if (w <= 1e-4) return;
   for (const tr of clip.tracks) {
-    if (!mask.has(tr.bone) || !tr.rot) continue;
+    if (!mask.has(tr.bone)) continue;
+    if (tr.scl) {   // a masked mouth opening for the bite (Minh's Eat)
+      const v = tr.scl.evaluate(frameOf(clip, tr.scl, t)) as Vector3, s = pose.s.get(tr.bone);
+      if (!s) pose.s.set(tr.bone, v.clone()); else Vector3.LerpToRef(s, v, w, s);
+      if (!pose.w.get(tr.bone)) pose.w.set(tr.bone, 1);
+    }
+    if (!tr.rot) continue;
     const v = tr.rot.evaluate(frameOf(clip, tr.rot, t)) as Quaternion;
     const q = pose.q.get(tr.bone);
     if (!q) { pose.q.set(tr.bone, v.clone()); pose.w.set(tr.bone, 1); continue; }
@@ -196,9 +210,10 @@ export class Actor {
       if (w <= 0) continue;
       const n = this.bones.get(b);
       if (!n) continue;
-      const q = pose.q.get(b), p = pose.p.get(b);
+      const q = pose.q.get(b), p = pose.p.get(b), s = pose.s.get(b);
       if (q) n.rotationQuaternion!.copyFrom(q);
       if (p) n.position.copyFrom(p);
+      if (s) n.scaling.copyFrom(s);
     }
   }
   dispose() { Actor.all.delete(this); this.root.dispose(false, false); }

@@ -42,8 +42,8 @@ export function createPlayer(scene: Scene, camera: ArcRotateCamera, grass: Grass
   const head = bone("head"), handR = bone("hand.R"), forearmR = bone("forearm.R"), footL = bone("foot.L"), footR = bone("foot.R");
   const SEAT_H = rig.meta.seatHeight ?? 0.45, SEAT_BACK = rig.meta.seatBack ?? 0.17;
   const WALK_STRIDE = clip("Walk").meta.stride ?? 1.42, RUN_STRIDE = clip("Run").meta.stride ?? 2.45;
-  const ARMS = new Set(["shoulder.L", "upper_arm.L", "forearm.L", "hand.L", "shoulder.R", "upper_arm.R", "forearm.R", "hand.R", "head", "neck"]);
-  const EAT_ARM = new Set(["upper_arm.R", "forearm.R", "hand.R"]), EAT_HEAD = new Set(["head"]);
+  const ARMS = new Set(["shoulder.L", "upper_arm.L", "forearm.L", "hand.L", "shoulder.R", "upper_arm.R", "forearm.R", "hand.R", "head", "neck", "Mouth"]);   // Mouth: Minh talks seated too
+  const EAT_ARM = new Set(["upper_arm.R", "forearm.R", "hand.R"]), EAT_HEAD = new Set(["head", "Mouth"]);   // Mouth: Minh opens it for the bite
   const glow0 = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: unknown): void } | undefined;
   for (const m of actor.meshes) glow0?.addExcludedMesh(m);
   // a bone's world matrix, its chain brought up to date (the pose was just set)

@@ -56,15 +56,18 @@ export type { Kind, Mode, FreeRect };
 // stays in kit/): characters A-E, riverside props E1-E4, more stalls and the food they sell E5, Tết decorations E6, the
 // new Tết props E7, the festival's props (GDD) E8 game booths, E9 market and food, E10 culture, E11 decor; the last boxes
 // replaced: E12 structures, E13 garden and the scholar, E14 riverside game booths, E15 lion dance, E16 the hoa đăng's
-// parts, E17 the festival's ground and effects; the duck pet X, the player as Duong P (later files win)
+// parts, E17 the festival's ground and effects; env_lantern_hoian the Hội An silk lantern that replaces E6's
+// env_tet_lantern_red (blender-remodel/hoian_lantern); the duck pet X, the player as Duong P (later files win)
 const KIT_DIR = "kit_v2";
-const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "characters_E", "env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "env_E7", "env_E8", "env_E9", "env_E10", "env_E11", "env_E12", "env_E13", "env_E14", "env_E15", "env_E16", "env_E17", "pets_X", "characters_P"];
+const KIT_FILES = ["characters_A", "characters_B", "characters_C", "characters_D", "characters_E", "env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "env_E7", "env_E8", "env_E9", "env_E10", "env_E11", "env_E12", "env_E13", "env_E14", "env_E15", "env_E16", "env_E17", "env_lantern_hoian", "pets_X", "characters_P"];
 
 // the characters rigged and keyframed in Blender (blender-rig/ → public/assets/models/rig; the kit_v2 characters rigged
 // with the same rig_lib by blender-remodel/rig_v2/build_rig_v2.py → rig_v2): the player and the riverside people on the
-// field, Duong at his desk in the studio. Paths are under public/assets/models.
+// field, Duong at his desk in the studio. Paths are under public/assets/models. The field's player is Minh
+// (rig_v2/player_minh, converted from Owen's Minh_Character_Pack by blender-remodel/minh_player/convert_minh.py); the
+// rig_lib player rig_v2/characters_P is kept, and switching back is putting it in player_minh's place.
 const RIG_FILES: Partial<Record<RoomName, string[]>> = {
-  field: ["rig_v2/characters_P", "rig_v2/characters_A", "rig_v2/characters_B", "rig_v2/characters_C", "rig_v2/characters_D", "rig_v2/characters_E"],
+  field: ["rig_v2/player_minh", "rig_v2/characters_A", "rig_v2/characters_B", "rig_v2/characters_C", "rig_v2/characters_D", "rig_v2/characters_E"],
   studio: ["rig/duong_studio"],
 };
 
@@ -221,7 +224,7 @@ export class World {
       this.river = river; this.kit = kit;
       const me = rigs.get("player");
       if (me) this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, me);
-      else console.error("no rig/characters_P.glb: no player");
+      else console.error("no player rig (rig_v2/player_minh): no player");
       // fake shadows under everyone's feet (the field has no shadow maps), on the ground the player walks on
       createBlobShadows(scene, (x, z) => this.player?.floorAt(x, z) ?? river.groundY(x, z));
     }
