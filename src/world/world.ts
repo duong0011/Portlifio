@@ -650,13 +650,15 @@ function fallback(room: RoomName, scene: Scene): Camera {
   } else if (room === "arcade") {
     box("floor", 9, 0.1, 4.5, 0, -0.05, -0.5, "#2a1a3a");
     box("wallBack", 9, 3.4, 0.1, 0, 1.7, -2.7, "#1a1430");
-    const slugs = ["amusement-park", "water-park", "floating-water", "pizza-ready-ocean-rescue", "pizza-ready-halloween", "target-smash", "pizza-ready"];
-    slugs.forEach((s, i) => {
-      const wide = s === "pizza-ready-ocean-rescue", x = -3.6 + i * 1.2;
+    // same row as arcade.glb: the big wide cabinet in the middle (abyss-harvest), seven small ones beside it
+    const row = ["amusement-park", "water-park", "floating-water", "pizza-ready-halloween", "abyss-harvest",
+      "pizza-ready-ocean-rescue", "target-smash", "pizza-ready"];
+    row.forEach((s, i) => {
+      const wide = s === "abyss-harvest", x = i < 4 ? -3.85 + i * 0.84 : i === 4 ? 0 : 1.35 + (i - 5) * 0.84;
       const n = hs("hs_play_" + s, x, 0.9, -2.2);
-      box("cab_" + s, wide ? 1.1 : 0.75, 1.8, 0.6, x, 0.9, -2.2, "#2b2250", n);
-      plane("screen_" + s, wide ? 0.96 : 0.36, wide ? 0.54 : 0.78, x, 1.15, -1.89, n);
-      plane("marquee_" + s, wide ? 1.0 : 0.7, wide ? 0.25 : 0.175, x, 1.75, -1.89, n);
+      box("cab_" + s, wide ? 1.1 : 0.7, 1.8, 0.6, x, 0.9, -2.2, "#2b2250", n);
+      plane("screen_" + s, wide ? 0.96 : 0.34, wide ? 0.54 : 0.74, x, 1.15, -1.89, n);
+      plane("marquee_" + s, wide ? 1.0 : 0.65, wide ? 0.25 : 0.16, x, 1.75, -1.89, n);
     });
     const pz = hs("hs_prize", 3.8, 0.6, -0.8); box("counter", 1.0, 1.0, 0.6, 3.8, 0.5, -0.8, "#241b3d", pz);
     const bu = hs("item_burst", 3.8, 1.1, -0.8); box("chip", 0.2, 0.05, 0.2, 3.8, 1.1, -0.8, "#7be08a", bu);

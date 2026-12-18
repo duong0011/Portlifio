@@ -1,5 +1,5 @@
 // Textures painted at runtime onto named planes of the Blender models (canvas 2D → DynamicTexture).
-import { EXPERIENCE, EDUCATION, PLAYABLES, video, poster } from "../data/content.js";
+import { EXPERIENCE, EDUCATION, PLAYABLES, screenVideo, screenPoster } from "../data/content.js";
 
 const FONT = (w, size, family = "Space Grotesk") => `${w} ${size}px "${family}", system-ui, sans-serif`;
 const MARQUEE = ["#ff6ad5", "#5ad1ff", "#ffb547", "#7be08a"];
@@ -28,15 +28,15 @@ export const painters = {
     if (name.startsWith("marquee_")) return [1024, 256];
     return null;
   },
-  poster: (slug) => poster(slug),
-  video: (slug) => video(slug),
+  poster: (slug) => screenPoster(slug),
+  video: (slug) => screenVideo(slug),
 
   paint(name, ctx, w, h, state) {
     if (name === "monitor_screen") return monitor(ctx, w, h, state);
     if (name.startsWith("face_")) return badge(ctx, w, h, EXPERIENCE.find((x) => x.id === name.slice(5)));
     if (name === "diploma_face") return diploma(ctx, w, h);
     if (name === "window_glass") return windowView(ctx, w, h);
-    if (name === "door_sign") return sign(ctx, w, h, "ARCADE", "7 playable ads ▶", "#ff6ad5");
+    if (name === "door_sign") return sign(ctx, w, h, "ARCADE", `${PLAYABLES.length} games ▶`, "#ff6ad5");
     if (name === "arcade_sign") return sign(ctx, w, h, "DUONG'S ARCADE", "playable ads built in Unity", "#5ad1ff");
     if (name.startsWith("marquee_")) {
       const i = PLAYABLES.findIndex((p) => p.slug === name.slice(8));

@@ -384,7 +384,7 @@ const STALL_KINDS: StallKind[] = ["corn", "tea", "pho", "skewers", "icecream", "
 const OLD_STALLS: StallKind[] = ["corn", "tea", "banhmi"];
 export const FOOD: Record<StallKind, { model: string; name: string; vendor: string; lines: string[] }> = {
   corn: { model: "corn", name: "a grilled corn", vendor: "vendor_corn", lines: ["Grilled corn, hot off the coals!", "The developer up in the studio buys two every Friday. Says it helps him debug."] },
-  tea: { model: "tea", name: "a brown sugar bubble tea", vendor: "vendor_tea", lines: ["Bubble tea? Brown sugar is the best one.", "Heard the guy in the studio makes playable ads. The Arcade door has seven of them, go play!"] },
+  tea: { model: "tea", name: "a brown sugar bubble tea", vendor: "vendor_tea", lines: ["Bubble tea? Brown sugar is the best one.", "Heard the guy in the studio makes playable ads. The Arcade door has seven of them and his own game, go play!"] },
   pho: { model: "pho", name: "a bowl of pho", vendor: "vendor_banhmi", lines: ["Pho, the broth simmered all night!", "Looking for his skills? There's a whole bookshelf of them back in the studio."] },
   skewers: { model: "skewer", name: "a grilled skewer", vendor: "vendor_banhmi", lines: ["Skewers off the grill, two for one tonight!", "Make a wish when a shooting star crosses the sky. They do, if you wait."] },
   icecream: { model: "icecream", name: "a coconut ice cream", vendor: "vendor_tea", lines: ["Ice cream! Coconut, durian or mango?", "The CV is on the printer in the studio, if you're hiring."] },

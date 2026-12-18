@@ -180,7 +180,7 @@ function greet(name) {
   if (name === "field" && mobileView()) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
-    ? "Seven cabinets, seven playable ads Duong built in Unity. Hover to preview, click to watch."
+    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Hover to preview, click to watch."
     : "Tonight is Tết Bên Sông. Walk with W A S D, make a paper lantern at the fair and set it on the river at midnight!"), 450);
 }
 
@@ -330,7 +330,7 @@ function renderProgress() {
 const HINTS = [
   ["duong", "Click Duong at the desk to meet him."],
   ["badge-supercent", "The badges on the corkboard are Duong's jobs. Start with Supercent."],
-  ["play-pizza-ready", "Go through the Arcade door: seven cabinets, seven playable ads Duong built."],
+  ["play-pizza-ready", "Go through the Arcade door: seven playable ads Duong built, and his own game."],
   ["bookshelf", "The bookshelf holds Duong's skills."],
   ["badge-iit", "Two more badges on the corkboard: IIT and Maru Studio."],
   ["badge-maru", "One badge left on the corkboard: Maru Studio."],
@@ -394,7 +394,7 @@ function row(attrs, title, sub, seenId) {
 }
 function menuHTML() {
   return `<div class="dir-quick">
-      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>7 playable ad videos</small></button>
+      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${PLAYABLES.length} game videos</small></button>
       <button class="dir-q" data-go="field"><b>🏮 Tết Bên Sông</b><small>3D game</small></button>
       <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
       <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>

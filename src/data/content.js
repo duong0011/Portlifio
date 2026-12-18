@@ -82,9 +82,12 @@ export const EDUCATION = {
   gpa: "4.3 / 5.0",
 };
 
-// `wide: true` = landscape video (the big centre cabinet in the Arcade).
+// `wide: true` = landscape video (wide video dialog). The first entry is the big centre cabinet in the Arcade.
+// `screen: true` = the Arcade cabinet's screen has another shape than the video: it plays assets/videos/<slug>-screen.mp4
+// (the video fitted in, a blurred copy of it filling the rest) with poster <slug>-screen.jpg.
 export const PLAYABLES = [
-  { slug: "pizza-ready-ocean-rescue", title: "Pizza Ready — Ocean Rescue", short: "OCEAN RESCUE", desc: "Playable ad for Pizza Ready: ocean rescue theme.", wide: true },
+  { slug: "abyss-harvest", title: "Abyss Harvest", short: "ABYSS HARVEST", desc: "My survivor-like mobile game in portrait: one joystick, auto-attacks, room-by-room chapters and a shop after every room.", screen: true },
+  { slug: "pizza-ready-ocean-rescue", title: "Pizza Ready — Ocean Rescue", short: "OCEAN RESCUE", desc: "Playable ad for Pizza Ready: ocean rescue theme.", wide: true, screen: true },
   { slug: "pizza-ready-halloween", title: "Pizza Ready — Halloween", short: "HALLOWEEN", desc: "Playable ad for Pizza Ready: Halloween theme." },
   { slug: "amusement-park", title: "Smash Down — Amusement Park", short: "AMUSEMENT PARK", desc: "Playable ad for Smash Down: amusement park theme." },
   { slug: "water-park", title: "Smash Down — Water Park", short: "WATER PARK", desc: "Playable ad for Smash Down: water park theme." },
@@ -95,3 +98,7 @@ export const PLAYABLES = [
 
 export const video = (slug) => `assets/videos/${slug}.mp4`;
 export const poster = (slug) => `assets/posters/${slug}.jpg`;
+/** What an Arcade cabinet's screen shows (see `screen` above). */
+const screenSlug = (slug) => (PLAYABLES.find((p) => p.slug === slug)?.screen ? slug + "-screen" : slug);
+export const screenVideo = (slug) => video(screenSlug(slug));
+export const screenPoster = (slug) => poster(screenSlug(slug));
