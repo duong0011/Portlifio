@@ -4,7 +4,8 @@
 //  - focus(id):   zoom-in for things that stay put (furniture, people, cabinets). The camera glides to frame them.
 //  - flyInto / pushForward / arrive: going from room to room, through the studio's window (grass field) or door
 //    (arcade) and the arcade's exit.
-//  - hover motion: the hovered object lifts and wiggles (pick-ups), hops (people) or breathes (everything else).
+//  - hover motion: the hovered object lifts and wiggles (pick-ups) or breathes (furniture, doors);
+//    people stay put, their outline is enough.
 
 import type { Scene } from "@babylonjs/core/scene";
 import type { Observer } from "@babylonjs/core/Misc/observable";
@@ -23,7 +24,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 
 export type Mode = "room" | "inspect" | "focus" | "travel";
-/** pick: Item Inspection · zoom: camera close-up · person: zoom, hops on hover · portal: door or window */
+/** pick: Item Inspection · zoom: camera close-up · person: zoom, still on hover · portal: door or window */
 export type Kind = "pick" | "zoom" | "person" | "portal";
 export interface Hotspot { node: TransformNode; meshes: AbstractMesh[] }
 /** Part of the screen not covered by HUD or panels, CSS px. Close-ups centre the object in it. */
@@ -489,7 +490,9 @@ export class CloseUp {
 
   private hoverMotion(t: number, dt: number) {
     for (const [id, h] of this.hotspots) {
-      if (this.item?.id === id) continue;
+      const kind = this.kindOf(id);
+      // a person stays put: the node holds the chair too, so moving it lifts both off the floor
+      if (this.item?.id === id || kind === "person") continue;
       const goal = id === this.hovered && this.mode === "room" ? 1 : 0;
       const prev = this.hoverW.get(id) ?? 0;
       if (prev === 0 && goal === 0) continue;
@@ -499,7 +502,6 @@ export class CloseUp {
       const b = this.bases.get(id)!;
       const n = h.node;
       if (reduced || w === 0) { restore(n, b); continue; }
-      const kind = this.kindOf(id);
       const lift = new Vector3();
       let s = 1, rot = b.rot;
       if (kind === "pick") {
@@ -507,9 +509,6 @@ export class CloseUp {
         lift.y = 0.035 * w + Math.sin(t * 3) * 0.006 * w;
         rot = Quaternion.RotationAxis(new Vector3(0, 0, 1), Math.sin(t * 7) * 0.07 * w)
           .multiply(Quaternion.RotationAxis(UP, Math.sin(t * 2.3) * 0.12 * w)).multiply(b.rot);
-      } else if (kind === "person") {
-        lift.y = 0.03 * w * Math.abs(Math.sin(t * 5.5));
-        s = 1 + 0.015 * w;
       } else {
         // furniture, cabinets, doors: a slow breath
         s = 1 + w * (0.022 + 0.012 * Math.sin(t * 4.5));
