@@ -12,7 +12,8 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
-import { STUDIO, studioLights } from "./studioLight";
+import { studioLights } from "./studioLight";
+import { modelUrl } from "./modelUrl";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -191,12 +192,12 @@ export class World {
     this.room = room;
 
     // the field's stylised models (characters, riverside props) load alongside the room
-    const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => `assets/models/${KIT_DIR}/${f}.glb`), scene) : null;
+    const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => modelUrl(`${KIT_DIR}/${f}.glb`)), scene) : null;
     const rigFiles = RIG_FILES[room];
-    const roomRigs: Promise<Rigs> = rigFiles ? loadRigs(rigFiles.map((f) => `assets/models/${f}.glb`), scene) : Promise.resolve(new Map());
+    const roomRigs: Promise<Rigs> = rigFiles ? loadRigs(rigFiles.map((f) => modelUrl(`${f}.glb`)), scene) : Promise.resolve(new Map());
     let cam: Camera | null = null;
     try {
-      const c = await LoadAssetContainerAsync(`assets/models/${room}.glb`, scene);
+      const c = await LoadAssetContainerAsync(modelUrl(`${room}.glb`), scene);
       c.addAllToScene();
       cam = c.cameras[0] ?? null;
     } catch {
@@ -437,8 +438,9 @@ export class World {
     for (const [id, h] of this.hotspots) {
       if (!h.node.isEnabled()) continue;
       const seen = this.state.seen.includes(id);
+      // the studio's things stay clean in the daylight (their labels show the way): only the one in hand is outlined
+      if (this.room === "studio" && id !== this.selected && id !== this.hovered) continue;
       let c = seen ? WHITE.scale(0.55) : AMBER.scale(0.8);
-      if (this.room === "studio") c.scaleInPlace(STUDIO.idleOutline);
       if (id === this.selected) c = CYAN;
       if (id === this.hovered) c = seen ? WHITE : AMBER;
       for (const m of h.meshes) if (m instanceof Mesh && m.isEnabled()) hl.addMesh(m, c);
@@ -568,7 +570,10 @@ export class World {
 
 // ---------------------------------------------------------------- texture helpers
 /** Planes that are light sources themselves (screens, marquees, neon signs): drawn unlit and kept out of glow/bloom. */
-const LUMINOUS = /^(screen_|marquee_|arcade_sign$|monitor_screen$)/;
+const LUMINOUS = /^(screen_|marquee_|arcade_sign$|monitor_screen$|window_glass$)/;
+
+/** Printed things in the studio: lit by the room like any paper, no light of their own. */
+const PRINTED = /^(face_|diploma_face$)/;
 
 function applyTexture(mesh: AbstractMesh, tex: BaseTexture, luminous = false) {
   let mat = mesh.material as Material | null;
@@ -581,6 +586,7 @@ function applyTexture(mesh: AbstractMesh, tex: BaseTexture, luminous = false) {
     mesh.material = mat;
   }
   setTexture(mat as PBRMaterial | StandardMaterial, tex, luminous);
+  if (PRINTED.test(mesh.name) && mat instanceof PBRMaterial) mat.emissiveIntensity = 0;
   if (luminous) (mesh.getScene().effectLayers.find((l) => l.getClassName() === "GlowLayer") as GlowLayer | undefined)?.addExcludedMesh(mesh as Mesh);
 }
 function setTexture(mat: PBRMaterial | StandardMaterial, tex: BaseTexture | null, luminous = false) {

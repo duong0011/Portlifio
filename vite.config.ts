@@ -1,8 +1,10 @@
 import { defineConfig } from "vite";
+import { modelHashes } from "./modelHashes.js";
 
 export default defineConfig({
   // GitHub Pages serves the site at https://duong0011.github.io/Portlifio/
   base: "./",
+  define: { __MODEL_HASH__: JSON.stringify(modelHashes()) },
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 4000,

@@ -47,7 +47,7 @@ export async function loadRigs(urls: string[], scene: Scene): Promise<Rigs> {
     try {
       const [box, meta] = await Promise.all([
         LoadAssetContainerAsync(url, scene),
-        fetch(url.replace(/\.glb$/, ".json")).then((r) => r.json() as Promise<Record<string, RigMeta>>),
+        fetch(url.replace(/\.glb(?=\?|$)/, ".json")).then((r) => r.json() as Promise<Record<string, RigMeta>>),
       ]);
       for (const g of box.animationGroups) g.stop();
       for (const [id, m] of Object.entries(meta)) {
