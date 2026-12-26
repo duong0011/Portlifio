@@ -12,7 +12,7 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
-import { SpotLight } from "@babylonjs/core/Lights/spotLight";
+import { STUDIO, studioLights } from "./studioLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -203,7 +203,7 @@ export class World {
       cam = fallback(room, scene);
     }
     this.setupCamera(room, cam);
-    this.setupLights(room);
+    if (room !== "studio") this.setupLights(room);
     // Blender-only preview planes (what the runtime textures will look like) sit on top of the real faces
     for (const n of [...scene.transformNodes, ...scene.meshes]) if (n.name.startsWith("preview_") || n.name.startsWith("Geo_preview_")) n.setEnabled(false);
     this.collectHotspots();
@@ -215,6 +215,7 @@ export class World {
     if (duong && !duongRig) console.error("no rig/duong_studio.glb: Duong stays still");
     this.duong = duong && face && duongRig && scene.getMeshByName("Geo_hs_duong_Hoodie")
       ? rigDuong(scene, duong.node, duong.meshes, new Vector3(face[0], 0, face[2]), duongRig) : null;
+    if (room === "studio") this.highlight = studioLights(scene, mobile);
     this.closeup = new CloseUp(scene, this.camera as ArcRotateCamera, this.canvas, this.hotspots, (id) => this.kindOf(id), {
       freeRect: () => this.freeRect(),
       onMode: (m) => { this.refreshHighlight(); this.onMode(m); },
@@ -322,28 +323,13 @@ export class World {
     }
   }
 
-  private setupLights(room: RoomName) {
+  private setupLights(room: "arcade" | "field") {
     const scene = this.scene!;
-    const node = (n: string) => scene.getTransformNodeByName(n) ?? scene.getMeshByName(n);
     const glow = new GlowLayer("glow", scene, { mainTextureSamples: mobile ? 1 : 4, blurKernelSize: 48 });
     glow.intensity = room === "arcade" ? 0.45 : 0.55;
     let shadows: ShadowGenerator | null = null;
 
-    if (room === "studio") {
-      const hemi = new HemisphericLight("hemi", new Vector3(0.2, 1, 0.3), scene);
-      hemi.intensity = 0.45; hemi.diffuse = new Color3(0.55, 0.62, 0.9); hemi.groundColor = new Color3(0.2, 0.15, 0.12);
-      const at = node("lamp_light")?.getAbsolutePosition() ?? new Vector3(-0.6, 1.3, -1.9);
-      const lamp = new SpotLight("lamp", at, new Vector3(0.25, -1, 0.35).normalize(), 1.6, 2, scene);
-      lamp.diffuse = new Color3(1, 0.78, 0.5); lamp.intensity = 28; lamp.range = 12;
-      const fill = new PointLight("lampFill", at.add(new Vector3(0, -0.1, 0.3)), scene);
-      fill.diffuse = new Color3(1, 0.72, 0.45); fill.intensity = 6; fill.range = 7;
-      const mon = node("monitor_screen")?.getAbsolutePosition();
-      if (mon) { const p = new PointLight("monitor", mon.add(new Vector3(0, 0, 0.4)), scene); p.diffuse = CYAN; p.intensity = 3; p.range = 4; }
-      const win = node("window_glass")?.getAbsolutePosition() ?? new Vector3(1.6, 1.6, -2.5);
-      const moon = new DirectionalLight("moon", new Vector3(-0.35, -0.6, 0.72).normalize(), scene);
-      moon.position = win.add(new Vector3(2, 3, -4)); moon.diffuse = new Color3(0.55, 0.65, 1); moon.intensity = 1.1;
-      shadows = new ShadowGenerator(mobile ? 1024 : 2048, lamp);
-    } else if (room === "arcade") {
+    if (room === "arcade") {
       const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0.2), scene);
       hemi.intensity = 0.35; hemi.diffuse = new Color3(0.6, 0.45, 0.95); hemi.groundColor = new Color3(0.12, 0.05, 0.18);
       for (const [x, col] of [[-3, new Color3(1, 0.42, 0.84)], [0, new Color3(0.35, 0.82, 1)], [3, new Color3(1, 0.42, 0.84)]] as const) {
@@ -452,6 +438,7 @@ export class World {
       if (!h.node.isEnabled()) continue;
       const seen = this.state.seen.includes(id);
       let c = seen ? WHITE.scale(0.55) : AMBER.scale(0.8);
+      if (this.room === "studio") c.scaleInPlace(STUDIO.idleOutline);
       if (id === this.selected) c = CYAN;
       if (id === this.hovered) c = seen ? WHITE : AMBER;
       for (const m of h.meshes) if (m instanceof Mesh && m.isEnabled()) hl.addMesh(m, c);
