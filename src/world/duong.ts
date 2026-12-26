@@ -23,6 +23,8 @@ const SWIVEL = V(-0.08, 0, 0.075);
 const BODY = /^Geo_hs_duong_(Hoodie|Pants|Skin_soft|White_soft)$/;
 /** Between the keyboard and his lap the forearms rise this much (radians, halfway), clear of the desk's edge. */
 const DESK_LIFT = 0.62;
+/** A blink: seconds to shut, stay shut and open again; the wait between two (from, to); how often a second follows. */
+const BLINK = { shut: 0.09, hold: 0.04, open: 0.19, wait: [2, 5], twice: 0.12 };
 /** His shoes on the floor (hs_duong's space, x and z): the steel islands there are theirs, not the chair's. */
 const SHOES = [V(0.345, 0, -0.387), V(0.512, 0, -0.133)];
 
@@ -82,6 +84,19 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
     return b;
   });
   const lift = new Quaternion();
+  // his eyelids (duong_lids) are shape keys lid1..lid3, a third, two thirds and all the way down, so they follow the
+  // eyeball's curve; he blinks on his own clock, whatever clip plays
+  const lids = actor.meshes.flatMap((m) => m.morphTargetManager ? [m.morphTargetManager] : []);
+  if (!lids.length || lids.some((l) => l.numTargets !== 3)) throw new Error("rigDuong: no eyelid shape keys in duong_studio.glb");
+  for (const l of lids) l.optimizeInfluencers = false;   // or each change in how many keys are on recompiles the shader mid-blink
+  const BLINK_END = BLINK.shut + BLINK.hold + BLINK.open;
+  let blink = -1;   // seconds into the blink; below 0: until the next
+  const blinkBy = (dt: number) => {
+    blink += dt;
+    if (blink >= BLINK_END) blink = Math.random() < BLINK.twice ? -0.1 : -(BLINK.wait[0] + Math.random() * (BLINK.wait[1] - BLINK.wait[0]));
+    const down = blink <= 0 || reduced ? 0 : smooth(Math.min(1, blink / BLINK.shut, (BLINK_END - blink) / BLINK.open)) * 3;
+    for (const l of lids) for (let i = 0; i < 3; i++) l.getTarget(i).influence = Math.max(0, 1 - Math.abs(down - i - 1));
+  };
   const mixer = new Mixer();
   mixer.play("Type", 0);
   // the hello, and the way back: what plays when (seconds since it began)
@@ -107,6 +122,7 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
     mixer.update(reduced ? 10 : dt);
     const layers = mixer.layers();
     actor.apply(layers);
+    blinkBy(dt);
     // hands leaving or reaching the keyboard: a straight blend would take them through the desk's edge
     const weight = (clip: string) => layers.reduce((w, l) => l.clip === clip ? w + l.w : w, 0);
     const between = weight("Type") * weight("Sit");
