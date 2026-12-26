@@ -29,7 +29,7 @@ export const painters = {
     return null;
   },
   poster: (slug) => screenPoster(slug),
-  video: (slug) => screenVideo(slug),
+  video: (slug) => (PLAYABLES.find((p) => p.slug === slug)?.game ? null : screenVideo(slug)),   // a game: its poster stays on
 
   paint(name, ctx, w, h, state) {
     if (name === "monitor_screen") return monitor(ctx, w, h, state);
@@ -40,7 +40,7 @@ export const painters = {
     if (name === "arcade_sign") return sign(ctx, w, h, "DUONG'S ARCADE", "playable ads built in Unity", "#5ad1ff");
     if (name.startsWith("marquee_")) {
       const i = PLAYABLES.findIndex((p) => p.slug === name.slice(8));
-      return i >= 0 && marquee(ctx, w, h, PLAYABLES[i].short, MARQUEE[i % MARQUEE.length]);
+      return i >= 0 && marquee(ctx, w, h, PLAYABLES[i].short, MARQUEE[i % MARQUEE.length], PLAYABLES[i].game ? "▶ PLAY" : "▶ WATCH");
     }
     return false;
   },
@@ -128,12 +128,12 @@ function sign(ctx, w, h, title, sub, color) {
   return true;
 }
 
-function marquee(ctx, w, h, text, color) {
+function marquee(ctx, w, h, text, color, call) {
   ctx.fillStyle = "#14082a"; ctx.fillRect(0, 0, w, h);
   ctx.textAlign = "center"; ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 24;
   fitText(ctx, text, w * 0.9, h * 0.5); ctx.fillText(text, w / 2, h * 0.5);
   ctx.shadowBlur = 0; ctx.fillStyle = "#ffffff";
-  ctx.font = FONT(700, h * 0.2, "Inter"); ctx.fillText("▶ WATCH", w / 2, h * 0.86);
+  ctx.font = FONT(700, h * 0.2, "Inter"); ctx.fillText(call, w / 2, h * 0.86);
   ctx.textAlign = "left";
   return true;
 }

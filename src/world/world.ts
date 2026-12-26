@@ -85,7 +85,8 @@ export interface Painters {
   size(name: string): [number, number] | null;
   /** Poster image for an arcade screen. */
   poster(slug: string): string;
-  video(slug: string): string;
+  /** What the cabinet's screen plays on hover; null = nothing, the poster stays. */
+  video(slug: string): string | null;
 }
 
 const AMBER = new Color3(1, 0.71, 0.28), WHITE = new Color3(0.82, 0.86, 0.95), CYAN = new Color3(0.35, 0.82, 1);
@@ -552,8 +553,9 @@ export class World {
     if (!slug || this.video) return;
     const mesh = scene.getMeshByName("screen_" + slug);
     const mat = mesh?.material as PBRMaterial | StandardMaterial | undefined;
-    if (!mesh || !mat) return;
-    const tex = new VideoTexture("vid_" + slug, this.painters.video(slug), scene, false, false, Texture.BILINEAR_SAMPLINGMODE,
+    const src = this.painters.video(slug);
+    if (!mesh || !mat || !src) return;
+    const tex = new VideoTexture("vid_" + slug, src, scene, false, false, Texture.BILINEAR_SAMPLINGMODE,
       { autoPlay: true, loop: true, muted: true, autoUpdateTexture: true });
     tex.vScale = -1; tex.vOffset = 1;   // video frames upload flipped relative to the poster image
     this.video = { slug, tex, prev: getTexture(mat), mat };

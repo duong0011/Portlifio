@@ -183,7 +183,7 @@ function greet(name) {
   if (name === "field" && mobileView()) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
-    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Hover to preview, click to watch."
+    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Click one to watch it, or his game to play it."
     : "Tonight is Tết Bên Sông. Walk with W A S D, make a paper lantern at the fair and set it on the river at midnight!"), 450);
 }
 
@@ -269,6 +269,7 @@ function activate(id) {
     // walk up to the cabinet, then the video
     const p = PLAYABLES.find((x) => "play-" + x.slug === id);
     world.preview(null);
+    if (p.game) return openGame();
     // a beat at the cabinet before the video covers it
     return world.focus(id).then(() => new Promise((r) => setTimeout(r, reduced ? 0 : 220)))
       .then(() => { if (world.closeup?.current === id) openPlayer(p); });
@@ -318,24 +319,27 @@ dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
 pv.addEventListener("contextmenu", (e) => e.preventDefault());   // no "Save video as…"
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
 
-/* ------------------------------------------------------------------ ABYSS HARVEST (the studio's window) */
+/* ------------------------------------------------------------------ ABYSS HARVEST (the studio's window, its Arcade cabinet) */
 
 // The game's own web build, encrypted (public/games/abyss-harvest; its loader plays only inside this open dialog), in a
 // dialog over the whole screen, sized like a phone on it (game.css). The frame exists only while it is open, so closing it stops the game's sound and drawing; the 3D
-// room behind it pauses meanwhile. The way there and back is the window's flight (as it was to the field).
-const gameDlg = $("#game");
+// room behind it pauses meanwhile. The way there and back is the window's flight (as it was to the field), or in the Arcade
+// the walk up to its cabinet.
+const gameDlg = $("#game"), CABINET = "play-abyss-harvest";
 async function openGame() {
   if (going || gameDlg.open) return;
-  sfx("whoosh");
+  const arcade = sceneName === "arcade";
+  sfx(arcade ? "open" : "whoosh");
   closePanel();
   going = (async () => {
     await world.settle();
-    await world.leaveFor("field");
+    await (arcade ? world.focus(CABINET) : world.leaveFor("field"));
     fade.textContent = "";
-    fade.className = "on sky";
+    fade.className = arcade ? "on door" : "on sky";
     await new Promise((r) => setTimeout(r, reduced ? 0 : 420));
   })();
   try { await going; } finally { going = null; }
+  markSeen(CABINET);
   const frame = document.createElement("iframe");
   frame.title = "Abyss Harvest";
   frame.allow = "autoplay; fullscreen; gamepad; screen-wake-lock";
@@ -351,7 +355,7 @@ function closeGame() {
   gameDlg.close();
   world.paused = false;
   fade.classList.remove("on");
-  world.arriveFrom("field");
+  if (sceneName === "arcade") leaveCloseUp(); else world.arriveFrom("field");
 }
 $("#game-back").addEventListener("click", closeGame);
 gameDlg.addEventListener("cancel", (e) => { e.preventDefault(); closeGame(); });
@@ -384,7 +388,7 @@ function hintText() {
   const next = HINTS.find(([id]) => !has("seen", id));
   if (next) return next[1];
   const play = PLAYABLES.find((p) => !has("seen", "play-" + p.slug));
-  if (play) return `Still unwatched in the Arcade: ${play.title}.`;
+  if (play) return `Still ${play.game ? "unplayed" : "unwatched"} in the Arcade: ${play.title}.`;
   return "You've seen everything. Go through the window to play Abyss Harvest, or grab the CV from the printer.";
 }
 
@@ -434,15 +438,16 @@ function row(attrs, title, sub, seenId) {
   const done = seenId && has("seen", seenId);
   return `<button class="dir-row" ${attrs}><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>${done ? "✓" : "›"}</i></button>`;
 }
+const ADS = PLAYABLES.filter((p) => !p.game);   // the ones with a video
 function menuHTML() {
   return `<div class="dir-quick">
-      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${PLAYABLES.length} game videos</small></button>
+      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${ADS.length} videos, 1 game</small></button>
       <button class="dir-q" data-game><b>🎮 Abyss Harvest</b><small>Play my game</small></button>
       <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
       <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>
     </div>
-    <section class="comp"><h3>Playable ads <i>(7 videos)</i></h3>
-      ${PLAYABLES.map((p) => row(`data-play="${p.slug}"`, p.title, "Watch the video", "play-" + p.slug)).join("")}
+    <section class="comp"><h3>Playable ads <i>(${ADS.length} videos)</i></h3>
+      ${ADS.map((p) => row(`data-play="${p.slug}"`, p.title, "Watch the video", "play-" + p.slug)).join("")}
     </section>
     <section class="comp"><h3>About</h3>
       ${row('data-open="about"', "About Duong", "Summary, location, languages", "duong")}
@@ -457,7 +462,7 @@ function menuHTML() {
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
     </section>
     <section class="comp"><h3>Game</h3>
-      ${row("data-game", "Abyss Harvest", "My survivor-like game, played in your browser")}
+      ${row("data-game", "Abyss Harvest", "My survivor-like game, played in your browser", CABINET)}
     </section>
     <button class="reset" id="reset">Reset explored marks</button>`;
 }
@@ -600,7 +605,8 @@ addEventListener("keydown", (e) => {
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
 renderProgress();
-go(TET ? "field" : "studio");
+const PLAY = QUERY.has("play");   // the plain profile's Abyss Harvest card: straight into the game
+go(TET ? "field" : "studio").then(() => { if (PLAY) openGame(); });
 poke();
 const intro = $("#intro");
 function closeIntro(then) {
@@ -618,6 +624,7 @@ $("#intro-menu").addEventListener("click", () => closeIntro(() => openPanel("men
 intro.addEventListener("cancel", (e) => { e.preventDefault(); $("#intro-start").click(); });
 
 setTimeout(() => {
+  if (PLAY) return;
   if (!state.intro) intro.showModal();
   else speak("Welcome back! " + hintText());
 }, 400);

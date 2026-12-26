@@ -33,14 +33,15 @@ function card(p) {
   el.type = "button";
   el.innerHTML = `
     <div class="thumb">
-      <video muted loop playsinline preload="none" poster="${poster(p.slug)}" src="${video(p.slug)}"></video>
+      ${p.game ? `<img src="${poster(p.slug)}" alt="">` : `<video muted loop playsinline preload="none" poster="${poster(p.slug)}" src="${video(p.slug)}"></video>`}
       <span class="play" aria-hidden="true">▶</span>
     </div>
     <div class="meta">
       <h3>${esc(p.title)}</h3>
       <p>${esc(p.desc)}</p>
-      <div class="tags"><span>Playable Ad</span><span>Unity</span></div>
+      <div class="tags"><span>${p.game ? "Play in the browser" : "Playable Ad"}</span><span>Unity</span></div>
     </div>`;
+  if (p.game) { el.addEventListener("click", () => { location.href = "./?play"; }); return el; }
   const vid = el.querySelector("video");
   el.addEventListener("mouseenter", () => { if (matchMedia("(hover:hover)").matches) vid.play().catch(() => {}); });
   el.addEventListener("mouseleave", () => vid.pause());
