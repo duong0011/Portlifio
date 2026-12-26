@@ -66,8 +66,13 @@
 
   <dialog id="player" aria-labelledby="player-title">
     <button class="close" aria-label="Close">✕</button>
-    <div class="cab-frame"><video id="player-video" controls playsinline></video></div>
+    <div class="cab-frame"><video id="player-video" controls controlslist="nodownload" disablepictureinpicture playsinline></video></div>
     <div class="player-info"><h3 id="player-title"></h3><p id="player-desc"></p></div>
+  </dialog>
+
+  <dialog id="game" aria-label="Abyss Harvest">
+    <div class="game-bar"><button class="chip" id="game-back">← Studio</button><b>Abyss Harvest</b></div>
+    <div id="game-stage"></div>
   </dialog>
 
   <dialog id="intro" aria-labelledby="intro-title">

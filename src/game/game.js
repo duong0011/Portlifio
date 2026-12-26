@@ -91,6 +91,9 @@ let fair = null;
 const QUERY = new URLSearchParams(location.search);
 const BLOCKOUT = QUERY.has("blockout");
 const FESTIVAL = !QUERY.has("nofestival");
+// Tết Bên Sông is put away (Owen, 2026-12-26): the window and the menu open Abyss Harvest instead, and nothing on the
+// site leads to the field. Its code stays; ?tet starts in it.
+const TET = QUERY.has("tet") || BLOCKOUT;
 let blockout = null, stage = null, festival = null;
 // with the festival the fishing spot gives way to the lantern pier (GDD v2: "chỗ câu cá chuyển thành bến hoa đăng"), and
 // the fair's darts and ring toss booths play the festival's A03 and A04
@@ -191,7 +194,7 @@ setTimeout(() => hint?.classList.add("gone"), 9000);
 /* ------------------------------------------------------------------ LABELS */
 
 const BELOW = new Set(["badge-iit"]);
-// no name tag on the window: it stays clickable (outline, hover) and the menu still lists Tết Bên Sông
+// no name tag on the window: it stays clickable (outline, hover) and the menu lists its game, Abyss Harvest
 const NO_LABEL = new Set(["window"]);
 const labelEls = new Map();
 
@@ -284,7 +287,7 @@ function activate(id) {
     case "education": openPanel("education"); return world.focus(id);
     case "phone": openPanel("contact"); return world.inspect(id);
     case "door": return go("arcade");
-    case "window": return go("field");
+    case "window": return openGame();
     case "exit": return go("studio");
     case "printer":
       closePanel();
@@ -312,7 +315,46 @@ function openPlayer(p) {
 function closePlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); leaveCloseUp(); }
 dlg.querySelector(".close").addEventListener("click", closePlayer);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
+pv.addEventListener("contextmenu", (e) => e.preventDefault());   // no "Save video as…"
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
+
+/* ------------------------------------------------------------------ ABYSS HARVEST (the studio's window) */
+
+// The game's own web build, encrypted (public/games/abyss-harvest; its loader plays only inside this open dialog), in a
+// dialog over the whole screen, sized like a phone on it (game.css). The frame exists only while it is open, so closing it stops the game's sound and drawing; the 3D
+// room behind it pauses meanwhile. The way there and back is the window's flight (as it was to the field).
+const gameDlg = $("#game");
+async function openGame() {
+  if (going || gameDlg.open) return;
+  sfx("whoosh");
+  closePanel();
+  going = (async () => {
+    await world.settle();
+    await world.leaveFor("field");
+    fade.textContent = "";
+    fade.className = "on sky";
+    await new Promise((r) => setTimeout(r, reduced ? 0 : 420));
+  })();
+  try { await going; } finally { going = null; }
+  const frame = document.createElement("iframe");
+  frame.title = "Abyss Harvest";
+  frame.allow = "autoplay; fullscreen; gamepad; screen-wake-lock";
+  frame.src = "games/abyss-harvest/index.html";
+  frame.addEventListener("load", () => frame.contentWindow?.focus());   // the keys go to the game
+  $("#game-stage").replaceChildren(frame);
+  clearTimeout(bubbleTimer); bubble.hidden = true;
+  gameDlg.showModal();
+  world.paused = true;
+}
+function closeGame() {
+  $("#game-stage").replaceChildren();
+  gameDlg.close();
+  world.paused = false;
+  fade.classList.remove("on");
+  world.arriveFrom("field");
+}
+$("#game-back").addEventListener("click", closeGame);
+gameDlg.addEventListener("cancel", (e) => { e.preventDefault(); closeGame(); });
 
 /* ------------------------------------------------------------------ FIELD */
 
@@ -343,7 +385,7 @@ function hintText() {
   if (next) return next[1];
   const play = PLAYABLES.find((p) => !has("seen", "play-" + p.slug));
   if (play) return `Still unwatched in the Arcade: ${play.title}.`;
-  return "You've seen everything. Go through the window to play Tết Bên Sông, or grab the CV from the printer.";
+  return "You've seen everything. Go through the window to play Abyss Harvest, or grab the CV from the printer.";
 }
 
 /* ------------------------------------------------------------------ PANEL */
@@ -395,7 +437,7 @@ function row(attrs, title, sub, seenId) {
 function menuHTML() {
   return `<div class="dir-quick">
       <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${PLAYABLES.length} game videos</small></button>
-      <button class="dir-q" data-go="field"><b>🏮 Tết Bên Sông</b><small>3D game</small></button>
+      <button class="dir-q" data-game><b>🎮 Abyss Harvest</b><small>Play my game</small></button>
       <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
       <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>
     </div>
@@ -415,7 +457,7 @@ function menuHTML() {
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
     </section>
     <section class="comp"><h3>Game</h3>
-      ${row('data-go="field"', "Tết Bên Sông", "A riverside Tết fair at night, played in your browser")}
+      ${row("data-game", "Abyss Harvest", "My survivor-like game, played in your browser")}
     </section>
     <button class="reset" id="reset">Reset explored marks</button>`;
 }
@@ -461,6 +503,7 @@ panelBody.addEventListener("click", (e) => {
   const t = e.target;
   const r = t.closest(".dir-row, .dir-q");
   if (r?.dataset.open) { leaveCloseUp(); return openPanel(r.dataset.open); }
+  if (r?.hasAttribute("data-game")) return openGame();
   if (r?.dataset.go) { closePanel(); return go(r.dataset.go); }
   if (r?.dataset.href) { window.open(r.dataset.href, "_blank", "noopener"); return; }
   if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
@@ -505,7 +548,7 @@ let idleTimer = 0;
 function poke() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (currentPanel || dlg.open || intro.open || !bubble.hidden || going) return;
+    if (currentPanel || dlg.open || gameDlg.open || intro.open || !bubble.hidden || going) return;
     speak(hintText());
   }, 15000);
 }
@@ -557,7 +600,7 @@ addEventListener("keydown", (e) => {
 state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
 renderProgress();
-go(BLOCKOUT ? "field" : "studio");
+go(TET ? "field" : "studio");
 poke();
 const intro = $("#intro");
 function closeIntro(then) {

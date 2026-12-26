@@ -242,6 +242,25 @@ dialog .close {
   border: 2px solid #ff6ad5; background: #171230; color: #fff; font-size: 16px; cursor: pointer;
 }
 
+/* ---------- ABYSS HARVEST (a phone in the middle of the screen; on a real phone, the whole screen. The bar sits above the
+   game, never over its own buttons) ---------- */
+dialog#game { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #14101f; overflow: hidden; }
+dialog#game[open] { display: flex; flex-direction: column; }
+.game-bar { flex: none; display: flex; align-items: center; gap: 12px; padding: max(6px, env(safe-area-inset-top)) 12px 6px; background: #0d0a16; font-size: 13px; }
+#game-stage { flex: 1; min-height: 0; }
+#game-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (min-width: 721px) and (min-height: 521px) {
+  dialog#game { background: radial-gradient(80% 70% at 50% 50%, #2c2350, #14101f 60%, #0b0813); }
+  .game-bar { background: none; }
+  #game-stage { display: grid; place-items: center; padding: 4px 16px 18px; }
+  /* 390 x 844 (an iPhone's points) inside a 10 px bezel, smaller when the window is lower */
+  #game-stage iframe {
+    box-sizing: content-box; height: min(844px, 100dvh - 90px); width: auto; aspect-ratio: 390 / 844;
+    border: 10px solid #08070c; border-radius: 46px; background: #14101f;
+    box-shadow: 0 0 0 2px #3d3560, 0 24px 70px rgba(0, 0, 0, .6);
+  }
+}
+
 /* ---------- ENDING ---------- */
 .ending-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
 

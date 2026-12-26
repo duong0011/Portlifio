@@ -162,11 +162,14 @@ export class World {
     let failed = false;
     this.engine.runRenderLoop(() => {
       const scene = this.scene;
-      if (!scene?.activeCamera) return;   // a room is still loading
+      if (this.paused || !scene?.activeCamera) return;   // covered by a game, or a room is still loading
       try { scene.render(); }
       catch (e) { if (!failed) { failed = true; console.error(e); } }   // never let one bad frame stop the loop
     });
   }
+
+  /** Stop drawing while something covers the whole screen (Abyss Harvest, game.js). */
+  paused = false;
 
   // ---------------------------------------------------------------- rooms
   async enter(room: RoomName, state: WorldState) {
