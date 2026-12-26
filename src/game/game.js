@@ -1,7 +1,7 @@
 import { PROFILE, EXPERIENCE, SKILLS, EDUCATION, PLAYABLES, video, poster } from "../data/content.js";
 import { HOTSPOTS, SHORT } from "./hotspots.js";
 import { painters } from "./painters.js";
-import { sfx, setSound } from "./sound.js";
+import { sfx, setSound, wakeSound } from "./sound.js";
 import { World } from "../world/world";
 import { BOOTH_GROUND, createFair, SPOTS } from "../world/fair";
 import { openMiniGame, closeMiniGame, loadBest } from "./minigames.js";
@@ -20,7 +20,7 @@ const EXPLORABLE = ["duong", "badge-supercent", "badge-iit", "badge-maru", "book
 /* ------------------------------------------------------------------ STATE */
 
 const KEY = "ttd-game-v1";
-const fresh = () => ({ seen: [], intro: false, sound: false, labels: true, greeted: [] });
+const fresh = () => ({ seen: [], intro: false, muted: false, labels: true, greeted: [] });
 let state = (() => {
   try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return fresh(); }
 })();
@@ -41,7 +41,7 @@ const mobileView = () => innerWidth < innerHeight;
 
 world.knows = (id) => id in HOTSPOTS;   // GLB nodes the portfolio no longer uses stay plain props
 world.onActivate = (id) => activate(id);
-world.onMiss = () => { closePanel(); leaveCloseUp(); };
+world.onMiss = () => dismiss();
 
 // Small things you can pick up get the Item Inspection close-up; everything else that stays put gets a camera zoom.
 const PICK = new Set(["badge-supercent", "badge-iit", "badge-maru", "phone"]);
@@ -66,16 +66,34 @@ inspectBar.hidden = true;
 inspectBar.innerHTML = `<span class="ib-tip"></span><button class="chip ib-back"></button>`;
 document.body.appendChild(inspectBar);
 world.onMode = (m) => {
+  if (m === "focus") sfx("glide");
+  if (m === "room" && document.body.dataset.mode === "inspect") sfx("place");   // back on its spot
   document.body.dataset.mode = m;
   inspectBar.hidden = m !== "inspect" && m !== "focus";
   const coarse = matchMedia("(pointer: coarse)").matches;
   inspectBar.querySelector(".ib-tip").textContent = m === "inspect" ? (coarse ? "Drag to turn it" : "Drag to turn it · scroll to bring it closer") : "";
   inspectBar.querySelector(".ib-back").textContent = m === "inspect" ? "Put it back" : "← Step back";
 };
-inspectBar.querySelector(".ib-back").addEventListener("click", () => { closePanel(); leaveCloseUp(); });
+inspectBar.querySelector(".ib-back").addEventListener("click", () => dismiss());
 /** Out of a close-up: the item goes back to its spot, the camera back to the room view. */
 function leaveCloseUp() { world.settle(); world.hello(false); }
+/** The visitor closes what is open (✕, Esc, a click beside it). */
+function dismiss() {
+  if (currentPanel || world.closeup?.mode === "focus") sfx("close");
+  closePanel();
+  leaveCloseUp();
+}
+// a held thing rustles as it is turned (closeup.ts does the turning)
+let turning = null;
+canvas.addEventListener("pointerdown", (e) => { turning = world.closeup?.mode === "inspect" ? { x: e.clientX, y: e.clientY } : null; });
+addEventListener("pointermove", (e) => {
+  if (!turning || Math.hypot(e.clientX - turning.x, e.clientY - turning.y) < 70) return;
+  turning = { x: e.clientX, y: e.clientY };
+  sfx("turn");
+});
+["pointerup", "pointercancel"].forEach((ev) => addEventListener(ev, () => { turning = null; }));
 world.onHover = (id) => {
+  if (id && canHover) sfx("hover");
   labelEls.forEach((d, k) => d.classList.toggle("near", k === id));
   if (canHover) world.preview(id?.startsWith("play-") ? id.slice(5) : null);
 };
@@ -217,7 +235,7 @@ function renderLabels() {
     d.setAttribute("aria-label", HOTSPOTS[id]);
     d.style.visibility = "hidden";
     d.addEventListener("click", () => activate(id));
-    d.addEventListener("pointerenter", () => { if (canHover && id.startsWith("play-")) world.preview(id.slice(5)); });
+    d.addEventListener("pointerenter", () => { if (canHover) sfx("hover"); if (canHover && id.startsWith("play-")) world.preview(id.slice(5)); });
     d.addEventListener("pointerleave", () => world.preview(null));
     labelClass(id, d);
     labelsEl.appendChild(d);
@@ -261,8 +279,13 @@ function markSeen(id) {
   syncWorld();
 }
 
+/** What each thing in the studio sounds like when clicked (sound.js); the arcade's cabinets keep their button blip. */
+const OBJECT_SOUND = {
+  duong: "chair", "badge-supercent": "badge", "badge-iit": "badge", "badge-maru": "badge", bookshelf: "book",
+  education: "frame", phone: "phone", printer: "printer", door: "latch", window: "latch", exit: "latch",
+};
 function activate(id) {
-  sfx("click");
+  sfx(OBJECT_SOUND[id] ?? "click");
   if (!has("seen", id) && !EXPLORABLE.includes(id)) markSeen(id);
 
   if (id.startsWith("play-")) {
@@ -313,7 +336,7 @@ function openPlayer(p) {
   sfx("open");
   pv.play().catch(() => {});
 }
-function closePlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); leaveCloseUp(); }
+function closePlayer() { sfx("close"); pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); leaveCloseUp(); }
 dlg.querySelector(".close").addEventListener("click", closePlayer);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
 pv.addEventListener("contextmenu", (e) => e.preventDefault());   // no "Save video as…"
@@ -351,6 +374,7 @@ async function openGame() {
   world.paused = true;
 }
 function closeGame() {
+  sfx("close");
   $("#game-stage").replaceChildren();
   gameDlg.close();
   world.paused = false;
@@ -478,7 +502,7 @@ function openPanel(kind) {
     const seenId = { about: "duong", skills: "bookshelf", education: "education", contact: "phone" }[kind];
     if (seenId) markSeen(seenId);
   }
-  if (currentPanel !== kind) sfx("open");
+  if (currentPanel !== kind) sfx("panel");
   currentPanel = kind;
   clearTimeout(bubbleTimer); bubble.hidden = true;
   document.body.classList.add("panel-open");
@@ -502,7 +526,7 @@ function closePanel() {
   world.setSelected(null);
   refreshLabels();
 }
-panel.querySelector(".panel-close").addEventListener("click", () => { closePanel(); look.resume(); });
+panel.querySelector(".panel-close").addEventListener("click", () => { dismiss(); look.resume(); });
 
 panelBody.addEventListener("click", (e) => {
   const t = e.target;
@@ -514,13 +538,13 @@ panelBody.addEventListener("click", (e) => {
   if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
   if (t.closest("[data-go]")) { const to = t.closest("[data-go]").dataset.go; closePanel(); return go(to); }
   if (t.id === "copy-mail") {
-    navigator.clipboard?.writeText(PROFILE.email).then(() => { t.textContent = "Copied ✓"; }, () => { t.textContent = PROFILE.email; });
+    navigator.clipboard?.writeText(PROFILE.email).then(() => { sfx("copy"); t.textContent = "Copied ✓"; }, () => { t.textContent = PROFILE.email; });
     return;
   }
   if (t.id === "reset") {
     if (!confirm("Clear the explored marks?")) return;
-    const sound = state.sound;
-    state = { ...fresh(), intro: true, sound };
+    const muted = state.muted;
+    state = { ...fresh(), intro: true, muted };
     save();
     closePanel();
     renderProgress(); syncWorld(); refreshLabels();
@@ -532,13 +556,13 @@ panelBody.addEventListener("click", (e) => {
 
 const bubble = $("#bubble"), duck = $("#duckie");
 let bubbleTimer = 0, bubbleAction = null;
-function speak(html, { who = "Duckie", action = null, ms = 0 } = {}) {
+function speak(html, { who = "Duckie", action = null, ms = 0, quiet = false } = {}) {
   clearTimeout(bubbleTimer);
   bubbleAction = action;
   bubble.innerHTML = `<b>${who}</b>${html}${action ? `<br><button class="bubble-btn">${esc(action.label)}</button>` : ""}`;
   bubble.hidden = false;
   if (who === "Duckie") {
-    sfx("quack");
+    if (!quiet) sfx("quack");
     duck.classList.remove("hop"); void duck.offsetWidth; duck.classList.add("hop");
   }
   const text = bubble.textContent.length;
@@ -554,7 +578,7 @@ function poke() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     if (currentPanel || dlg.open || gameDlg.open || intro.open || !bubble.hidden || going) return;
-    speak(hintText());
+    speak(hintText(), { quiet: true });   // nobody asked: no quack
   }, 15000);
 }
 ["pointerdown", "keydown"].forEach((ev) => addEventListener(ev, poke, { passive: true }));
@@ -568,14 +592,26 @@ $("#progress").addEventListener("click", () => openPanel("menu"));
 document.body.classList.add("show-hs");
 const soundBtn = $("#btn-sound");
 function paintSound() {
-  soundBtn.setAttribute("aria-pressed", String(state.sound));
-  soundBtn.textContent = state.sound ? "Sound on" : "Sound off";
+  soundBtn.setAttribute("aria-pressed", String(!state.muted));
+  soundBtn.textContent = state.muted ? "Sound off" : "Sound on";
 }
 soundBtn.addEventListener("click", () => {
-  state.sound = setSound(!state.sound); save();
+  state.muted = !state.muted; save();
+  setSound(!state.muted);
   paintSound();
-  sfx("pickup");
+  sfx("copy");
 });
+// Sound is on from the visitor's first click or key (browsers refuse it before one) and stays off once switched off.
+if (state.muted) setSound(false);
+["pointerdown", "pointerup", "keydown"].forEach((ev) => addEventListener(ev, () => {
+  if (navigator.userActivation?.isActive !== false) wakeSound();
+}, { capture: true, passive: true }));
+// every button and link of the page's own interface taps, but for the ones that make a sound of their own
+const TAPS = ".hud-top, .hud-bottom, #panel, #intro, #bubble";
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("button, a");
+  if (b?.closest(TAPS) && !b.matches("#btn-sound, .panel-close")) sfx("tap");
+}, true);
 
 // Mouse look on the field (world/pointerLock.ts): the pointer locked to the canvas turns the camera; Esc (the browser
 // lets go of the lock) goes straight back to the studio, as does Esc with nothing to close (Owen: the main screen, not
@@ -595,14 +631,12 @@ const look = createLookLock({
 if (import.meta.env.DEV) window.__look = look;
 
 addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || dlg.open) return;
-  closePanel();
-  leaveCloseUp();
+  if (e.key !== "Escape" || dlg.open || gameDlg.open) return;   // the dialogs close themselves
+  dismiss();
 });
 
 /* ------------------------------------------------------------------ BOOT */
 
-state.sound = false; // browsers need a click before audio; the player turns it on each visit
 paintSound();
 renderProgress();
 const PLAY = QUERY.has("play");   // the plain profile's Abyss Harvest card: straight into the game
