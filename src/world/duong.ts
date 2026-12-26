@@ -1,6 +1,6 @@
 // Duong says hello: click him and his office chair swivels round to the camera, he stands up, waves with his right
 // hand, then puts both hands on his hips; when the close-up ends he sits back down and the chair turns back to his desk.
-// His body is rigged and keyframed in Blender (blender-rig/S: rig/duong_studio.glb, in hs_duong's space): Type at the
+// His body is modelled, rigged and keyframed in Blender (blender-rig/S2: rig/duong_studio.glb, in hs_duong's space): Type at the
 // desk, Sit, StandUp, Wave, HandsOnHips, SitDown. studio.glb's own meshes of him are hidden (and the metal bits of his
 // shoes, which sit in the chair's steel mesh, cut out of it); the chair swivels here, carrying him round with it.
 
@@ -21,6 +21,8 @@ const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const SWIVEL = V(-0.08, 0, 0.075);
 /** His materials in studio.glb (the rest under hs_duong, but his head, is the chair). */
 const BODY = /^Geo_hs_duong_(Hoodie|Pants|Skin_soft|White_soft)$/;
+/** Between the keyboard and his lap the forearms rise this much (radians, halfway), clear of the desk's edge. */
+const DESK_LIFT = 0.62;
 /** His shoes on the floor (hs_duong's space, x and z): the steel islands there are theirs, not the chair's. */
 const SHOES = [V(0.345, 0, -0.387), V(0.512, 0, -0.133)];
 
@@ -50,7 +52,7 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
   if (steel instanceof Mesh) for (const piece of cutIslands(steel, (c) => c.y < -0.84 && SHOES.some((s) => Math.hypot(c.x - s.x, c.z - s.z) < 0.1) ? "shoe" : null).values()) piece.dispose();
   else console.error("rigDuong: no Geo_hs_duong_Steel_soft (studio.glb changed?); his shoes show twice");
 
-  // him: the rigged body in hs_duong's space, on studio.glb's own materials
+  // him: the rigged body in hs_duong's space, on its own DS_* materials (a PF_* one would take studio.glb's)
   const actor = new Actor(rig, scene, "duong_rig", { parent: swivel, material: "keep" });
   actor.root.position.copyFrom(SWIVEL.scale(-1));
   const byName = new Map<string, Material>();
@@ -74,11 +76,17 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
   let turn = yaw(faceDir.x, faceDir.z) - yaw(f[0], -f[1]);
   turn = Math.atan2(Math.sin(turn), Math.cos(turn));
 
+  const forearms = ["forearm.L", "forearm.R"].map((n) => {
+    const b = actor.bones.get(n);
+    if (!b) throw new Error(`rigDuong: no ${n} bone in duong_studio.glb`);
+    return b;
+  });
+  const lift = new Quaternion();
   const mixer = new Mixer();
   mixer.play("Type", 0);
   // the hello, and the way back: what plays when (seconds since it began)
-  const STAND = rig.clips.get("StandUp")!.duration, SIT = rig.clips.get("SitDown")!.duration;
-  const HELLO: [number, string, number][] = [[0, "Sit", 0.35], [0.7, "StandUp", 0.2], [0.7 + STAND, "Wave", 0.35], [3.9, "HandsOnHips", 0.4]];
+  const STAND = rig.clips.get("StandUp")!.duration, SIT = rig.clips.get("SitDown")!.duration, WAVE = rig.clips.get("Wave")!.duration;
+  const HELLO: [number, string, number][] = [[0, "Sit", 0.35], [0.7, "StandUp", 0.2], [0.7 + STAND, "Wave", 0.35], [0.7 + STAND + WAVE, "HandsOnHips", 0.4]];
   let mode: "desk" | "hello" | "back" = "desk", e = 0, spin = 0, standing = false, back: [number, string, number][] = [];
 
   scene.onBeforeRenderObservable.add(() => {
@@ -97,19 +105,29 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
     }
     if (reduced) spin = mode === "hello" ? 1 : mode === "back" ? 0 : spin;
     mixer.update(reduced ? 10 : dt);
-    actor.apply(mixer.layers());
+    const layers = mixer.layers();
+    actor.apply(layers);
+    // hands leaving or reaching the keyboard: a straight blend would take them through the desk's edge
+    const weight = (clip: string) => layers.reduce((w, l) => l.clip === clip ? w + l.w : w, 0);
+    const between = weight("Type") * weight("Sit");
+    if (between > 0) {
+      Quaternion.RotationAxisToRef(Vector3.Right(), DESK_LIFT * 4 * between, lift);
+      for (const b of forearms) b.rotationQuaternion!.multiplyInPlace(lift);
+    }
     Quaternion.RotationAxisToRef(Vector3.Up(), turn * smooth(spin), swivel.rotationQuaternion!);
   });
 
   return {
     /** Turn round, stand up and say hello (true), or sit back down at the desk (false). */
     hello(on: boolean) {
-      if (on && mode !== "hello") { mode = "hello"; e = 0; if (standing) e = 0.7 + STAND; }
+      // a clip that is moving him between the chair and his feet plays out first: a crossfade out of it would fling him
+      const left = (clip: string, length: number) => !reduced && mixer.current === clip ? Math.max(0, length - mixer.time) : 0;
+      if (on && mode !== "hello") { mode = "hello"; e = standing ? 0.7 + STAND - left("StandUp", STAND) : -left("SitDown", SIT); }
       if (!on && mode === "hello") {
         mode = "back"; e = 0;
-        // standing: hands to the hips (if waving), sit down, then the chair turns back and he types again
-        const down = standing ? 0.3 : 0;
-        back = standing ? [[0, "HandsOnHips", 0.3], [down, "SitDown", 0.2]] : [];
+        // standing: up all the way, hands to the hips (if waving), sit down, then the chair turns back and he types again
+        const up = left("StandUp", STAND), down = standing ? up + 0.3 : left("SitDown", SIT);
+        back = standing ? [[up, "HandsOnHips", 0.3], [down, "SitDown", 0.2]] : [];
         back.push([down + (standing ? SIT : 0), "Sit", 0.2], [down + (standing ? SIT : 0) + 0.9, "Type", 0.5]);
       }
     },
