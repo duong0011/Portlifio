@@ -185,6 +185,7 @@ async function go(name) {
           stargaze: { sky: world.sky, look },
           // the minimap: the dirt paths, and the fair's booths that play the arcade's own games (done once played)
           map: { paths: stage?.paths ?? [], fair: () => { const best = loadBest(); return SPOTS.filter((s) => !FESTIVAL_BOOTH[s.id]).map((s) => ({ id: s.id, name: FAIR_NAME[s.id] ?? s.verb, at: boothAt(s.id), done: (best[s.id] ?? 0) > 0 })).filter((s) => s.at); } } });
+        world.relight();   // the stage's and the festival's own meshes take the field's light, and their lanterns give theirs
         if (import.meta.env.DEV) window.__festival = festival;
       });
     }

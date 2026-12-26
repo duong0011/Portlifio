@@ -16,6 +16,7 @@
 // The player's footfalls press the grass. The scene is right-handed (glTF): the field lies along −Z in front of the camera.
 
 import type { Scene } from "@babylonjs/core/scene";
+import { fieldLightGLSL, FIELD_LIGHT_SAMPLERS, FIELD_LIGHT_UNIFORMS, type FieldLight } from "./fieldLight";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
@@ -52,9 +53,8 @@ export const GRASS = {
   // Palette of the grass fix guide (§5.3) taken 10% darker for the night field and converted through the field's tone
   // mapping, so the colours on screen land on it. The ground and the root end of every blade share groundDark/Light.
   groundDark: new Color3(0.135, 0.223, 0.075), groundLight: new Color3(0.21, 0.332, 0.116),
-  dirtDark: new Color3(0.17, 0.125, 0.085), dirtLight: new Color3(0.255, 0.195, 0.135),   // the paths (setPaths), as the ground
-  rootColor: new Color3(0.16, 0.265, 0.096), midColor: new Color3(0.25, 0.40, 0.135),
-  tipColor: new Color3(0.391, 0.58, 0.188), tipColor2: new Color3(0.46, 0.56, 0.17),   // tipColor2: a few sun-dried clumps
+  rootColor: new Color3(0.12, 0.25, 0.085), midColor: new Color3(0.2, 0.38, 0.105),
+  tipColor: new Color3(0.31, 0.54, 0.12), tipColor2: new Color3(0.48, 0.52, 0.12),   // tipColor2: a few sun-dried clumps
   rootBlend: 0.75, rootAO: 0.08, rootAOFade: 0.4,   // root colour pulled toward the ground under it; mild shade at the root
   macroScale: 0.22, macroVariation: 0.12,           // shared ground/grass patches (per metre) and their tint on the blades
   detailStrength: 0.16,
@@ -62,17 +62,17 @@ export const GRASS = {
   colorVariation: 0.24,                             // per blade: brightness
   // the meadow's colour fields, from world-space noise shared by the blades and the ground under them: wide swathes of
   // deep (lush) and paler yellow-green, patches where the grass is drying to straw, and a hue shift per blade
-  patchScale: 0.08, dryScale: 0.13, dryCoverage: 0.58, hueJitter: 0.3,   // per metre; dry: noise threshold (higher, fewer)
-  lushTint: new Color3(0.68, 0.84, 0.88), paleTint: new Color3(1.13, 1.1, 0.9),
-  dryColor: new Color3(0.56, 0.47, 0.2),
+  patchScale: 0.08, dryScale: 0.13, dryCoverage: 0.72, hueJitter: 0.3,   // per metre; dry: noise threshold (higher, fewer)
+  lushTint: new Color3(0.68, 0.84, 0.88), paleTint: new Color3(1.08, 1.1, 0.85),
+  dryColor: new Color3(0.5, 0.5, 0.13),
   lowerBladeWidth: 1.2,                             // lower part of each blade wider; the tip keeps its width
   distributionJitter: 0.35,                         // blades on a jittered grid, offset up to this share of a cell
   windDir: new Vector3(1, 0, 0), windAmplitude: 0.12, windAngularSpeed: 2, windSpatialFrequency: 0.3,
   scaleMin: 0.65, scaleMax: 1.45, widthJitter: 0.15, rootOffset: 0.015,   // per blade: height scale, ± width
   height: 0.6,    // blades at 60% of the clump blade's height (0.22–0.5 m): the player's footsteps show in them
   stepRadius: 0.6, stepPush: 0.45, footPressDown: 0.2, maxBend: 0.45, recoverySeconds: 4.5,
-  fogColor: Color3.FromHexString("#303B32").toLinearSpace(),
-  moonSheen: new Color3(0.035, 0.045, 0.075),
+  fogColor: new Color3(0.2, 0.3, 0.085),   // the meadow far off, where no blades are drawn (its own colour, before the light)
+  moonSheen: new Color3(0.05, 0.05, 0.02),
 };
 /** Settings per screen shape (portrait phones draw less). tile: side of the square of grass around the player (a multiple
  *  of FIELD.chunk); ring: the blades thin out over the last metres before the tile's edge. count: blades in the tile
@@ -157,6 +157,8 @@ varying float vPress;
 varying vec3 vTint;               // per blade (all computed at the root, once per vertex instead of per pixel):
 varying vec3 vVar;                //   tint = swathe and hue, vVar = brightness, soil relief, share of the dry tip colour
 varying float vDry;               //   how dry the blade is
+varying vec3 vLight;              // the field's light on it, taken half way up the blade
+${fieldLightGLSL}
 ${macroGLSL}
 ${clearGLSL}
 float hash21(vec2 p) {
@@ -179,7 +181,7 @@ void main() {
   keep *= 1.0 - max(cleared(rootXZ, 0.25), onPath(rootXZ, 0.22 * mHash(rootXZ * 3.7) - 0.06));
   if (data.x > mix(1.0, clamp(uLod.z, 0.0, 1.0), lodProgress) * keep) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vH = 0.0; vFog = 0.0; vMacro = 0.0; vPress = 0.0;
-    vTint = vec3(1.0); vVar = vec3(0.0); vDry = 0.0; return;
+    vTint = vec3(1.0); vVar = vec3(0.0); vDry = 0.0; vLight = vec3(0.0); return;
   }
   vec2 suv = (vec2(mod(data.y, uStateSize), floor(data.y / uStateSize)) + 0.5) / uStateSize;
   vec4 state = texture2D(uState, suv);
@@ -201,6 +203,7 @@ void main() {
   vPress = clamp(amount / max(uBend.x, 0.001), 0.0, 1.0);   // trodden grass reads a little darker: the footprints show
   vMacro = macroNoise(rootXZ, uMacroScale);   // at the root, before wind and bending: one value per blade
   // the blade's colour, at its root: brightness, the soil's relief under it, a few sun-dried tips (tipColor2)
+  vLight = fieldLight(vec3(rootXZ.x, 0.18, rootXZ.y), normalize(vec3(hash21(rootXZ + 1.1) - 0.5, 1.6, hash21(rootXZ + 5.3) - 0.5)), vec3(0.0, 1.0, 0.0));
   vVar = vec3((hash21(rootXZ) - 0.5) * uColorVariation, (relief(rootXZ) - 0.5) * uRootShade.w * 2.2,
     hash21(rootXZ.yx + 7.1) * hash21(rootXZ + 3.7));
   // the swathe it grows in, tinted per blade toward yellow or blue-green; dry patches dry most of their blades, and
@@ -235,6 +238,7 @@ varying float vPress;
 varying vec3 vTint;
 varying vec3 vVar;
 varying float vDry;
+varying vec3 vLight;
 void main() {
   float h = clamp(vH, 0.0, 1.0);
   float rootToMid = smoothstep(0.0, 0.55, h), midToTip = smoothstep(0.45, 1.0, h);
@@ -251,9 +255,10 @@ void main() {
   color *= mix(vec3(1.0), vTint, 0.35 + 0.65 * rootToMid);
   // dry blades turn to straw from the tip down, keeping the blade's light gradient
   color = mix(color, uDryColor * (0.5 + 0.65 * h), vDry * (0.2 + 0.8 * h));
-  color += uMoon * h * h;                                                                  // moonlight silvers the tips
+  color *= vLight * (0.62 + 0.75 * h);                                                    // lanterns, moon and shade
+  color += uMoon * vLight * h * h;                                                                  // moonlight silvers the tips
   color *= 1.0 - 0.38 * vPress;
-  gl_FragColor = vec4(mix(color, uFogColor, vFog), 1.0);
+  gl_FragColor = vec4(mix(color, uFogColor * vLight, vFog), 1.0);
 }`;
 
 /** Where nothing grows: up to CLEAR_MAX areas cut out of the grass and its soil (water sunk into the field, set by the
@@ -313,9 +318,8 @@ uniform vec4 uMeadow;
 uniform vec3 uLush;
 uniform vec3 uPale;
 uniform vec3 uDryColor;
-uniform vec3 uDirt0;              // the dirt paths: darker, damp earth
-uniform vec3 uDirt1;              //   and the dry, trodden earth
 varying vec3 vPos;
+${fieldLightGLSL}
 ${macroGLSL}
 ${clearGLSL}
 float hash(vec2 p) { return mHash(p); }
@@ -360,21 +364,16 @@ void main() {
   // farther away the blades are finer than a pixel: the detail fades out to the plain shared colour, no shimmer
   detail = mix(0.5, detail, near);
   c *= 1.0 + (detail * 2.0 - 1.0) * uMacro.y;
-  // the dirt paths: trodden earth with a soft, wandering edge into the grass, patches of darker damp earth, a few
-  // pebbles; the same relief shading as the meadow after it, so the path lies in the ground instead of on it
+  // the paths: great flat stones (fieldLight.ts stoneFloor), the grass growing in over their edge
+  vec3 nS = vec3(0.0, 1.0, 0.0);
   float pe = pathEdge(p);
   float dirt = 1.0 - smoothstep(-0.18, 0.12, pe);
   if (dirt > 0.0) {
-    vec3 dc = mix(uDirt0, uDirt1, smoothstep(0.25, 0.75, 0.6 * cNoise(p * 0.45 + 3.3) + 0.4 * cNoise(p * 1.7)));
-    dc *= 0.9 + 0.2 * cNoise(p * 9.0) * near;                                 // grain
-    dc = mix(dc, c * 0.8, smoothstep(-0.55, 0.0, pe) * 0.45);                 // grass worn into the edge
-    vec2 sq = p / 0.32, sid = floor(sq), sr = hash2(sid + 9.0);               // pebbles
-    float peb = (1.0 - smoothstep(0.05, 0.09, length(sq - sid - 0.2 - 0.6 * sr))) * step(hash(sid + 3.0), 0.12);
-    dc = mix(dc, uDirt1 * 1.35, peb * close * 0.8);
-    c = mix(c, dc, dirt);
+    vec3 dc = stoneFloor(p, vec2(1.4, 0.64), d, nS);
+    c = mix(c, dc, dirt); nS = normalize(mix(vec3(0.0, 1.0, 0.0), nS, dirt));
   }
   // relief: the bumped normal against the flat one under the dusk light, faded out before it gets finer than a pixel
-  float bumpFade = 1.0 - smoothstep(14.0, 32.0, d);
+  float bumpFade = (1.0 - smoothstep(14.0, 32.0, d)) * (1.0 - dirt);
   if (bumpFade > 0.0) {
     vec3 n = vec3(0.0, 1.0, 0.0), L = normalize(uBump.xyz);
     vec3 nb = bumpedNormal(p, n, 0.09);
@@ -389,7 +388,8 @@ void main() {
     vec3 petal = fr.x < 0.5 ? vec3(0.95, 0.93, 0.82) : (fr.y < 0.5 ? vec3(0.98, 0.80, 0.22) : vec3(0.86, 0.55, 0.78));
     c = mix(c, petal * 0.72, spot * close * (1.0 - dirt));
   }
-  c = mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d));
+  c = mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d) * (1.0 - dirt));
+  c *= fieldLight(vPos, nS, normalize(uCam - vPos));
   gl_FragColor = vec4(mix(c, uSky, clamp((d - uSkyFog.x) / max(uSkyFog.y - uSkyFog.x, 0.1), 0.0, 1.0)), 1.0);
 }`;
 
@@ -402,7 +402,7 @@ interface Chunk {
   drawn: number;            // instances drawn this frame
 }
 
-export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStats) => void) {
+export function createGrass(scene: Scene, camera: Camera, light: FieldLight, onStats: (s: GrassStats) => void) {
   const engine = scene.getEngine();
   const P = PROFILES[innerWidth < innerHeight ? "phone" : "desktop"];
   let mode: GrassMode = "chunked";   // the fast renderer is the default; per-clump objects are the comparison
@@ -450,8 +450,8 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
         attributes: instanced ? ["position", "aH", "aInst"] : ["position", "aH"],
         uniforms: ["world", "viewProjection", "uTime", "uWindDir", "uWind", "uCam", "uLod", "uCenter", "uFog", "uStateSize", "uBend", "uFocus", "uArea",
           "uMacroScale", "uGroundDark", "uGroundLight", "uRootColor", "uMidColor", "uTipColor", "uTipColor2", "uFogColor", "uMoon",
-          "uColorVariation", "uRootShade", "uClumpData", "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW"],
-        samplers: ["uState"],
+          "uColorVariation", "uRootShade", "uClumpData", "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW", ...FIELD_LIGHT_UNIFORMS],
+        samplers: ["uState", ...FIELD_LIGHT_SAMPLERS],
       });
     m.backFaceCulling = false;
     m.setVector3("uWindDir", GRASS.windDir);
@@ -480,8 +480,10 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   // same distance fog as the grass, so gaps read as low grass instead of a flat plane
   const soil = new ShaderMaterial("grassSoil", scene, { vertexSource: soilVertex, fragmentSource: soilFragment }, {
     attributes: ["position"], uniforms: ["world", "viewProjection", "uCam", "uFog", "uGroundDark", "uGroundLight", "uMacro", "uFogColor", "uSky", "uSkyFog", "uBump",
-      "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW", "uDirt0", "uDirt1"],
+      "uMeadow", "uLush", "uPale", "uDryColor", "uClear", "uPath", "uPathW", ...FIELD_LIGHT_UNIFORMS],
+    samplers: FIELD_LIGHT_SAMPLERS,
   });
+  for (const m of [matChunked, matNaive, soil]) light.use(m);
   setMeadow(soil);
   const clearAreas = new Array<number>(CLEAR_MAX * 4).fill(0);
   const setClearOn = (m: ShaderMaterial) => m.setArray4("uClear", clearAreas);
@@ -495,8 +497,6 @@ export function createGrass(scene: Scene, camera: Camera, onStats: (s: GrassStat
   soil.setVector2("uFog", new Vector2(P.fogNear, P.fogFar));
   soil.setColor3("uGroundDark", GRASS.groundDark);
   soil.setColor3("uGroundLight", GRASS.groundLight);
-  soil.setColor3("uDirt0", GRASS.dirtDark);
-  soil.setColor3("uDirt1", GRASS.dirtLight);
   soil.setVector2("uMacro", new Vector2(GRASS.macroScale, GRASS.detailStrength));
   soil.setColor3("uFogColor", GRASS.fogColor);
   // the field's dusk light comes from beyond the river, low: the relief shows as light fronts and shaded backs

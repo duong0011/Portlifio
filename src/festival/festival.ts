@@ -619,7 +619,9 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   // (the kit's quest marker, one glowing mesh scaled to about 0.7 m: at 0.41 m it reads as one more lantern among the
   // rest; else a gold box turned on its corner)
   const markerModel = opts.kit?.get("env_quest_marker");
-  const marker = markerModel ? (() => { const g = new Geo(); for (const q of markerModel.parts) g.add(q, Matrix.Scaling(1.7, 1.7, 1.7)); return g.mesh("fest_marker", scene, kitGlowMat); })()
+  const marker = markerModel ? (() => { const g = new Geo(); for (const q of markerModel.parts) g.add(q, Matrix.Scaling(1.7, 1.7, 1.7)); const m = g.mesh("fest_marker", scene, kitGlowMat);
+    m.setVerticesData("color", m.getVerticesData("color")!.map((v, i) => (i % 4 === 3 ? v : v * 2.2)));   // lit from inside: it has to stand out in the evening light
+    return m; })()
     : CreateBox("fest_marker", { size: 0.32 }, scene);
   if (!markerModel) marker.material = glowMat;
   marker.parent = root; marker.isPickable = false; marker.alwaysSelectAsActiveMesh = true;

@@ -20,6 +20,7 @@ import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { HighlightLayer } from "@babylonjs/core/Layers/highlightLayer";
 import "@babylonjs/core/Layers/effectLayerSceneComponent";
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline";
+import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -44,6 +45,10 @@ import "@babylonjs/loaders/glTF/2.0";
 import { createGrass, type Grass, type GrassStats } from "./grass";
 import { startLoop } from "./effects";
 import { createSky, type Sky } from "./sky";
+import { createAtmosphere } from "./atmosphere";
+import { createSkyDome, SKY } from "./skyDome";
+import { paintOver } from "./painterly";
+import { createFieldLight, type FieldLight } from "./fieldLight";
 import { createRiverside, type Riverside } from "./riverside";
 import { createPlayer, type Player } from "./player";
 import { loadKits, type Kit } from "./kit";
@@ -128,6 +133,9 @@ export class World {
   kit: Kit | null = null;
   /** The field's night sky (sky.ts): where its fireworks burst, for the stargazing on the hill. */
   sky: Sky | null = null;
+  /** The field's light (fieldLight.ts): refresh() after static things are built there. */
+  light: FieldLight | null = null;
+  private air: ReturnType<typeof createAtmosphere> | null = null;
   hotspots = new Map<string, { node: TransformNode; meshes: AbstractMesh[] }>();
   /** Which hs_<id> nodes are clickable; other hs_ nodes in a GLB stay plain props. */
   knows: (id: string) => boolean = () => true;
@@ -180,6 +188,7 @@ export class World {
     this.grass?.dispose(); this.grass = null;
     this.player?.dispose(); this.player = null;
     this.river = null; this.kit = null; this.sky = null;
+    this.light?.dispose(); this.light = null; this.air = null;
     this.video = null;
     this.hotspots.clear();
     this.painted.clear();
@@ -224,12 +233,14 @@ export class World {
     });
     this.paintAll();
     this.setupPicking();
-    if (room === "field") this.grass = createGrass(scene, this.camera!, (s) => this.onGrassStats(s));
+    if (room === "field") { this.light = createFieldLight(scene, this.camera!); createSkyDome(scene, this.camera!); }
+    if (room === "field") this.grass = createGrass(scene, this.camera!, this.light!, (s) => this.onGrassStats(s));
     if (room === "field") {
       // quay, promenade, stalls, people, the long bridge (before the sky: it finds the new river); the player walks there
       const kit = (await fieldKit) ?? new Map();
-      const river = createRiverside(scene, this.camera!, kit, rigs);
+      const river = createRiverside(scene, this.camera!, kit, rigs, this.light!);
       this.river = river; this.kit = kit;
+      this.air = createAtmosphere(scene, this.camera!, this.light!, river.bankZ);
       const me = rigs.get("player");
       if (me) this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, me);
       else console.error("no player rig (rig_v2/player_minh): no player");
@@ -237,11 +248,15 @@ export class World {
       createBlobShadows(scene, (x, z) => this.player?.floorAt(x, z) ?? river.groundY(x, z));
     }
     if (room === "field") this.sky = createSky(scene, this.camera!);   // stars, Taurus and Virgo (go with the scene)
+    this.relight();
     this.setupLabels();
     this.sync(state);
     startLoop(room, scene);
     old?.dispose();
   }
+
+  /** The field: its light and air again, after static things were built there (the stage, the festival). */
+  relight() { this.river?.water.adopt(); this.light?.refresh(); this.air?.refresh(); }
 
   private setupCamera(room: RoomName, src: Camera | null) {
     const scene = this.scene!;
@@ -327,7 +342,7 @@ export class World {
   private setupLights(room: "arcade" | "field") {
     const scene = this.scene!;
     const glow = new GlowLayer("glow", scene, { mainTextureSamples: mobile ? 1 : 4, blurKernelSize: 48 });
-    glow.intensity = room === "arcade" ? 0.45 : 0.55;
+    glow.intensity = room === "arcade" ? 0.45 : room === "field" ? 0.22 : 0.55;
     let shadows: ShadowGenerator | null = null;
 
     if (room === "arcade") {
@@ -346,9 +361,9 @@ export class World {
       sun.intensity = 1.1; sun.diffuse = new Color3(1, 0.7, 0.45);   // dusk glow; sky.ts adds the cool moonlight
       // the Blender ground is 60 × 80 m: extend it under the edges of every camera angle, and fade the far scenery
       // (river, bridge, trees, extended ground) into the dusk sky so no edge of the world shows
-      const sky = Color3.FromHexString("#20283A").toLinearSpace();
+      const sky = SKY.horizon;
       scene.clearColor = new Color4(sky.r, sky.g, sky.b, 1);
-      scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 55; scene.fogEnd = 120; scene.fogColor = sky;
+      scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 30; scene.fogEnd = 225; scene.fogColor = sky;
       // field_ground gets the grass soil material in grass.ts
       // the extension is unlit and sky-coloured: beyond the Blender ground it reads as dusk haze, never as a dark band
       const outer = CreateGround("field_outer", { width: 260, height: 300 }, scene);
@@ -379,6 +394,14 @@ export class World {
     pipe.imageProcessing.vignetteWeight = 1.6;
     pipe.bloomEnabled = !mobile;
     pipe.bloomThreshold = room === "arcade" ? 0.9 : 0.75; pipe.bloomWeight = room === "arcade" ? 0.18 : 0.25; pipe.bloomKernel = 48;
+    if (room === "field") {   // the painted evening: rich colour, cool shadows, a soft bloom on the lanterns only
+      pipe.imageProcessing.exposure = 0.98; pipe.imageProcessing.contrast = 1.24; pipe.imageProcessing.vignetteWeight = 1.3;
+      pipe.bloomThreshold = 0.95; pipe.bloomWeight = 0.26; pipe.bloomKernel = 96; pipe.bloomScale = 0.5;
+      const curves = new ColorCurves();
+      curves.globalSaturation = 10; curves.shadowsHue = 230; curves.shadowsDensity = 25; curves.highlightsHue = 32; curves.highlightsDensity = 18;
+      pipe.imageProcessing.colorCurvesEnabled = true; pipe.imageProcessing.colorCurves = curves;
+      if (!mobile) paintOver(this.camera!);
+    }
 
     this.highlight = new HighlightLayer("hl", scene, { isStroke: true, blurHorizontalSize: 0.55, blurVerticalSize: 0.55, mainTextureRatio: mobile ? 0.5 : 1 });
     this.highlight.innerGlow = false;

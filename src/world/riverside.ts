@@ -17,7 +17,11 @@ import { Frustum } from "@babylonjs/core/Maths/math.frustum";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { Kit, Model } from "./kit";
 import { bakeClips, packBakes, type Rigs } from "./rig";
+import { createFoliage } from "./foliage";
+import { dressValley } from "./valley";
+import { createPondLife } from "./pondLife";
 import { createRiverWater } from "./riverWater";
+import { fieldLightGLSL, FIELD_LIGHT_SAMPLERS, FIELD_LIGHT_UNIFORMS, type FieldLight } from "./fieldLight";
 import { addBlobSource, ADULT, BLOB_R } from "./blobShadow";
 
 // ------------------------------------------------------------ layout (metres; the camera looks toward -z)
@@ -29,44 +33,16 @@ const farZ = (x: number) => -73.6 + 1.0 * Math.sin(0.05 * x + 0.3) + 0.5 * Math.
 const SPAN = 175;              // the river, quay and bridge run this far each way (deep in the fog)
 const LAMP = { step: 10, offset: 5, reach: 115, lateral: 1.0, height: 3.35, light: 1.35 };   // light: the lantern hangs over the promenade
 const PROM = { from: 0.5, to: 5.8 };   // promenade paving, lateral
-const FURNITURE = 5.45;
+const FURNITURE = 5.45;   // benches, bins and planters along the promenade's lawn edge, lateral
 const BENCHES = [-80, -60, -40, -20, 0, 20, 40, 60, 80], SEAT_Y = 0.46;   // the kit bench's seat height
-const MEADOW_TREES: [number, number, string][] = [
-  [-30, -16, "env_tree_round"], [-38, -27, "env_tree_tall"], [-33, -39, "env_tree_round"], [-46, -20, "env_tree_small"],
-  [31, -18, "env_tree_tall"], [39, -30, "env_tree_round"], [34, -42, "env_tree_small"], [47, -24, "env_tree_round"],
-];                // benches, bins and planters along the promenade's lawn edge, lateral
 const STALLS = [-90, -70, -50, -30, -10, 10, 30, 50, 70];
-const BRIDGE = { deckBottom: 2.55, deckTop: 3.25, roadTop: 3.37, zNear: -68.62, zFar: -71.38, roadNear: -69.1, roadFar: -70.9, ends: [-18, 22], scale: 0.37,
-  // two pylons, one either side of the start view (about 37° off its centre), so the fireworks over the middle of the
-  // river show clear between them (their outermost shells burst about 27° out)
-  pylons: [-50, 50] };
 
-const COMMON = `
+const COMMON = `${fieldLightGLSL}
 float bankZ(float x) { return -54.0 + 1.5 * sin(0.045 * x + 2.2) + 0.7 * sin(0.11 * x + 0.7); }
 float bankSlope(float x) { return 0.0675 * cos(0.045 * x + 2.2) + 0.077 * cos(0.11 * x + 0.7); }
 uniform vec3 uCam;
 uniform vec3 uSky;
 uniform vec2 uSkyFog;
-// warm light of the street lamps (one every ${LAMP.step} m along the quay): pools on the ground, lit fronts on people
-vec3 lampLight(vec3 wp, vec3 n) {
-  float k = floor((wp.x - ${LAMP.offset.toFixed(1)}) / ${LAMP.step.toFixed(1)} + 0.5);
-  float acc = 0.0;
-  for (int i = -1; i <= 1; i++) {
-    float lx = (k + float(i)) * ${LAMP.step.toFixed(1)} + ${LAMP.offset.toFixed(1)};
-    if (abs(lx) > ${LAMP.reach.toFixed(1)}) continue;
-    vec3 L = vec3(lx, ${LAMP.height.toFixed(2)}, bankZ(lx) + ${LAMP.light.toFixed(2)}) - wp;
-    float d2 = dot(L, L);
-    acc += 1.7 * exp(-d2 / 14.0) * (0.25 + 0.75 * max(dot(L * inversesqrt(d2), n), 0.0));
-  }
-  vec3 c = acc * vec3(1.0, 0.66, 0.36);
-  // the bulbs under each stall's awning light its counter, its vendor and the customers in front
-  float sx = clamp(floor((wp.x - 10.0) / 20.0 + 0.5), -4.0, 3.0) * 20.0 + 10.0;
-  vec3 S = vec3(sx, 1.95, bankZ(sx) + 2.6) - wp;
-  float s2 = dot(S, S);
-  c += 1.1 * exp(-s2 / 3.5) * (0.3 + 0.7 * max(dot(S * inversesqrt(s2), n), 0.0)) * vec3(1.0, 0.78, 0.5);
-  return c;
-}
-vec3 ambient(vec3 n) { return vec3(0.17, 0.19, 0.27) * (0.65 + 0.35 * n.y); }
 vec3 fogged(vec3 c, vec3 wp) {
   float f = clamp((length(wp - uCam) - uSkyFog.x) / (uSkyFog.y - uSkyFog.x), 0.0, 1.0);
   return mix(c, uSky, f);
@@ -83,22 +59,23 @@ ${COMMON}
 varying vec3 vW; varying vec3 vN; varying vec4 vC;
 void main() {
   vec3 n = normalize(vN);
-  vec3 c = vC.a < 0.5 ? vC.rgb : vC.rgb * (ambient(n) + lampLight(vW, n));
+  vec3 c = vC.a < 0.5 ? vC.rgb : fieldSurface(vC.rgb, vW, n, length(uCam - vW), vC.a) * fieldLight(vW, n, normalize(uCam - vW));
   gl_FragColor = vec4(fogged(c, vW), 1.0);
 }`;
+
+// people: the same light on plain colour, no grain on their faces
+const peopleFragment = litFragment.replace(", vC.a) *", ", 2.0) *");
 
 // the promenade: stone paving, lighter kerbs on both edges, the lamps' pools of light
 const promFragment = `precision highp float;
 ${COMMON}
 varying vec3 vW; varying vec3 vN; varying vec4 vC;
-float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.7); }
 void main() {
-  float s = vW.z - bankZ(vW.x);
-  vec3 stone = vec3(0.30, 0.27, 0.235);
-  stone *= 0.9 + 0.2 * h(floor(vec2(vW.x / 1.2, s / 0.9)));
-  float kerb = max(1.0 - smoothstep(${PROM.from.toFixed(2)} + 0.22, ${PROM.from.toFixed(2)} + 0.3, s), smoothstep(${PROM.to.toFixed(2)} - 0.3, ${PROM.to.toFixed(2)} - 0.22, s));
-  stone = mix(stone, vec3(0.42, 0.40, 0.37), kerb);
-  vec3 c = stone * (ambient(vec3(0, 1, 0)) + lampLight(vW, vec3(0, 1, 0)));
+  float s = vW.z - bankZ(vW.x), dist = length(uCam - vW);
+  vec3 n = vec3(0.0, 1.0, 0.0);
+  float kerb = max(1.0 - smoothstep(${PROM.from.toFixed(2)} + 0.26, ${PROM.from.toFixed(2)} + 0.3, s), smoothstep(${PROM.to.toFixed(2)} - 0.42, ${PROM.to.toFixed(2)} - 0.38, s));
+  vec3 stone = kerb > 0.5 ? stoneFloor(vec2(vW.x, s - ${PROM.to.toFixed(2)} + 0.42), vec2(1.1, 0.46), dist, n) * 1.15 : stoneFloor(vec2(vW.x, s), vec2(1.55, 0.72), dist, n);
+  vec3 c = stone * fieldLight(vW, n, normalize(uCam - vW));
   gl_FragColor = vec4(fogged(c, vW), 1.0);
 }`;
 
@@ -213,30 +190,6 @@ void main() {
   vec3 w = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca) + vec3(x, 0.035, bankZ(x) + aWho.z);
   vW = w; vN = vec3(n.x * ca - n.z * sa, n.y, n.x * sa + n.z * ca); vC = color;
   gl_Position = viewProjection * vec4(w, 1.0);
-}`;
-
-// car lights on the bridge: yellow headlights and red tail lights, billboards that wrap around far out in the fog
-const carsVertex = `precision highp float;
-attribute vec3 position; attribute vec2 uv; attribute vec4 color;
-uniform mat4 viewProjection; uniform mat4 view; uniform float uTime; uniform vec3 uCam; uniform vec2 uSkyFog;
-varying vec2 vUV; varying vec4 vC;
-void main() {
-  float x = mod(position.x + position.y * uTime + ${SPAN.toFixed(1)}, ${(2 * SPAN).toFixed(1)}) - ${SPAN.toFixed(1)};
-  vec3 c = vec3(x, ${(BRIDGE.roadTop + 0.3).toFixed(2)}, position.z);
-  vec3 right = vec3(view[0][0], view[1][0], view[2][0]), up = vec3(view[0][1], view[1][1], view[2][1]);
-  float size = 0.75;
-  vec3 wp = c + (right * (uv.x - 0.5) + up * (uv.y - 0.5)) * size;
-  float f = clamp((length(c - uCam) - uSkyFog.x) / (uSkyFog.y - uSkyFog.x), 0.0, 1.0);
-  vUV = uv; vC = vec4(color.rgb, color.a * (1.0 - f));
-  gl_Position = viewProjection * vec4(wp, 1.0);
-}`;
-const carsFragment = `precision highp float;
-varying vec2 vUV; varying vec4 vC;
-void main() {
-  float d = length(vUV - 0.5) * 2.0;
-  float core = 1.0 - smoothstep(0.0, 0.32, d);
-  float halo = exp(-d * d * 7.0) * 0.4 * (1.0 - smoothstep(0.8, 1.0, d));
-  gl_FragColor = vec4(vC.rgb * (core * 2.4 + halo) * vC.a, 1.0);
 }`;
 
 // ------------------------------------------------------------ geometry
@@ -435,7 +388,7 @@ function boxPersonGeo() {
 
 // ------------------------------------------------------------ build
 export type Riverside = ReturnType<typeof createRiverside>;
-export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map(), rigs: Rigs = new Map()) {
+export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Rigs, light: FieldLight) {
   seed = 7;
   const engine = scene.getEngine();
   const glow = scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as GlowLayer | undefined;
@@ -450,14 +403,14 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   const oldRiver = scene.getMeshByName("field_river");
   const soil = scene.getMeshByName("field_ground")?.material ?? null;
 
-  // the river, now as long as the view, between the curved quay and the far bank, in the night river water of
+  // the river, now as long as the view, between the curved quay and the far bank, in the painted water of
   // riverWater.ts (its waterlines: the quay's edge and the far bank's edge, where the strip ends)
   if (oldRiver) {
     oldRiver.name = "field_river_blender";
     oldRiver.setEnabled(false);
   }
   const river = keep(strip("field_river", scene, (x) => bankZ(x) + 0.3, (x) => farZ(x) - 0.4, 0.02, 2));
-  const water = createRiverWater(scene, camera, river, { near: bankZ, far: (x) => farZ(x) - 0.4 }, LAMP);
+  const water = createRiverWater(scene, camera, river, { near: bankZ, far: (x) => farZ(x) - 0.4 }, LAMP, light);
   owned.push(water);
   // the Blender model's ripple lines would sit still on the flowing water: the shader draws the ripples now
   scene.getMeshByName("field_river_ripples")?.setEnabled(false);
@@ -480,33 +433,33 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
     }
   }
 
-  const uniforms = ["viewProjection", "uCam", "uSky", "uSkyFog"];
+  const uniforms = ["viewProjection", "uCam", "uSky", "uSkyFog", ...FIELD_LIGHT_UNIFORMS];
   const shader = (name: string, vertexSource: string, fragmentSource: string, attributes: string[], extra: string[] = [], needAlphaBlending = false) => {
-    const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes, uniforms: [...uniforms, ...extra], needAlphaBlending });
+    const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes, uniforms: [...uniforms, ...extra], samplers: FIELD_LIGHT_SAMPLERS, needAlphaBlending });
+    light.use(m);
     m.setColor3("uSky", sky);
     m.setVector2("uSkyFog", new Vector2(fogStart, fogEnd));
     return m;
   };
   const propsMat = shader("riversideProps", propsVertex, litFragment, ["position", "normal", "color"]);
+  propsMat.backFaceCulling = false;
   const promMat = shader("riversidePromenade", propsVertex, promFragment, ["position", "normal", "color"]);
-  const peopleMat = shader("riversidePeople", peopleVertex, litFragment, ["position", "normal", "color", "aPart", "aWho", "aInst"], ["uTime", "uHold"]);
+  const peopleMat = shader("riversidePeople", peopleVertex, peopleFragment, ["position", "normal", "color", "aPart", "aWho", "aInst"], ["uTime", "uHold"]);
   peopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
-  const rigPeopleMat = new ShaderMaterial("riversideRigPeople", scene, { vertexSource: rigPeopleVertex, fragmentSource: litFragment },
-    { attributes: ["position", "normal", "color", "aBoneI", "aBoneW", "aWho", "aInst", "aClip"], uniforms: [...uniforms, "uTime", "uHold", "uBonesTex", "uTalk"], samplers: ["uBones"] });
+  const rigPeopleMat = new ShaderMaterial("riversideRigPeople", scene, { vertexSource: rigPeopleVertex, fragmentSource: peopleFragment },
+    { attributes: ["position", "normal", "color", "aBoneI", "aBoneW", "aWho", "aInst", "aClip"], uniforms: [...uniforms, "uTime", "uHold", "uBonesTex", "uTalk"], samplers: ["uBones", ...FIELD_LIGHT_SAMPLERS] });
+  light.use(rigPeopleMat);
   rigPeopleMat.setColor3("uSky", sky);
   rigPeopleMat.setVector2("uSkyFog", new Vector2(fogStart, fogEnd));
   rigPeopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
-  const carsMat = shader("riversideCars", carsVertex, carsFragment, ["position", "uv", "color"], ["uTime", "view"], true);
-  carsMat.alphaMode = Constants.ALPHA_ADD;
-  carsMat.disableDepthWrite = true;
-  carsMat.backFaceCulling = false;
 
   // promenade paving
   const prom = keep(strip("riverside_promenade", scene, (x) => bankZ(x) + PROM.from, (x) => bankZ(x) + PROM.to, 0.035, 1));
   prom.setVerticesData("color", new Array((prom.getTotalVertices()) * 4).fill(1), false, 4);
   prom.material = promMat;
 
-  const props = new Geo(), lights = new Geo();
+  const props = new Geo(), lights = new Geo(), foliage = createFoliage(scene, camera, light, props);
+  owned.push(foliage);
   /** Puts kit model `name` (if the kit has it) at frame m: its glowing parts go with the lights. */
   const place = (name: string, m: Matrix) => {
     const model = kit.get(name);
@@ -632,25 +585,15 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   for (const x of [-11, 14]) if (place("env_tet_couplets", quay(x, 6.6))) furniture.push({ x, z: bankZ(x) + 6.6, r: 0.8 });
   for (const x of [-6.5, 9.5]) if (place("env_tet_goat", along(Matrix.RotationY(x < 0 ? 0.35 : -0.35), quay(x, 8.6)))) furniture.push({ x, z: bankZ(x) + 8.6, r: 0.7 });
 
-  // trees: palms and young trees along the far waterline, round and tall ones behind, bushes and rocks between; a few
-  // groups on the meadow's sides frame the view. They replace the Blender model's flat tree lines and hedge.
-  if (kit.has("env_tree_round")) {
-    for (const n of ["field_tree_line_1", "field_tree_line_2", "field_low_hedge"]) scene.getMeshByName(n)?.setEnabled(false);
-    let ts = 23;
-    const tr = () => { ts = (ts * 16807) % 2147483647; return (ts - 1) / 2147483646; };
-    const tree = (name: string, x: number, z: number, sc: number) => place(name, Matrix.Scaling(sc, sc, sc).multiply(Matrix.RotationY(tr() * 6.283)).multiply(T(x, 0, z)));
-    for (let x = -150; x < 150; x += 3.2 + tr() * 2.6) {
-      const f = farZ(x);
-      tree(tr() < 0.55 ? "env_tree_palm" : "env_tree_small", x, f - 2.2 - tr() * 1.5, 0.55 + tr() * 0.15);
-      tree(tr() < 0.6 ? "env_tree_round" : "env_tree_tall", x + 1.4, f - 7 - tr() * 6, 0.6 + tr() * 0.2);
-      if (tr() < 0.35) tree(tr() < 0.6 ? "env_rock_a" : "env_rock_b", x + 0.7, f - 0.45, 0.8 + tr() * 0.5);
-      if (tr() < 0.5) tree("env_bush", x + 2.2, f - 4 - tr() * 2, 0.8 + tr() * 0.5);
-    }
-    for (const [x, z, name] of MEADOW_TREES) {
-      const sc = 0.65 + tr() * 0.15;
-      if (tree(name, x, z, sc)) furniture.push({ x, z, r: 0.3 });
-    }
+  // the village, the mountains and the gardens (valley.ts) replace the Blender model's flat tree lines, hedge and bridge
+  for (const n of ["field_tree_line_1", "field_tree_line_2", "field_low_hedge", "field_bridge_markers", "field_bridge_stays", "field_bridge_structure"]) {
+    scene.getMeshByName(n)?.setEnabled(false);
+    scene.getTransformNodeByName(n)?.setEnabled(false);
+    for (const m of scene.meshes) if (m.name.startsWith(n + "_primitive")) m.setEnabled(false);
   }
+  furniture.push(...dressValley(scene, camera, light, props, lights, foliage, bankZ, farZ, furniture));
+  foliage.build();
+  owned.push(createPondLife(scene, camera, light, bankZ));
 
   // people at the railing looking at the river
   for (const x of [-57, -36, -15.5, 4.5, 21, 38, 59]) people.push({ kind: "watcher", x, speed: 0, lateral: 0.75, yaw: -Math.PI / 2 + (rnd() - 0.5) * 0.5 });
@@ -755,53 +698,6 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   }
 
 
-  // ------------------------------------------------------------ the bridge, carried across the whole view
-  const bridgeMat = scene.getMaterialByName("PF_Field_Bridge"), roadMat = scene.getMaterialByName("PF_Field_Stay"), lanternMat = scene.getMaterialByName("PF_Field_Lantern");
-  if (kit.has("env_bridge_deck")) {
-    // the kit's bridge, scaled down to the scene's (its deck 9 m above the water becomes the old deck height): deck
-    // modules all the way across, a pier under every other joint, two pylons (BRIDGE.pylons, either side of the view so
-    // nothing stands in front of the fireworks) each with its own fan of stay cables down to the deck on both sides; the
-    // city skyline on the far bank behind it
-    for (const n of ["field_bridge_markers", "field_bridge_stays", "field_bridge_structure"]) {
-      scene.getMeshByName(n)?.setEnabled(false);
-      scene.getTransformNodeByName(n)?.setEnabled(false);
-      for (const m of scene.meshes) if (m.name.startsWith(n + "_primitive")) m.setEnabled(false);
-    }
-    const S = BRIDGE.scale, zMid = (BRIDGE.zNear + BRIDGE.zFar) / 2, top = BRIDGE.roadTop, step = 20 * S;
-    const at = (x: number, y: number, z: number) => Matrix.Scaling(S, S, S).multiply(T(x, y, z));
-    for (let x = -SPAN, k = 0; x < SPAN; x += step, k++) {
-      place("env_bridge_deck", at(x + step / 2, top, zMid));
-      if (k % 2 === 0 && BRIDGE.pylons.every((px) => Math.abs(x - px) > step)) place("env_bridge_pier", at(x, top, zMid));
-    }
-    const STEEL = lin("#C9CED6");
-    for (const px of BRIDGE.pylons) {
-      if (!place("env_bridge_pylon", at(px, top, zMid))) break;
-      const head = new Vector3(px, top + 34 * S, zMid);
-      for (let j = 1; j <= 9; j++) for (const side of [-1, 1]) for (const edge of [-1, 1]) {
-        const foot = new Vector3(px + side * j * 2.4, top + 0.25, zMid + edge * 6.6 * S);
-        const d = foot.subtract(head), len = d.length();
-        const m = Matrix.RotationYawPitchRoll(Math.atan2(d.x, d.z), -Math.asin(d.y / len), 0).multiply(T((head.x + foot.x) / 2, (head.y + foot.y) / 2, (head.z + foot.z) / 2));
-        props.box(0.035, 0.035, len, m, STEEL);
-      }
-    }
-    for (const x of [-150, -50, 50, 150]) place("env_skyline", Matrix.Scaling(0.6, 0.6, 0.6).multiply(T(x + (x > 0 ? 8 : -8), 0, -102)));
-  } else if (bridgeMat && roadMat && lanternMat) {
-    const body = new Geo(), road = new Geo(), lanterns = new Geo();
-    const zMid = (BRIDGE.zNear + BRIDGE.zFar) / 2, deckH = BRIDGE.deckTop - BRIDGE.deckBottom;
-    for (const [from, to] of [[-SPAN, BRIDGE.ends[0]], [BRIDGE.ends[1], SPAN]] as const) {
-      const len = to - from, cx = (from + to) / 2;
-      body.box(len, deckH, BRIDGE.zNear - BRIDGE.zFar, T(cx, BRIDGE.deckBottom + deckH / 2, zMid), [1, 1, 1, 1]);
-      road.box(len, BRIDGE.roadTop - BRIDGE.deckTop, BRIDGE.roadNear - BRIDGE.roadFar, T(cx, (BRIDGE.deckTop + BRIDGE.roadTop) / 2, zMid), [1, 1, 1, 1]);
-      // piers every 16 m, from the river bed to the deck
-      for (let x = from < 0 ? to - 8 : from + 8; from < 0 ? x > from : x < to; x += from < 0 ? -16 : 16)
-        body.box(1.0, BRIDGE.deckBottom + 0.6, 2.0, T(x, (BRIDGE.deckBottom - 0.6) / 2, zMid), [1, 1, 1, 1]);
-      for (let x = from + 0.8; x < to; x += 1.6) if (Math.abs(x) < 135) lanterns.box(0.14, 0.14, 0.14, T(x, BRIDGE.roadTop - 0.05, BRIDGE.roadNear), [1, 1, 1, 1]);
-    }
-    keep(body.mesh("field_bridge_ext", scene, bridgeMat, [], false));
-    keep(road.mesh("field_bridge_ext_road", scene, roadMat, [], false));
-    keep(lanterns.mesh("field_bridge_ext_lanterns", scene, lanternMat, [], false));
-  }
-
   // static props in 40 m pieces along the river: the camera draws only the ones in view
   const pieces = (g: Geo, name: string) => g.split(40).map((q, k) => {
     const m = keep(q.mesh(`${name}_${k}`, scene, propsMat));
@@ -821,47 +717,21 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit = new Map
   bulbsNearMeshes.forEach((m, k) => m.addLODLevel(28, bulbsFarMeshes[k]));
   lightsMeshes.push(...bulbsNearMeshes, ...bulbsFarMeshes);
 
-  // car lights: one lane each way, every car a yellow headlight in front and a red tail light behind
-  const cars = { p: [] as number[], uv: [] as number[], c: [] as number[], i: [] as number[] };
-  const lanes = [{ z: -69.55, dir: 1, n: 15 }, { z: -70.45, dir: -1, n: 15 }];
-  for (const lane of lanes) {
-    const v = lane.dir * (11 + rnd() * 2);
-    for (let k = 0; k < lane.n; k++) {
-      const x0 = -SPAN + (k + rnd() * 0.6) * (2 * SPAN / lane.n);
-      for (const [dx, col] of [[1.7, [1.0, 0.82, 0.42]], [-1.7, [1.0, 0.1, 0.06]]] as const) {
-        const base = cars.p.length / 3;
-        for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { cars.p.push(x0 + dx * lane.dir, v * (1 + (rnd() - 0.5) * 0.04), lane.z); cars.uv.push(u, w); cars.c.push(col[0], col[1], col[2], 1); }
-        cars.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-    }
-  }
-  // the 4 corners of one light share its start and speed: use the first speed for all four
-  for (let k = 0; k < cars.p.length; k += 12) for (let j = 1; j < 4; j++) cars.p[k + j * 3 + 1] = cars.p[k + 1];
-  const carsMesh = keep(new Mesh("riverside_cars", scene));
-  const cvd = new VertexData();
-  cvd.positions = cars.p; cvd.uvs = cars.uv; cvd.colors = cars.c; cvd.indices = cars.i;
-  cvd.applyToMesh(carsMesh, false);
-  carsMesh.material = carsMat;
-  carsMesh.isPickable = false;
-  carsMesh.alwaysSelectAsActiveMesh = true;
-
   // the lights glow; the rest stays out of the glow layer's extra pass
   if (glow) {
     for (const m of lightsMeshes) glow.referenceMeshToUseItsOwnMaterial(m);
-    // the crowd moves in its shader and the car lights are billboards: the glow pass would draw them in the wrong place.
+    // the crowd moves in its shader: the glow pass would draw it in the wrong place.
     // The static props stay in it (drawn black) so they hide the lights behind them.
-    for (const m of [...crowdMeshes, carsMesh]) glow.addExcludedMesh(m);
+    for (const m of crowdMeshes) glow.addExcludedMesh(m);
   }
 
   let time = 0;
   const tick = () => {
     time += engine.getDeltaTime() / 1000;
     const cam = camera.globalPosition;
-    for (const m of [propsMat, promMat, peopleMat, rigPeopleMat, carsMat]) m.setVector3("uCam", cam);
+    for (const m of [propsMat, promMat, peopleMat, rigPeopleMat]) m.setVector3("uCam", cam);
     peopleMat.setFloat("uTime", time);
     rigPeopleMat.setFloat("uTime", time);
-    carsMat.setFloat("uTime", time);
-    carsMat.setMatrix("view", camera.getViewMatrix());
     cullCrowd();
   };
   // each frame, only the people in view go to the GPU: within CROWD_FAR of the camera and in its frustum (where the
