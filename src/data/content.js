@@ -26,11 +26,14 @@ export const EXPERIENCE = [
   {
     id: "supercent",
     company: "Supercent Vietnam",
-    role: "Unity Developer (Playable Ads)",
+    role: "Game Development, AI Game Group · Unity Developer (Playable Ads)",
     when: "Aug 2026 – Present",
     badge: "SUPERCENT",
     color: "#ffb547",
     points: [
+      ["AI Game Group: full development", "Take part in the full development of games, from game design through to the final build."],
+      ["AI Game Group: design & balance", "Contribute to game design and balance gameplay."],
+      ["AI Game Group: art support", "Support the art side of production alongside development work."],
       ["Playable development", "Build playable ads in Unity from game design specs, polished and engaging."],
       ["Large-scale field rendering", "Rebuilt a 2D field of thousands of rice plants with Data-Oriented Design, chunked meshes and a sway shader instead of per-plant GameObjects, which raised the frame rate on mid-range phones."],
       ["UI draw calls", "Cut UI draw calls by packing UI sprites into Sprite Atlases."],
