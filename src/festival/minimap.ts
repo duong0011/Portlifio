@@ -18,7 +18,7 @@ export const KIND_COLOR: Record<SpotKind, string> = {
   game: DUSK.orange, rest: "#a79fc4", food: DUSK.gold, craft: "#9fae62", lantern: DUSK.son, fair: "#d99a94",
 };
 const KIND_NAME: Record<SpotKind, string> = {
-  game: "Trò chơi", rest: "Nghỉ chân", food: "Ẩm thực", craft: "Làm Tết", lantern: "Hoa đăng", fair: "Gian hội chợ",
+  game: "Games", rest: "Rest", food: "Food", craft: "Tết crafts", lantern: "Lantern", fair: "Fair booths",
 };
 const DONE = "#6f6559";
 
@@ -108,23 +108,23 @@ export function createMinimap(o: MinimapOpts) {
   const el = (tag: string, cls: string, parent: HTMLElement) => { const e = document.createElement(tag); e.className = cls; parent.appendChild(e); return e; };
   // the frame in the HUD
   const root = el("div", "fest-map", document.body);
-  const tab = el("b", "name-tab", root); tab.textContent = "Bản đồ";
+  const tab = el("b", "name-tab", root); tab.textContent = "Map";
   const mini = el("canvas", "", root) as HTMLCanvasElement;
   mini.setAttribute("role", "button"); mini.tabIndex = 0;
-  mini.setAttribute("aria-label", "Bản đồ: mở bản đồ cả hội (phím M)");
+  mini.setAttribute("aria-label", "Map: open the full festival map (M key)");
   const tip = el("span", "tip", root); tip.hidden = true;
   const key = el("kbd", "keycap", root); key.textContent = "M"; key.setAttribute("aria-hidden", "true");
   // the whole field
   const big = el("dialog", "fest-bigmap dialog-box framed", document.body) as HTMLDialogElement;
-  big.setAttribute("aria-label", "Bản đồ Tết Bên Sông");
-  const h3 = el("h3", "name-tab", big); h3.textContent = "Bản đồ Tết Bên Sông";
-  const x = el("button", "btn-x", big) as HTMLButtonElement; x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Đóng bản đồ");
+  big.setAttribute("aria-label", "Map of Tết Bên Sông");
+  const h3 = el("h3", "name-tab", big); h3.textContent = "Map of Tết Bên Sông";
+  const x = el("button", "btn-x", big) as HTMLButtonElement; x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Close the map");
   const wrap = el("div", "wrap", big);
   const full = el("canvas", "", wrap) as HTMLCanvasElement;
   const legend = el("div", "legend", big);
   for (const k of Object.keys(KIND_NAME) as SpotKind[]) { const s = el("span", "", legend); el("i", "", s).style.background = KIND_COLOR[k]; s.append(KIND_NAME[k]); }
-  { const s = el("span", "", legend); el("i", "done", s).textContent = "✓"; s.append("Đã xong"); }
-  { const s = el("span", "", legend); el("i", "now", s); s.append("Đang diễn ra"); }
+  { const s = el("span", "", legend); el("i", "done", s).textContent = "✓"; s.append("Done"); }
+  { const s = el("span", "", legend); el("i", "now", s); s.append("Happening now"); }
   const list = el("ul", "sr-only", big);   // the spots as text, for screen readers
 
   let last = -1, spots: MapSpot[] = [];
@@ -232,7 +232,7 @@ export function createMinimap(o: MinimapOpts) {
     update(true);
     tip.hidden = true;
     big.showModal();
-    list.replaceChildren(...spots.map((s) => { const li = document.createElement("li"); li.textContent = `${s.name}: ${{ done: "đã xong", now: "đang diễn ra", open: "mở", later: "chưa tới giờ" }[s.state]}`; return li; }));
+    list.replaceChildren(...spots.map((s) => { const li = document.createElement("li"); li.textContent = `${s.name}: ${{ done: "done", now: "happening now", open: "open", later: "not yet open" }[s.state]}`; return li; }));
     update(true);
     x.focus();
   }

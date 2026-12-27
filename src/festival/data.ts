@@ -27,21 +27,21 @@ export interface ActivityDef {
 }
 
 export const ACTIVITIES: ActivityDef[] = [
-  { id: "A01", name: "Cổng Xuân", zone: "garden", kit: "rest", priority: "P0", status: "live", parts: ["frame.lotus", "light.candle"] },
-  { id: "A02", name: "Đồi đom đóm", zone: "garden", kit: "rest", priority: "P1", status: "live", parts: ["light.firefly"], best: "23:00" },
-  { id: "A03", name: "Ném phi tiêu", zone: "games", kit: "throw", priority: "P0", status: "live", parts: ["frame.star"], goldAt: 180 },
-  { id: "A04", name: "Ném vòng", zone: "games", kit: "throw", priority: "P1", status: "live", parts: ["frame.carp"], goldAt: 90 },
-  { id: "A06", name: "Lô tô", zone: "games", kit: "cue", priority: "P2", status: "live", parts: ["frame.boat"], best: "21:30" },
-  { id: "A07", name: "Ẩm thực chợ nổi", zone: "market", kit: "rest", priority: "P0", status: "live", parts: ["offering.sweets"] },
-  { id: "A08", name: "Gói bánh chưng", zone: "market", kit: "drag", priority: "P1", status: "live", parts: ["offering.banhchung"] },
-  { id: "A09", name: "Xin chữ ông đồ", zone: "hub", kit: "drag", priority: "P1", status: "live",
+  { id: "A01", name: "Spring Gate", zone: "garden", kit: "rest", priority: "P0", status: "live", parts: ["frame.lotus", "light.candle"] },
+  { id: "A02", name: "Firefly Pond", zone: "garden", kit: "rest", priority: "P1", status: "live", parts: ["light.firefly"], best: "23:00" },
+  { id: "A03", name: "Darts", zone: "games", kit: "throw", priority: "P0", status: "live", parts: ["frame.star"], goldAt: 180 },
+  { id: "A04", name: "Ring Toss", zone: "games", kit: "throw", priority: "P1", status: "live", parts: ["frame.carp"], goldAt: 90 },
+  { id: "A06", name: "Bingo", zone: "games", kit: "cue", priority: "P2", status: "live", parts: ["frame.boat"], best: "21:30" },
+  { id: "A07", name: "Floating Market Food", zone: "market", kit: "rest", priority: "P0", status: "live", parts: ["offering.sweets"] },
+  { id: "A08", name: "Wrap Rice Cakes", zone: "market", kit: "drag", priority: "P1", status: "live", parts: ["offering.banhchung"] },
+  { id: "A09", name: "Calligraphy Master", zone: "hub", kit: "drag", priority: "P1", status: "live",
     parts: ["word.phuc", "word.loc", "word.an", "word.tam", "word.tho", "word.duyen"], pick: 1 },
-  { id: "A10", name: "Cây ước", zone: "hub", kit: "rest", priority: "P0", status: "live", parts: ["wish.tag"] },
-  { id: "A11", name: "Trống múa lân", zone: "games", kit: "cue", priority: "P1", status: "live", parts: ["frame.lion"], best: "22:10" },
-  { id: "A12", name: "Ghế đá ven sông", zone: "river", kit: "rest", priority: "P0", status: "live", parts: [] },
-  { id: "A13", name: "Ngắm sao", zone: "garden", kit: "drag", priority: "P1", status: "live", parts: ["light.star"], best: "23:00" },
-  { id: "A14", name: "Giao thừa: thả hoa đăng", zone: "river", kit: "rest", priority: "P0", status: "live", parts: [] },
-  { id: "A15", name: "Chợ hoa", zone: "market", kit: "drag", priority: "P2", status: "live", parts: ["offering.mai", "offering.dao"], pick: 1 },
+  { id: "A10", name: "Wishing Tree", zone: "hub", kit: "rest", priority: "P0", status: "live", parts: ["wish.tag"] },
+  { id: "A11", name: "Lion Dance Drum", zone: "games", kit: "cue", priority: "P1", status: "live", parts: ["frame.lion"], best: "22:10" },
+  { id: "A12", name: "Riverside Bench", zone: "river", kit: "rest", priority: "P0", status: "live", parts: [] },
+  { id: "A13", name: "Stargazing", zone: "garden", kit: "drag", priority: "P1", status: "live", parts: ["light.star"], best: "23:00" },
+  { id: "A14", name: "New Year's Eve: Release the Lantern", zone: "river", kit: "rest", priority: "P0", status: "live", parts: [] },
+  { id: "A15", name: "Flower Market", zone: "market", kit: "drag", priority: "P2", status: "live", parts: ["offering.mai", "offering.dao"], pick: 1 },
 ];
 export const ACTIVITY = new Map(ACTIVITIES.map((a) => [a.id, a]));
 export const isActivityId = (v: unknown): v is ActivityId => typeof v === "string" && ACTIVITY.has(v as ActivityId);
@@ -50,22 +50,22 @@ export const RETIRED = ["A05"];
 
 export interface PartDef { id: string; slot: Slot; name: string; default?: true }
 export const PARTS: PartDef[] = [
-  { id: "frame.lotus", slot: "frame", name: "Hoa sen giấy", default: true },
-  { id: "frame.star", slot: "frame", name: "Ngôi sao" },
-  { id: "frame.carp", slot: "frame", name: "Cá chép" },
-  { id: "frame.boat", slot: "frame", name: "Con thuyền" },
-  { id: "frame.lion", slot: "frame", name: "Đầu lân" },
-  { id: "offering.sweets", slot: "offering", name: "Mứt và kẹo" },
-  { id: "offering.banhchung", slot: "offering", name: "Bánh chưng mini" },
-  { id: "offering.mai", slot: "offering", name: "Cành mai" },
-  { id: "offering.dao", slot: "offering", name: "Cành đào" },
-  { id: "word.phuc", slot: "word", name: "Phúc" }, { id: "word.loc", slot: "word", name: "Lộc" },
-  { id: "word.an", slot: "word", name: "An" }, { id: "word.tam", slot: "word", name: "Tâm" },
-  { id: "word.tho", slot: "word", name: "Thọ" }, { id: "word.duyen", slot: "word", name: "Duyên" },
-  { id: "wish.tag", slot: "wish", name: "Thẻ lời ước" },
-  { id: "light.candle", slot: "light", name: "Nến vàng", default: true },
-  { id: "light.firefly", slot: "light", name: "Ánh đom đóm" },
-  { id: "light.star", slot: "light", name: "Ánh sao bạc" },
+  { id: "frame.lotus", slot: "frame", name: "Paper Lotus", default: true },
+  { id: "frame.star", slot: "frame", name: "Star" },
+  { id: "frame.carp", slot: "frame", name: "Carp" },
+  { id: "frame.boat", slot: "frame", name: "Boat" },
+  { id: "frame.lion", slot: "frame", name: "Lion Head" },
+  { id: "offering.sweets", slot: "offering", name: "Candied Fruit" },
+  { id: "offering.banhchung", slot: "offering", name: "Mini Rice Cake" },
+  { id: "offering.mai", slot: "offering", name: "Apricot Branch" },
+  { id: "offering.dao", slot: "offering", name: "Peach Branch" },
+  { id: "word.phuc", slot: "word", name: "Blessing" }, { id: "word.loc", slot: "word", name: "Fortune" },
+  { id: "word.an", slot: "word", name: "Peace" }, { id: "word.tam", slot: "word", name: "Heart" },
+  { id: "word.tho", slot: "word", name: "Long Life" }, { id: "word.duyen", slot: "word", name: "Affinity" },
+  { id: "wish.tag", slot: "wish", name: "Wish Tag" },
+  { id: "light.candle", slot: "light", name: "Golden Candle", default: true },
+  { id: "light.firefly", slot: "light", name: "Firefly Glow" },
+  { id: "light.star", slot: "light", name: "Silver Starlight" },
 ];
 export const PART = new Map(PARTS.map((p) => [p.id, p]));
 export const DEFAULT_PART: Record<"frame" | "light", string> = { frame: "frame.lotus", light: "light.candle" };
@@ -74,6 +74,11 @@ export const DEFAULT_PART: Record<"frame" | "light", string> = { frame: "frame.l
 export const MILESTONES: [number, string][] = [
   [1, "cosmetic.album"], [3, "cosmetic.duck-hat"], [5, "cosmetic.aodai"], [7, "cosmetic.mai"], [10, "cosmetic.hand-lantern"], [14, "cosmetic.postcard"],
 ];
+/** What the player reads when one is unlocked (the ids are in the saves). */
+export const COSMETIC_NAME: Record<string, string> = {
+  "cosmetic.album": "Lantern album", "cosmetic.duck-hat": "Duckie's hat", "cosmetic.aodai": "Áo dài", "cosmetic.mai": "Apricot blossom",
+  "cosmetic.hand-lantern": "Hand lantern", "cosmetic.postcard": "Postcard", "cosmetic.duck-lantern-hat": "Duckie's lantern hat",
+};
 export const FIRST_RELEASE_COSMETIC = "cosmetic.frame-giaothua";
 export const ALL_FRAMES_COSMETIC = "cosmetic.duck-lantern-hat";
 
@@ -83,7 +88,7 @@ export const NIGHT = {
   start: 21 * 60,
   midnight: 24 * 60,
   hold: 23 * 60 + 45,        // the clock waits here until the player is at the pier
-  skipFrom: 22 * 60,         // "Đón giao thừa ngay" offered from here
+  skipFrom: 22 * 60,         // "Skip to midnight" offered from here
   skipTo: 23 * 60 + 55,
   rate: 5 / 60,              // night minutes per real second, at normal speed
   countdown: 5,              // real seconds of countdown at the pier
@@ -95,22 +100,22 @@ export type ClockSpeed = keyof typeof NIGHT.speeds;
 
 export type PhaseId = "market" | "parade" | "loto" | "quiet" | "gather" | "wait" | "midnight" | "newyear";
 export const PHASES: { id: PhaseId; at: number; name: string }[] = [
-  { id: "market", at: 21 * 60, name: "Mở hội" },
-  { id: "parade", at: 22 * 60, name: "Đoàn lân diễu hành" },
-  { id: "loto", at: 22 * 60 + 30, name: "Suất lô tô lớn" },
-  { id: "quiet", at: 23 * 60, name: "Giờ lặng" },
-  { id: "gather", at: 23 * 60 + 30, name: "Ra bến" },
-  { id: "wait", at: 23 * 60 + 45, name: "Chờ giao thừa" },
-  { id: "midnight", at: 24 * 60, name: "Giao thừa" },
+  { id: "market", at: 21 * 60, name: "Festival opens" },
+  { id: "parade", at: 22 * 60, name: "Lion parade" },
+  { id: "loto", at: 22 * 60 + 30, name: "Grand bingo round" },
+  { id: "quiet", at: 23 * 60, name: "Quiet hour" },
+  { id: "gather", at: 23 * 60 + 30, name: "To the pier" },
+  { id: "wait", at: 23 * 60 + 45, name: "Waiting for midnight" },
+  { id: "midnight", at: 24 * 60, name: "Midnight" },
 ];
 /** Timed world events: fired once a night when the clock passes them; ones skipped over are not played late. */
 export const EVENTS: { id: string; at: number; name: string }[] = [
-  { id: "boats-dock", at: 21 * 60, name: "Thuyền chợ nổi cập kênh" },
-  { id: "loto-1", at: 21 * 60 + 30, name: "Lô tô suất đầu" },
-  { id: "lion-parade", at: 22 * 60, name: "Đoàn lân diễu hành" },
-  { id: "lion-at-games", at: 22 * 60 + 10, name: "Lân dừng ở Sân Hội" },
-  { id: "loto-2", at: 22 * 60 + 30, name: "Lô tô suất lớn" },
-  { id: "lion-rest", at: 22 * 60 + 30, name: "Lân nghỉ ở sân (gọi diễn được)" },
-  { id: "quiet", at: 23 * 60, name: "Giờ lặng: sao và đom đóm rõ nhất" },
-  { id: "gather", at: 23 * 60 + 30, name: "Mọi người ra bến" },
+  { id: "boats-dock", at: 21 * 60, name: "Floating market boats moor in the canal" },
+  { id: "loto-1", at: 21 * 60 + 30, name: "First bingo round" },
+  { id: "lion-parade", at: 22 * 60, name: "Lion parade" },
+  { id: "lion-at-games", at: 22 * 60 + 10, name: "The lion stops at the Fairground" },
+  { id: "loto-2", at: 22 * 60 + 30, name: "Grand bingo round" },
+  { id: "lion-rest", at: 22 * 60 + 30, name: "The lion rests in its yard (can be called to dance)" },
+  { id: "quiet", at: 23 * 60, name: "Quiet hour: stars and fireflies at their clearest" },
+  { id: "gather", at: 23 * 60 + 30, name: "Everyone heads to the pier" },
 ];

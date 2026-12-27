@@ -23,11 +23,11 @@ export interface DartsHooks { onFinish(score: number): void; onReplay(): void; o
 export function openDarts(hooks: DartsHooks, opts: { assist?: boolean; best?: number | null; goldAt: number }) {
   const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
   const dlg = document.createElement("dialog"); dlg.id = "fest-darts";
-  dlg.innerHTML = `<button class="x" aria-label="Đóng">✕</button><h3>Ném phi tiêu</h3>
-    <p>Chạm (hoặc Space) để ném phi tiêu vào tấm bia đang xoay. Trúng phi tiêu đã cắm là thua! Cắm đủ để sang bia mới, xoay nhanh hơn; đồng xu trên vành là điểm thưởng. Từ ${opts.goldAt} điểm có viền vàng.</p>
-    <canvas width="${S}" height="${S}" tabindex="0" aria-label="Bia phi tiêu đang xoay: chạm để ném"></canvas>
+  dlg.innerHTML = `<button class="x" aria-label="Close">✕</button><h3>Darts</h3>
+    <p>Tap (or Space) to throw a dart into the spinning board. Hit a dart that's already there and you lose! Fill the board to get a faster one; coins on the rim are bonus points. Score ${opts.goldAt} or more for a gold rim.</p>
+    <canvas width="${S}" height="${S}" tabindex="0" aria-label="Spinning dart board: tap to throw"></canvas>
     <div class="bar"><span class="score"></span><span class="left"></span><span class="best"></span></div>
-    <div class="end"><button class="again">Ném lại</button><button class="done">Xong</button></div>`;
+    <div class="end"><button class="again">Play again</button><button class="done">Done</button></div>`;
   document.body.appendChild(dlg);
   const cv = dlg.querySelector("canvas")!, g = cv.getContext("2d")!;
   const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -38,7 +38,7 @@ export function openDarts(hooks: DartsHooks, opts: { assist?: boolean; best?: nu
   function make() {
     return createDartBoard({
       onPoints: (n) => { score += n; },
-      onLeft: (left, board) => { info = `Bia ${board} · còn ${left} phi tiêu`; },
+      onLeft: (left, board) => { info = `Board ${board} · darts left: ${left}`; },
       onOver: () => { if (finished) return; finished = true; hooks.onFinish(score); $(".end").classList.add("on"); $(".again").focus(); },
       sound: (n) => sfx(SOUND[n]),
     }, { assist: opts.assist });
@@ -59,12 +59,12 @@ export function openDarts(hooks: DartsHooks, opts: { assist?: boolean; best?: nu
     game.draw(g);
     varnish(g, S, S);
     if (finished) {
-      note(g, `${score} điểm`, S / 2, S / 2 - 16, 34, DUSK.gold);
-      note(g, score >= opts.goldAt ? "Viền vàng cho khung Ngôi sao!" : "Được khung Ngôi sao cho hoa đăng.", S / 2, S / 2 + 32, 15);
+      note(g, `${score} points`, S / 2, S / 2 - 16, 34, DUSK.gold);
+      note(g, score >= opts.goldAt ? "Gold rim for the Star frame!" : "You got the Star frame for your lantern.", S / 2, S / 2 + 32, 15);
     }
-    $(".score").textContent = `Điểm: ${score}`;
+    $(".score").textContent = `Score: ${score}`;
     $(".left").textContent = info;
-    $(".best").textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, finished ? score : 0)}` : "";
+    $(".best").textContent = opts.best != null ? `Best: ${Math.max(opts.best, finished ? score : 0)}` : "";
     raf = requestAnimationFrame(draw);
   }
   dlg.showModal(); cv.focus(); draw();

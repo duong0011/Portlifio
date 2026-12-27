@@ -21,6 +21,7 @@ import { createFoliage } from "./foliage";
 import { dressValley } from "./valley";
 import { createPondLife } from "./pondLife";
 import { createRiverWater } from "./riverWater";
+import { createBoats } from "./boats";
 import { fieldLightGLSL, FIELD_LIGHT_SAMPLERS, FIELD_LIGHT_UNIFORMS, type FieldLight } from "./fieldLight";
 import { addBlobSource, ADULT, BLOB_R } from "./blobShadow";
 
@@ -344,7 +345,7 @@ export const FOOD: Record<StallKind, { model: string; name: string; vendor: stri
   sugarcane: { model: "sugarcane", name: "a sugarcane juice", vendor: "vendor_corn", lines: ["Sugarcane juice, pressed right here!", "You walked all the way here through the grass? It springs back, you know. Some shader trick."] },
   banhmi: { model: "banhmi", name: "a banh mi", vendor: "vendor_banhmi", lines: ["Banh mi! Best on the river.", "Want to reach the developer? The phone in the studio has his contacts."] },
   coconut: { model: "coconut", name: "a fresh coconut", vendor: "vendor_corn", lines: ["Fresh coconut, cold and sweet!", "Stay for the fireworks over the river. The big heart comes back every few seconds."] },
-  fruit: { model: "fruit", name: "a cup of mango and watermelon", vendor: "vendor_tea", lines: ["Mango, watermelon, pineapple, cut fresh!", "Chúc mừng năm mới! A sweet start to the year."] },
+  fruit: { model: "fruit", name: "a cup of mango and watermelon", vendor: "vendor_tea", lines: ["Mango, watermelon, pineapple, cut fresh!", "Happy New Year! A sweet start to the year."] },
 };
 const LINES: Record<Exclude<Person["kind"], "vendor">, string[][]> = {
   customer: [["Can't decide what to get...", "Everything smells so good here."], ["I come here every night.", "The string lights make it, don't they?"], ["Mm, try the corn!"], ["Waiting for my order.", "Have you seen the cars on the bridge? Never stops."]],
@@ -698,6 +699,9 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Ri
   }
 
 
+  // the boats rowed up and down the river (boats.ts)
+  owned.push(createBoats(scene, kit, rigs, water, farZ));
+
   // static props in 40 m pieces along the river: the camera draws only the ones in view
   const pieces = (g: Geo, name: string) => g.split(40).map((q, k) => {
     const m = keep(q.mesh(`${name}_${k}`, scene, propsMat));
@@ -793,7 +797,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Ri
   const xOf = (pp: Person) => (pp.speed ? wrap(pp.x + pp.speed * time) : pp.x);
   let held: { i: number; x: number } | null = null;
   const lineSets = people.map((pp, i) => pp.kind === "vendor"
-    ? [`Here you go, ${FOOD[kindOf[pp.stall!]].name}! Chúc mừng năm mới!`, ...FOOD[kindOf[pp.stall!]].lines]
+    ? [`Here you go, ${FOOD[kindOf[pp.stall!]].name}! Happy New Year!`, ...FOOD[kindOf[pp.stall!]].lines]
     : LINES[pp.kind][i % LINES[pp.kind].length]);
   // seats: two on each bench, facing the river (hip at the seat's height, a little back from the bench's middle)
   const seats = BENCHES.filter(() => kit.has("env_bench")).flatMap((x) => [-0.42, 0.42].map((d) => {

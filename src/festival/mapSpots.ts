@@ -65,11 +65,11 @@ export function mapSpots(s: SpotInput): MapSpot[] {
     if (id === "A14" && !done(id) && state !== "now") state = s.midnightDone ? "done" : "later";
     if (id === "A08" && s.pot === "ready") state = "now";
     else if (id === "A08" && s.pot === "boiling") state = "later";
-    out.push({ id, name: id === "A08" && s.pot === "ready" ? "Lấy bánh chưng" : name, at: spotAt(id, s.booths), kind: KIND[id]!, state });
+    out.push({ id, name: id === "A08" && s.pot === "ready" ? "Take the rice cake" : name, at: spotAt(id, s.booths), kind: KIND[id]!, state });
   }
   // A07: each dish at the floating market (the first one tasted stamps it)
-  for (const d of DISHES) out.push({ id: `dish:${d.id}`, name: `Nếm ${d.name}`, at: d.at, kind: "food", state: s.tasted.includes(d.id) ? "done" : "open" });
-  out.push({ id: "table", name: "Bàn ghép hoa đăng", at: s.table, kind: "lantern", state: "open" });
+  for (const d of DISHES) out.push({ id: `dish:${d.id}`, name: `Taste: ${d.name}`, at: d.at, kind: "food", state: s.tasted.includes(d.id) ? "done" : "open" });
+  out.push({ id: "table", name: "Lantern Table", at: s.table, kind: "lantern", state: "open" });
   for (const f of s.fair ?? []) out.push({ id: `fair:${f.id}`, name: f.name, at: f.at, kind: "fair", state: f.done ? "done" : "open" });
   return out;
 }

@@ -69,7 +69,7 @@ mat4 crowdPair(vec4 f) { return f.z < 0.001 ? crowdSkin(f.x) : crowdSkin(f.x) * 
 export type Sample = { clip: string; t: number };
 type Who = { model: number; inst: number };
 
-/** Beyond this (m from the camera) nobody is drawn (the fog has them); beyond NEAR, one clip frame each (no blends). */
+/** Beyond this (m from the camera) nobody is drawn (the fog has them), unless the crowd is given its own distance; beyond NEAR, one clip frame each (no blends). */
 const FAR = 55, NEAR = 24;
 
 export class Crowd {
@@ -100,7 +100,7 @@ export class Crowd {
         const m = i * 16, sc = Math.hypot(B.mat[m + 4], B.mat[m + 5], B.mat[m + 6]);
         c.set(B.mat[m + 12], B.mat[m + 13] + 0.9 * sc, B.mat[m + 14]);
         const d = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z);
-        if (d > FAR && this.cull) continue;
+        if (d > this.far && this.cull) continue;
         let inside = true;
         for (let p = 0; p < 6 && inside; p++) inside = P[p].dotCoordinate(c) > -1.5 * sc;
         if (!inside && this.cull) continue;
@@ -124,7 +124,7 @@ export class Crowd {
   };
   readonly meshes: Mesh[] = [];
 
-  constructor(readonly scene: Scene, readonly rigs: ReadonlyMap<string, RigAsset>, readonly name: string) {}
+  constructor(readonly scene: Scene, readonly rigs: ReadonlyMap<string, RigAsset>, readonly name: string, private readonly far = FAR) {}
 
   /** A person of rig `model` who will play `clips` (those it has); its id, or -1 if there is no such rig or no Idle. */
   add(model: string, clips: string[]) {

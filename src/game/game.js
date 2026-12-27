@@ -118,7 +118,7 @@ let blockout = null, stage = null, festival = null;
 if (FESTIVAL) { const i = SPOTS.findIndex((s) => s.id === "fishing"); if (i >= 0) SPOTS.splice(i, 1); }
 const FESTIVAL_BOOTH = { darts: "A03", rings: "A04" };
 /** The fair's other booths, by name on the festival's minimap. */
-const FAIR_NAME = { sack: "Nhảy bao bố", pot: "Đập niêu" };
+const FAIR_NAME = { sack: "Sack Race", pot: "Smash the Pot" };
 /** Where the player stands at a fair booth (fair.ts: spread over the meadow), for the festival's markers and map. */
 const boothAt = (id) => { const p = fair?.spot(id); return p ? [p.x, p.z] : null; };
 const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "Tết Bên Sông" };

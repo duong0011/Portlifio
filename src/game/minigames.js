@@ -14,22 +14,22 @@ import { createFishing } from "./fishing.ts";
 const S = 420;
 const BEST_KEY = "ttd.fair.best";
 const META = {
-  darts: { title: "Ném phi tiêu · Darts", how: "Tap (or Space) to throw a dart into the spinning board. Don't hit a dart already in it! Fill a board to get a faster one; coins on the rim are bonus points.", target: 100 },
-  rings: { title: "Ném vòng · Ring toss", how: "Five rings. Tap once to aim, tap again to set the throw's strength. Far bottles score more.", target: 40 },
-  fishing: { title: "Câu cá · Fishing", how: "Hold (or Space) to charge the cast, let go to cast. When the float dips and shows “!”, tap fast to hook. Then hold to lift the green bar and keep the fish inside it until the gauge fills. Five casts.", target: 50 },
-  pot: { title: "Đập niêu · Smash the pot", how: "You are blindfolded. Move (drag, mouse or ← →) and listen to the crowd, then tap (or Space) to swing. Three swings.", target: 70 },
-  sack: { title: "Nhảy bao bố · Sack race", how: "Tap (or Space) when the needle is in the green to hop far. Red makes you stumble. Beat the other two kids!", target: 100 },
+  darts: { title: "Darts", how: "Tap (or Space) to throw a dart into the spinning board. Don't hit a dart already in it! Fill a board to get a faster one; coins on the rim are bonus points.", target: 100 },
+  rings: { title: "Ring Toss", how: "Five rings. Tap once to aim, tap again to set the throw's strength. Far bottles score more.", target: 40 },
+  fishing: { title: "Fishing", how: "Hold (or Space) to charge the cast, let go to cast. When the float dips and shows “!”, tap fast to hook. Then hold to lift the green bar and keep the fish inside it until the gauge fills. Five casts.", target: 50 },
+  pot: { title: "Smash the Pot", how: "You are blindfolded. Move (drag, mouse or ← →) and listen to the crowd, then tap (or Space) to swing. Three swings.", target: 70 },
+  sack: { title: "Sack Race", how: "Tap (or Space) when the needle is in the green to hop far. Red makes you stumble. Beat the other two kids!", target: 100 },
 };
 const WISHES = [
-  ["An khang thịnh vượng", "Peace, health and prosperity"],
-  ["Vạn sự như ý", "May everything go as you wish"],
-  ["Tấn tài tấn lộc", "More fortune, more luck"],
-  ["Sức khỏe dồi dào", "Health in abundance"],
-  ["Năm mới phát tài", "A prosperous new year"],
-  ["Code chạy mượt, không bug", "Smooth builds and no bugs"],
-  ["Tiền vào như nước", "Money flowing in like water"],
+  "Peace, health and prosperity",
+  "May everything go as you wish",
+  "More fortune, more luck",
+  "Health in abundance",
+  "A prosperous new year",
+  "Smooth builds and no bugs",
+  "Money flowing in like water",
 ];
-const LUCKY = ["10.000₫", "20.000₫", "50.000₫", "100.000₫", "200.000₫"];
+const LUCKY = ["10,000₫", "20,000₫", "50,000₫", "100,000₫", "200,000₫"];
 
 let dlg = null, cv = null, g = null, raf = 0, last = 0, cur = null, id = null, over = null;
 const parts = [];
@@ -136,12 +136,12 @@ function finish(score) {
   if (score > prev) { best[id] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch { /* private mode */ } }
   const won = score >= META[id].target;
   sfx(won ? "success" : "deny");
-  const [vi, en] = WISHES[Math.floor(Math.random() * WISHES.length)];
+  const wish = WISHES[Math.floor(Math.random() * WISHES.length)];
   over.innerHTML = `
     <div class="mg-card">
       <p class="mg-final">${score}<small> points${score > prev && prev ? " · new best!" : ""}</small></p>
-      ${won ? `<div class="mg-lixi" aria-label="Red envelope"><b>Lì xì ${LUCKY[Math.min(LUCKY.length - 1, Math.floor(score / META[id].target) + Math.floor(Math.random() * 2))]}</b><span class="vi">${vi}</span><span>${en}</span></div>`
-            : `<p class="mg-miss">Reach ${META[id].target} for a lì xì. Try again?</p>`}
+      ${won ? `<div class="mg-lixi" aria-label="Red envelope"><b>Lucky money ${LUCKY[Math.min(LUCKY.length - 1, Math.floor(score / META[id].target) + Math.floor(Math.random() * 2))]}</b><span class="wish">${wish}</span></div>`
+            : `<p class="mg-miss">Reach ${META[id].target} for a lucky red envelope. Try again?</p>`}
       <div class="mg-actions"><button class="btn mg-again">Play again</button><button class="btn ghost mg-done">Back to the fair</button></div>
     </div>`;
   over.hidden = false;
@@ -259,7 +259,7 @@ const GAMES = {
           });
           c.restore();
           gauge(c, 390, 120, 16, 220, phase === "power" ? pw : 0, pw > 0.8 ? DUSK.son : DUSK.gold);
-          note(c, phase === "aim" ? "Chạm để ngắm · Tap to aim" : "Chạm để ném · Tap to throw", 210, 366, 14);
+          note(c, phase === "aim" ? "Tap to aim" : "Tap to throw", 210, 366, 14);
         }
         for (let k = 0; k < rings; k++) hoop(c, 26 + k * 24, 400, 9, 4, 3, HOOPS[k % 3]);
       },
@@ -304,7 +304,7 @@ const GAMES = {
         }
         // the crowd: hot, warm or cold
         const d = Math.abs(px - potX);
-        const s = d < 26 ? "Nóng quá! Hot!" : d < 70 ? "Ấm rồi… Warm" : d < 140 ? "Lạnh! Cold" : "Lạnh lắm! Freezing";
+        const s = d < 26 ? "Hot!" : d < 70 ? "Warm…" : d < 140 ? "Cold!" : "Freezing!";
         if (s !== shout) { shout = s; shoutT = 0; }
         shoutT += dt;
       },
@@ -324,9 +324,9 @@ const GAMES = {
         blindfolded(c, { x: px, dir: faced, walking: Math.abs(going) > 0.5 && !reveal, stick: swing > 0 ? -0.83 + Math.sin(swing * Math.PI) * 2.2 : -0.83 + Math.sin(t * 2) * 0.05, swing, t, mood: !reveal ? "listen" : smashed ? "joy" : "sad" });
         onlookers(c, t, smashed ? 1 : 0);
         if (!reveal) {
-          words(c, shout, 210, 210, 25, shout.startsWith("Nóng") ? "#ee8a5c" : shout.startsWith("Ấm") ? DUSK.gold : "#a9c3cf", "center", Math.min(1, shoutT * 4));
+          words(c, shout, 210, 210, 25, shout.startsWith("Hot") ? "#ee8a5c" : shout.startsWith("Warm") ? DUSK.gold : "#a9c3cf", "center", Math.min(1, shoutT * 4));
           note(c, `${Math.ceil(time)} s`, 384, 34, 15, DUSK.gold);
-        } else note(c, smashed ? "Bể niêu! Smashed!" : "Hụt rồi! The pot was here", 210, 212, 20, smashed ? DUSK.gold : DUSK.cream);
+        } else note(c, smashed ? "Smashed!" : "Missed! The pot was here", 210, 212, 20, smashed ? DUSK.gold : DUSK.cream);
       },
       move(x, y, held) { if (held || matchMedia("(pointer: fine)").matches) want = clamp(x, 30, 390); },
       down(x) { if (!matchMedia("(pointer: fine)").matches) want = clamp(x, 30, 390); },

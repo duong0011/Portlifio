@@ -26,7 +26,7 @@ export interface GameOpts {
   /** A11: each strike of the drum with its judgement (null: not in a window), each arrow key, each beat of the
    *  metronome (from 0, the count-in's first). */
   onStrike?(j: DanceJudge | null): void; onKey?(a: Arrow): void; onBeat?(n: number): void;
-  /** A11: the song waits (the strip up, "Cầm dùi…") until begin() is called (the player has the sticks in hand). */
+  /** A11: the song waits (the strip up, "Sticks up…") until begin() is called (the player has the sticks in hand). */
   hold?: boolean;
 }
 
@@ -51,7 +51,7 @@ let styleRefs = 0, styleEl: HTMLStyleElement | null = null;
 function shell(id: string, title: string, help: string, hooks: GameHooks, canvas: { w: number; h: number } | null, still = false) {
   if (!styleRefs++) { styleEl = document.createElement("style"); styleEl.textContent = css; document.head.appendChild(styleEl); }
   const dlg = document.createElement("dialog"); dlg.id = id; dlg.className = "fest-game";
-  const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.setAttribute("aria-label", "Đóng"); x.textContent = "✕";
+  const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.setAttribute("aria-label", "Close"); x.textContent = "✕";
   const h = document.createElement("h3"); h.textContent = title;
   const p = document.createElement("p"); p.className = "help"; p.textContent = help;
   const body = document.createElement("div");
@@ -66,8 +66,8 @@ function shell(id: string, title: string, help: string, hooks: GameHooks, canvas
   let finished = false, raf = 0, last = performance.now(), frame: ((dt: number) => void) | null = null;
   const button = (parent: HTMLElement, text: string, fn: () => void, cls = "b") => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = text; b.onclick = fn; parent.appendChild(b); return b; };
   const replay = { fn: null as null | (() => void) };
-  button(end, "Chơi lại", () => { end.hidden = true; finished = false; hooks.onReplay?.(); replay.fn?.(); });
-  button(end, "Xong", () => dlg.close());
+  button(end, "Play again", () => { end.hidden = true; finished = false; hooks.onReplay?.(); replay.fn?.(); });
+  button(end, "Done", () => dlg.close());
   x.onclick = () => dlg.close();
   dlg.addEventListener("close", () => {
     cancelAnimationFrame(raf); hooks.onClose(finished); dlg.remove();
@@ -130,7 +130,7 @@ function traceInput(sh: Shell, guide: () => P2[], opts: { tol: number; assist?: 
 // ============================================================ A04 Ném vòng
 export function openRings(hooks: GameHooks, opts: GameOpts) {
   const W = 420, H = 380;
-  const sh = shell("fest-rings", "Ném vòng", `Rê chuột (hoặc ←/→) để chọn hướng, giữ để nạp lực (hoặc Space), thả để ném. Lực quyết định vòng bay xa tới đâu. ${RINGS.count} vòng; chai càng xa càng nhiều điểm; từ ${opts.goldAt ?? 90} điểm có viền vàng.`, hooks, { w: W, h: H });
+  const sh = shell("fest-rings", "Ring Toss", `${matchMedia("(pointer: coarse)").matches ? "Hold your finger on the picture to build power and slide it to aim, then let go to throw" : "Move the mouse (or press ←/→) to aim. Hold the mouse button (or Space) to build power, then let go to throw"}: the more power, the farther the ring flies. ${RINGS.count} rings; bottles farther away score more. Score ${opts.goldAt ?? 90} or more for a gold rim.`, hooks, { w: W, h: H });
   const g = sh.g!, cv = sh.cv!;
   let kit = throwKit({ period: RINGS.period, assist: opts.assist }), aimX = 0, t = 0;
   let throws: { x: number; d: number; pts: number; ringer: boolean; t0: number }[] = [];
@@ -175,14 +175,14 @@ export function openRings(hooks: GameHooks, opts: GameOpts) {
       const from = proj(aimX * 0.3, -0.12), to = proj(aimX, 0.9);
       for (let i = 0; i < 17; i++) { const u = i / 17, v = u + 0.028, x = (k: number) => from.x + (to.x - from.x) * k, y = (k: number) => from.y + (to.y - from.y) * k; pen(g, [[x(u), y(u)], [x((u + v) / 2) + 0.4, y((u + v) / 2)], [x(v), y(v)]], 3.4 * (1 - u * 0.45), CREAM, i); }
       paint(g, smooth([[from.x, from.y - 3], [from.x + 5, from.y + 3], [from.x, from.y + 7], [from.x - 5, from.y + 3]]), CREAM, { raw: true, w: 1, shade: 1.4, rim: 0 });
-      note(g, kit.charging ? "Thả để ném: lực càng mạnh vòng bay càng xa" : "Giữ để nạp lực", W / 2, H - 42, 13);
+      note(g, kit.charging ? "Let go to throw: more power, longer flight" : "Hold to build power", W / 2, H - 42, 13);
       gauge(g, 60, H - 25, W - 120, 13, kit.power, kit.power > 0.8 ? DUSK.son : GOLD);
     } else if (sh.finished) {
-      note(g, `${total()} điểm`, W / 2, H / 2 - 16, 32, GOLD);
-      note(g, total() >= (opts.goldAt ?? 90) ? "Viền vàng cho khung Cá chép!" : "Được khung Cá chép cho hoa đăng.", W / 2, H / 2 + 28, 15);
+      note(g, `${total()} points`, W / 2, H / 2 - 16, 32, GOLD);
+      note(g, total() >= (opts.goldAt ?? 90) ? "Gold rim for the Carp frame!" : "You got the Carp frame for your lantern.", W / 2, H / 2 + 28, 15);
     }
-    sh.status[0].textContent = `Điểm: ${total()}`; sh.status[1].textContent = `Vòng: ${RINGS.count - throws.length}`;
-    sh.status[2].textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, sh.finished ? total() : 0)}` : "";
+    sh.status[0].textContent = `Score: ${total()}`; sh.status[1].textContent = `Rings: ${RINGS.count - throws.length}`;
+    sh.status[2].textContent = opts.best != null ? `Best: ${Math.max(opts.best, sh.finished ? total() : 0)}` : "";
   });
   return { dialog: sh.dlg, close: sh.close, get score() { return total(); },
     testThrow(x: number, d: number) { const s = ringScoreAt({ x, d }, opts.assist); throws.push({ x, d, pts: s.pts, ringer: s.ringer, t0: t - 1 }); if (throws.length >= RINGS.count) sh.finish({ score: total() }); } };
@@ -191,7 +191,7 @@ export function openRings(hooks: GameHooks, opts: GameOpts) {
 // ============================================================ A11 Trống múa lân
 // a brushed arrow (up; the CSS turns it): the ink, a little heavier here and there, the fill, a dry stroke of light
 const ARROW_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="k" d="M12.1.9C15 4 18.9 8.1 23 12.6 20.9 13.9 18.4 13.3 16.9 13.5 16.6 16.2 17.2 19.2 16.5 22.4 13.4 23 10.3 22.1 7.2 22.7 6.9 19.3 7.6 16.3 7.3 13.4 5.2 13.2 3.2 13.8.9 12.5 4.3 8.8 8.5 5.2 12.1.9Z"/><path class="f" d="M12.3 2.7C14.6 5.2 17.9 8.6 21.1 12.1 19.4 12.7 17.3 12.1 15.7 12.4 15.4 15.3 16 18.3 15.4 21.1 13.1 21.7 10.7 21 8.4 21.5 8.1 18.5 8.8 15.4 8.4 12.3 6.5 12 4.5 12.6 2.8 11.9 5.9 8.9 9.3 6.1 12.3 2.7Z"/><path class="d" d="M6.6 10.3C8.3 8.5 10 7 11.8 5.2M10.2 13.5C10.4 15.5 10 17.3 10.2 19.2"/></svg>`;
-const ARROW_NAME: Record<Arrow, string> = { left: "trái", up: "lên", right: "phải", down: "xuống" };
+const ARROW_NAME: Record<Arrow, string> = { left: "left", up: "up", right: "right", down: "down" };
 const KEY_ARROW: Record<string, Arrow> = { ArrowLeft: "left", ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", KeyA: "left", KeyW: "up", KeyD: "right", KeyS: "down" };
 const JUDGE_TEXT: Record<DanceJudge, string> = { perfect: "Perfect", great: "Great", cool: "Cool", bad: "Bad", miss: "Miss" };
 /**
@@ -210,21 +210,21 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
   const touch = matchMedia("(pointer: coarse)").matches;   // a phone has the on-screen pad, not keys
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement) => { const e = document.createElement(tag); e.className = cls; parent.appendChild(e); return e; };
   const dlg = document.createElement("dialog"); dlg.id = "fest-drum"; dlg.className = "fest-drumhud dance";
-  dlg.setAttribute("aria-label", "Trống múa lân");
+  dlg.setAttribute("aria-label", "Lion Dance Drum");
   // ---------------------------------------------------------------- the strip
   const strip = mk("div", "dh-strip", dlg); strip.tabIndex = -1;
-  const x = mk("button", "btn-x dh-x", strip); x.type = "button"; x.setAttribute("aria-label", "Đóng"); x.textContent = "✕";
+  const x = mk("button", "btn-x dh-x", strip); x.type = "button"; x.setAttribute("aria-label", "Close"); x.textContent = "✕";
   const pop = mk("div", "dance-pop", strip); pop.setAttribute("aria-live", "polite");
-  mk("b", "name-tab dh-title", strip).textContent = "Trống múa lân";
+  mk("b", "name-tab dh-title", strip).textContent = "Lion Dance Drum";
   const head = mk("div", "dh-head", strip);
   mk("span", "dh-help", head).textContent = touch
-    ? "Chạm mũi tên theo hàng, rồi Tùng! khi kim vào ô vàng"
-    : "Gõ hàng mũi tên (← ↑ → ↓ / WASD) · Space khi kim vào ô vàng · Esc thoát";
+    ? "Tap the arrows, then Boom! in the gold"
+    : "Press the arrow keys (or WASD) in order · Space when the needle is on gold · Esc to leave";
   const stats = mk("span", "dh-stats", head);
   const scoreEl = mk("b", "dh-score", stats), comboEl = mk("b", "dance-combo", stats), measureEl = mk("span", "dh-measure", stats), bestEl = mk("span", "dh-best", stats);
   const main = mk("div", "dh-main", strip);
   const lane = mk("div", "dh-lane", main);
-  const rowEl = mk("div", "dance-row", lane); rowEl.setAttribute("aria-label", "Hàng mũi tên");
+  const rowEl = mk("div", "dance-row", lane); rowEl.setAttribute("aria-label", "Row of arrows");
   const track = mk("div", "dance-track", lane); track.setAttribute("aria-hidden", "true");
   const zone = mk("i", "zone", track);
   for (let b = 0; b < DRUM.beats; b++) mk("i", "beat", track).style.left = `${(b / DRUM.beats) * 100}%`;
@@ -233,20 +233,20 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
   const keyBtns = new Map<Arrow, HTMLButtonElement>();
   const arrows = mk("div", "dh-arrows", pad);
   for (const a of ARROWS) {
-    const b = mk("button", `dance-key a-${a}`, arrows); b.type = "button"; b.innerHTML = ARROW_SVG; b.setAttribute("aria-label", `Mũi tên ${ARROW_NAME[a]}`);
+    const b = mk("button", `dance-key a-${a}`, arrows); b.type = "button"; b.innerHTML = ARROW_SVG; b.setAttribute("aria-label", `Arrow ${ARROW_NAME[a]}`);
     b.addEventListener("pointerdown", (e) => { e.preventDefault(); key(a); });
     keyBtns.set(a, b);
   }
-  const drumBtn = mk("button", "dance-drum", pad); drumBtn.type = "button"; drumBtn.textContent = "Tùng!"; drumBtn.setAttribute("aria-label", "Đánh trống (Space)");
+  const drumBtn = mk("button", "dance-drum", pad); drumBtn.type = "button"; drumBtn.textContent = "Boom!"; drumBtn.setAttribute("aria-label", "Hit the drum (Space)");
   drumBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); strike(); });
   // ---------------------------------------------------------------- the end card
   const end = mk("div", "dialog-box framed dh-end", dlg); end.hidden = true; end.setAttribute("role", "status");
-  mk("h3", "name-tab", end).textContent = "Trống múa lân";
+  mk("h3", "name-tab", end).textContent = "Lion Dance Drum";
   const endScore = mk("p", "dh-final", end), endLine = mk("p", "dh-reward", end), endBest = mk("p", "dh-best", end);
   const endRow = mk("div", "row", end);
   const button = (text: string, fn: () => void) => { const b = mk("button", "btn-chunky", endRow); b.type = "button"; b.textContent = text; b.onclick = fn; return b; };
-  const again = button("Chơi lại", () => { hooks.onReplay?.(); replay(); });
-  button("Xong", () => dlg.close());
+  const again = button("Play again", () => { hooks.onReplay?.(); replay(); });
+  button("Done", () => dlg.close());
   x.onclick = () => dlg.close();
   document.body.appendChild(dlg);
 
@@ -289,9 +289,9 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
     finished = true;
     const c = comboScore(s.judges);
     hooks.onFinish({ score: c.score });
-    endScore.textContent = `${c.score} điểm`;
-    endLine.textContent = `Combo cao nhất ${c.best} · Được khung Đầu lân`;
-    endBest.textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, c.score)}` : "";
+    endScore.textContent = `${c.score} points`;
+    endLine.textContent = `Best combo ${c.best} · You got the Lion Head frame`;
+    endBest.textContent = opts.best != null ? `Best: ${Math.max(opts.best, c.score)}` : "";
     again.hidden = !hooks.onReplay;
     strip.hidden = true; end.hidden = false;
     (again.hidden ? endRow.lastElementChild as HTMLElement : again).focus();
@@ -339,7 +339,7 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
   }
   const frame = () => {
     if (held) {
-      if (counted !== -1) { counted = -1; setPop("Cầm dùi…", "ready"); rowEl.replaceChildren(); rowEl.dataset.state = "wait"; cursor.style.left = "0%"; }
+      if (counted !== -1) { counted = -1; setPop("Sticks up…", "ready"); rowEl.replaceChildren(); rowEl.dataset.state = "wait"; cursor.style.left = "0%"; }
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -351,16 +351,16 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
       if (b !== lastBeat && b >= 0) { lastBeat = b; sfx(b % DRUM.beats === DRUM.hitBeat ? "cac" : "tick"); opts.onBeat?.(b); }
       if (danceDone(s) && t > lastHit() + 0.8) finish();
     }
-    // the count-in measure: "Chuẩn bị… 1 2 3 4" over the strip, where the judgements pop
+    // the count-in measure: "Ready… 1 2 3 4" over the strip, where the judgements pop
     const count = !finished && t < DRUM.countIn * mLen ? Math.min(DRUM.beats, Math.floor(t / beat) + 1) : 0;
-    if (count !== counted) { counted = count; if (count) setPop(`Chuẩn bị… ${count}`, "ready"); else if (pop.classList.contains("ready")) pop.className = "dance-pop"; }
+    if (count !== counted) { counted = count; if (count) setPop(`Ready… ${count}`, "ready"); else if (pop.classList.contains("ready")) pop.className = "dance-pop"; }
     paintRow(t);
     cursor.style.left = `${finished ? hitAt * 100 : ((t % mLen) / mLen) * 100}%`;
     const c = comboScore(s.judges);
     comboEl.textContent = c.combo >= 2 ? `Combo ${c.combo}` : "";
-    scoreEl.textContent = `Điểm ${c.score}`;
-    measureEl.textContent = `Nhịp ${Math.min(s.measures.length, s.m + 1)}/${s.measures.length}`;
-    bestEl.textContent = opts.best != null ? `Kỷ lục ${Math.max(opts.best, finished ? c.score : 0)}` : "";
+    scoreEl.textContent = `Score ${c.score}`;
+    measureEl.textContent = `Bar ${Math.min(s.measures.length, s.m + 1)}/${s.measures.length}`;
+    bestEl.textContent = opts.best != null ? `Best ${Math.max(opts.best, finished ? c.score : 0)}` : "";
     raf = requestAnimationFrame(frame);
   };
   dlg.show();   // not modal: the field stays in view and live round the strip
@@ -390,7 +390,7 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
 // ============================================================ A08 Gói bánh chưng
 export function openWrap(hooks: GameHooks, opts: GameOpts) {
   const W = 360, H = 360;
-  const sh = shell("fest-wrap", "Gói bánh chưng", "Xếp đồ lên lá theo thứ tự bà Tư dặn, rồi vẽ theo nét để gấp lá và buộc lạt. Giữ Space để tay tự đi theo nét. Gói xong bánh vào nồi, 30 phút sau quay lại lấy.", hooks, { w: W, h: H });
+  const sh = shell("fest-wrap", "Wrap a Rice Cake", "Lay the fillings on the leaf in the order Granny Tu tells you, then trace the lines to fold the leaves and tie the strings. Hold Space to have your hand follow the line. The cake then goes into the pot; come back for it in 30 minutes.", hooks, { w: W, h: H });
   const g = sh.g!;
   const tray = document.createElement("div"); tray.className = "row"; sh.body.appendChild(tray);
   const s = wrapState();
@@ -414,17 +414,17 @@ export function openWrap(hooks: GameHooks, opts: GameOpts) {
     g.restore();
     if (s.stage === "fill") {
       const next = WRAP_ORDER[s.filled];
-      note(g, `Tiếp theo: ${WRAP_NAME[next]} (${s.filled + 1}/${WRAP_ORDER.length})`, W / 2, 22, 15, GOLD);
+      note(g, `Next: ${WRAP_NAME[next]} (${s.filled + 1}/${WRAP_ORDER.length})`, W / 2, 22, 15, GOLD);
     } else if (s.stage !== "done") {
       chalkGuide(g, guide(), W, H, DUSK.ink, 8); chalkGuide(g, guide(), W, H, CREAM, 5);
       strokes(g, tr.ink, W, H, DUSK.ink, 9.5); strokes(g, tr.ink, W, H, "#d9c58c", 6.5);
-      note(g, s.stage === "fold" ? "Gấp lá: vẽ theo khung vuông" : `Buộc lạt ${s.tie + 1}/2: vẽ theo đường kẻ`, W / 2, 22, 15, GOLD);
+      note(g, s.stage === "fold" ? "Fold the leaves: trace the square" : `Tie the string ${s.tie + 1}/2: trace the line`, W / 2, 22, 15, GOLD);
       gauge(g, 40, H - 20, W - 80, 11, tr.kit.coverage / 0.85);
     } else {
-      note(g, "Bánh đã vào nồi! Chín sau 30 phút.", W / 2, 22, 15, GOLD);
+      note(g, "The cake is in the pot! Ready in 30 minutes.", W / 2, 22, 15, GOLD);
     }
-    sh.status[0].textContent = s.stage === "fill" ? "Xếp đồ" : s.stage === "fold" ? "Gấp lá" : s.stage === "tie" ? "Buộc lạt" : "Xong";
-    sh.status[1].textContent = s.mistakes ? `Bà Tư nhắc: ${s.mistakes} lần` : "";
+    sh.status[0].textContent = s.stage === "fill" ? "Filling" : s.stage === "fold" ? "Folding" : s.stage === "tie" ? "Tying" : "Done";
+    sh.status[1].textContent = s.mistakes ? `Reminders from Granny Tu: ${s.mistakes}` : "";
     sh.status[2].textContent = "";
   });
   return { dialog: sh.dlg, close: sh.close,
@@ -434,7 +434,7 @@ export function openWrap(hooks: GameHooks, opts: GameOpts) {
 // ============================================================ A09 Xin chữ ông đồ
 export function openWord(hooks: GameHooks, opts: GameOpts) {
   const W = 420, H = 320;
-  const sh = shell("fest-word", "Xin chữ ông đồ", "Chọn một chữ. Ông đồ viết chữ, bạn vẽ nét bút dưới chữ theo đường chấm (giữ Space để tay tự đi theo nét). Chữ sẽ lên hoa đăng.", hooks, { w: W, h: H });
+  const sh = shell("fest-word", "Calligraphy Master", "Choose a word. The master writes it, and you draw the brush stroke under it along the dotted line (hold Space to have your hand follow it). The word goes on your lantern.", hooks, { w: W, h: H });
   const g = sh.g!;
   const pick = document.createElement("div"); pick.className = "row"; sh.body.prepend(pick);
   let word: (typeof WORDS)[number] | null = null, reveal = 0;
@@ -450,7 +450,7 @@ export function openWord(hooks: GameHooks, opts: GameOpts) {
     reveal += ((word ? 1 : 0) - reveal) * Math.min(1, dt * 3);
     backdrop(g, "word_paper", W, H, "#b8432f");   // red paper
     inkstone(g, W - 42, 34);
-    if (!word) words(g, "Chọn một chữ ở trên", W / 2, H / 2, 20, CREAM);
+    if (!word) words(g, "Choose a word above", W / 2, H / 2, 20, CREAM);
     else {
       g.save(); g.globalAlpha = reveal; writtenWord(g, word.text, W / 2, H * 0.36); g.restore();
       chalkGuide(g, brushGuide(word.part), W, H, CREAM, 4);
@@ -460,18 +460,18 @@ export function openWord(hooks: GameHooks, opts: GameOpts) {
       const last = tr.ink[tr.ink.length - 1], [bx, by] = last?.[last.length - 1] ?? brushGuide(word.part)[0];
       if (!sh.finished) writingBrush(g, bx * W, by * H, last ? Math.sin(bx * 9) * 0.08 : 0);
     }
-    sh.status[0].textContent = word ? `Chữ ${word.text}` : "";
-    sh.status[1].textContent = sh.finished ? `Nét bút: ${tr.kit.score()} điểm` : "";
-    sh.status[2].textContent = sh.finished ? "Chữ đã lên hoa đăng" : "";
+    sh.status[0].textContent = word ? `Word: ${word.text}` : "";
+    sh.status[1].textContent = sh.finished ? `Brushwork: ${tr.kit.score()} points` : "";
+    sh.status[2].textContent = sh.finished ? "The word is on your lantern" : "";
   });
   return { dialog: sh.dlg, close: sh.close,
     testWrite(part: string) { const w = WORDS.find((q) => q.part === part)!; btns[WORDS.indexOf(w)].click(); tr.traceAll(); } };
 }
 
 // ============================================================ A06 Lô tô
-const LOTO_LINES = ["Cờ ra con mấy, con mấy gì ra…", "Lô tô đây, bà con ơi!", "Ai kinh thì hô lên nghe!", "Số này tròn trịa, dễ thương!", "Ra rồi, ra rồi!"];
+const LOTO_LINES = ["What number comes out, what number will it be…", "Bingo time, everybody!", "Full row? Shout it out!", "Check your cards, everybody!", "Here it comes, here it comes!"];
 export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
-  const sh = shell("fest-loto", "Lô tô", "Người hô gọi số. Số nào có trên vé thì bấm ngay, trước khi số tiếp theo được gọi. Đủ một hàng là kinh!", hooks, null);
+  const sh = shell("fest-loto", "Bingo", "The caller calls the numbers. If one is on your ticket, press it before the next is called. A full row is a bingo!", hooks, null);
   const caller = document.createElement("div"); caller.className = "caller";
   const num = document.createElement("b"); const line = document.createElement("span"); line.className = "line";
   // the look (game/dusk-loto.css): a timber table, the caller's bag, the printed ticket round the card and the winner's seal on it
@@ -480,8 +480,8 @@ export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
   const timer = document.createElement("div"); timer.className = "timer"; const ti = document.createElement("i"); timer.appendChild(ti);
   const card = document.createElement("div"); card.className = "card";
   const ticket = document.createElement("div"); ticket.className = "ticket";
-  const head = deco("tk-head"), seal = deco("tk-seal"), kinh = document.createElement("i"); kinh.textContent = "Kinh!"; seal.append(kinh);
-  head.append(deco("tk-band", "Vé lô tô"), seal); ticket.append(head, card);
+  const head = deco("tk-head"), seal = deco("tk-seal"), kinh = document.createElement("i"); kinh.textContent = "Bingo!"; seal.append(kinh);
+  head.append(deco("tk-band", "Bingo Ticket"), seal); ticket.append(head, card);
   sh.body.className = "loto-table"; sh.body.append(caller, timer, ticket);
   const gap = opts.assist ? LOTO.assistGap : LOTO.gap;
   let st = lotoState(lotoRound(opts.seed)), wait = 1.2, current: number | null = null, kinhShown = false;
@@ -512,13 +512,13 @@ export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
     wait -= dt;
     if (wait <= 0) {
       const n = lotoCall(st);
-      if (n === null) { sh.finish({ score: lotoScore(st) }); num.textContent = "Hết"; caller.classList.add("over"); line.textContent = lotoKinh(st) ? "Bạn đã kinh!" : "Hết suất. Cảm ơn bà con!"; ti.style.width = "0"; return; }
+      if (n === null) { sh.finish({ score: lotoScore(st) }); num.textContent = "End"; caller.classList.add("over"); line.textContent = lotoKinh(st) ? "You got a bingo!" : "Round over. Thank you, everybody!"; ti.style.width = "0"; return; }
       current = n; num.textContent = String(n); line.textContent = LOTO_LINES[st.called % LOTO_LINES.length]; wait = gap;
       caller.classList.remove("over", "drawn"); void num.offsetWidth; caller.classList.add("drawn");
     }
     ti.style.width = `${Math.max(0, (wait / gap) * 100)}%`;
-    if (!kinhShown && lotoKinh(st)) { kinhShown = true; line.textContent = "KINH! Cả hàng đã đủ."; }
-    sh.status[0].textContent = `Đã gọi: ${st.called}/${LOTO.calls}`; sh.status[1].textContent = `Đánh dấu: ${st.marked.size}`; sh.status[2].textContent = lotoKinh(st) ? "Kinh!" : "";
+    if (!kinhShown && lotoKinh(st)) { kinhShown = true; line.textContent = "BINGO! A full row."; }
+    sh.status[0].textContent = `Called: ${st.called}/${LOTO.calls}`; sh.status[1].textContent = `Marked: ${st.marked.size}`; sh.status[2].textContent = lotoKinh(st) ? "Bingo!" : "";
   });
   return { dialog: sh.dlg, close: sh.close,
     testPlay() { let n: number | null; while ((n = lotoCall(st)) !== null) { current = n; if (cells.has(n)) cells.get(n)!.click(); } sh.finish({ score: lotoScore(st) }); return lotoScore(st); } };
@@ -528,7 +528,7 @@ export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
 const BLOOM: Record<keyof typeof FLOWERS, string> = { mai: "#e2b13f", dao: "#d98a94" };   // the dusk paint of the two
 export function openFlowers(hooks: GameHooks, opts: GameOpts) {
   const W = 420, H = 340;
-  const sh = shell("fest-flowers", "Chợ hoa", "Chọn mai hay đào, rồi kéo từng bông từ giỏ lên các nụ trên cành (Space: gắn bông tiếp theo).", hooks, { w: W, h: H });
+  const sh = shell("fest-flowers", "Flower Market", "Choose apricot or peach, then drag each blossom from the basket onto the buds on the branch (Space: place the next one).", hooks, { w: W, h: H });
   const g = sh.g!, cv = sh.cv!;
   const pick = document.createElement("div"); pick.className = "row"; sh.body.prepend(pick);
   let kind: keyof typeof FLOWERS | null = null, filled = BRANCH_SPOTS.map(() => false), drag: P2 | null = null;
@@ -546,9 +546,9 @@ export function openFlowers(hooks: GameHooks, opts: GameOpts) {
     BRANCH_SPOTS.forEach(([x, y], i) => { if (filled[i]) blossom(g, x * W, y * H, 17, col, i % 4); else bud(g, x * W, y * H); });
     flowerBasket(g, basket[0] * W, basket[1] * H, kind ? [col] : [BLOOM.mai, BLOOM.dao]);
     if (drag) blossom(g, drag[0] * W, drag[1] * H, 17, col, 0);
-    if (!kind) note(g, "Chọn cành mai hoặc cành đào", W / 2, 24, 15);
-    else if (sh.finished) note(g, `${FLOWERS[kind].name} đã sẵn sàng làm lễ vật`, W / 2, 24, 15, GOLD);
-    sh.status[0].textContent = kind ? FLOWERS[kind].name : ""; sh.status[1].textContent = kind ? `${filled.filter(Boolean).length}/${BRANCH_SPOTS.length} bông` : ""; sh.status[2].textContent = "";
+    if (!kind) note(g, "Choose an apricot or a peach branch", W / 2, 24, 15);
+    else if (sh.finished) note(g, `${FLOWERS[kind].name}: ready as an offering`, W / 2, 24, 15, GOLD);
+    sh.status[0].textContent = kind ? FLOWERS[kind].name : ""; sh.status[1].textContent = kind ? `${filled.filter(Boolean).length}/${BRANCH_SPOTS.length} blossoms` : ""; sh.status[2].textContent = "";
   });
   return { dialog: sh.dlg, close: sh.close,
     testArrange(k: keyof typeof FLOWERS) { kinds[Object.keys(FLOWERS).indexOf(k)].click(); for (const s of BRANCH_SPOTS) placeBlossom(filled, s); done(); } };
@@ -557,18 +557,18 @@ export function openFlowers(hooks: GameHooks, opts: GameOpts) {
 // ============================================================ the postcard (14/14): the lantern, the wish, the night
 export function openPostcard(hooks: GameHooks, p: { lantern: LanternState; wish: string | null; night: number; gold: string[]; stamps: number }) {
   const W = 600, H = 380;
-  const sh = shell("fest-postcard", "Bưu thiếp Tết Bên Sông", "Bưu thiếp của bạn, với chiếc hoa đăng gần nhất. Bấm Tải về để lưu ảnh.", hooks, { w: W, h: H }, true);
+  const sh = shell("fest-postcard", "Tết Bên Sông Postcard", "Your postcard, with your latest lantern. Press Download to save the picture.", hooks, { w: W, h: H }, true);
   const g = sh.g!;
   const draw = () => {
     backdrop(g, "postcard", W, H);
     drawLantern2D(g, p.lantern, W * 0.36, H * 0.56, 86, p.gold);
-    words(g, "Chúc mừng năm mới", W * 0.36, 50, 40, GOLD);
+    words(g, "Happy New Year", W * 0.36, 50, 40, GOLD);
     // the letter: a slip of dó paper
     letterSlip(g, W * 0.7, 66, W * 0.265, H - 104);
     const line = (s: string, y: number, size: number, color: string, italic = false) => { g.font = `${italic ? "italic " : ""}${italic ? 600 : 800} ${size}px ${DISPLAY}`; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(s, W * 0.832, y); };
-    line(`Đêm giao thừa thứ ${p.night}`, 100, 16, DUSK.ink);
-    line(`${p.stamps}/14 dấu Sổ Tết`, 122, 14, DUSK.sonDk);
-    const wish = (p.wish ?? "Năm mới bình an.").split(/\s+/), lines: string[] = []; let cur = "";
+    line(`New Year's Eve no. ${p.night}`, 100, 16, DUSK.ink);
+    line(`${p.stamps}/14 journal stamps`, 122, 14, DUSK.sonDk);
+    const wish = (p.wish ?? "A peaceful new year.").split(/\s+/), lines: string[] = []; let cur = "";
     g.font = `italic 600 16px ${DISPLAY}`;
     for (const w of wish) { const t = cur ? `${cur} ${w}` : w; if (g.measureText(t).width > W * 0.22) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur);
@@ -576,7 +576,7 @@ export function openPostcard(hooks: GameHooks, p: { lantern: LanternState; wish:
     slip.forEach((ln, i) => line(ln, Math.max(152, 219 - (slip.length - 1) * step / 2) + i * step, 16, DUSK.ink, true));
   };
   const row = document.createElement("div"); row.className = "row"; sh.body.appendChild(row);
-  sh.button(row, "Tải về", () => { const a = document.createElement("a"); a.download = `tet-ben-song-dem-${p.night}.png`; a.href = sh.cv!.toDataURL("image/png"); a.click(); });
+  sh.button(row, "Download", () => { const a = document.createElement("a"); a.download = `tet-ben-song-night-${p.night}.png`; a.href = sh.cv!.toDataURL("image/png"); a.click(); });
   let shown = "";   // drawn again once the plate and the type have loaded
   sh.start(() => { const now = `${!!plate("postcard")}${typeReady()}`; if (now !== shown) { shown = now; draw(); varnish(g, W, H); } });
   return { dialog: sh.dlg, close: sh.close };

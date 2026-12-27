@@ -2,7 +2,8 @@
 // bed showing through by the banks and paling out with depth, what stands beyond mirrored in it, thin pale lines of
 // ripples drawn on it, a white line where it meets the bank. It takes the field's light (fieldLight.ts), so shadows and
 // lanterns fall on it; the lamps and any light given to setLights are mirrored as short warm columns cut up by the
-// ripples. The distance fog is the scene's, as in the riverside's shaders.
+// ripples. The boats on it (setBoats) are drawn into it: the shade under the hull, the line of water round it, its wake,
+// the swirls of its oars, its lantern mirrored. The distance fog is the scene's, as in the riverside's shaders.
 import type { Scene } from "@babylonjs/core/scene";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -22,6 +23,10 @@ const FLOW = 0.22;
 
 /** How many lights besides the promenade's lamps can be mirrored on the water (setLights). */
 const MAX_LIGHTS = 4;
+/** How many boats leave their mark on the water (the nearest ones; setBoats). */
+const MAX_BOATS = 4;
+/** A boat out of the way: no mark. */
+const NO_BOAT = [1e4, 1e4, 1, 0], NO_SWIRL = [0, 0, 1, 0];
 /** The reflections' strength: the promenade's lamps, and a light given to setLights by default. */
 const REFLECT = { lamp: 1.4, light: 3.0 };
 
@@ -29,7 +34,7 @@ const REFLECT = { lamp: 1.4, light: 3.0 };
 const STAGE_WATER = /^stage_#16404e/;
 
 /** What the river mirrors. */
-const MIRRORED = /^(sky_|riverside_(props|lights|bulbs_far)|foliage_|land|falls|forest|stage_kit_glow|fest_)/;
+const MIRRORED = /^(sky_|riverside_(props|lights|bulbs_far|boats)|crowd_boat|foliage_|land|falls|forest|stage_kit_glow|fest_)/;
 
 const VERTEX = `
 precision highp float;
@@ -49,6 +54,7 @@ void main(void) {
 const FRAGMENT = `
 precision highp float;
 #define MAX_LIGHTS ${MAX_LIGHTS}
+#define MAX_BOATS ${MAX_BOATS}
 uniform sampler2D uMirror;
 uniform vec2 uScreen;
 uniform float uTime;
@@ -63,6 +69,10 @@ uniform vec2 uLampH;
 // other lights over the water (setLights): x, y, z, strength (0: none)
 uniform vec4 uLights[MAX_LIGHTS];
 uniform vec4 uCanal; uniform vec4 uPond;
+// the boats: x, z, and which way each one heads (unit)
+uniform vec4 uBoats[MAX_BOATS];
+// the swirls its oars leave, the same on both sides: along the boat, across it, radius, strength
+uniform vec4 uSwirls[MAX_BOATS];
 varying vec3 vW;
 // m off the near waterline (x) and the far one (y), negative under the bank
 varying vec2 vShore;
@@ -141,6 +151,26 @@ void main(void) {
   float edge = smoothstep(w, w * 0.4, abs(e1)) * 0.8 + smoothstep(w * 0.7, w * 0.2, abs(e2)) * 0.4 * smoothstep(0.35, 0.6, flNoise(q * 0.7));
   col = mix(col, pale * 1.05, clamp(edge, 0.0, 0.85) * (0.35 + 0.65 * close));
 #ifndef STILL
+  // the boats: shade under and beside the hull, broken foam where the planks meet the water, the two faint arms of the
+  // wake with short ripples across between them (attached to the boat: the water slides under it), the oars' swirls
+  for (int i = 0; i < MAX_BOATS; i++) {
+    vec2 rel = q - uBoats[i].xy, h = uBoats[i].zw, l = vec2(dot(rel, h), dot(rel, vec2(-h.y, h.x)));
+    if (abs(l.x) > 16.0 || abs(l.y) > 6.0) continue;
+    // out from the hull's own outline at the water (boats.ts halfBeam), in metres, about
+    float e = (pow(abs(l.x) / 2.75, 2.5) + pow(abs(l.y) / 0.62, 1.25) - 1.0) * 0.48;
+    vec2 ls = l - vec2(dot(vec2(0.3, -0.3), h), dot(vec2(0.3, -0.3), vec2(-h.y, h.x)));
+    col *= 1.0 - 0.42 * smoothstep(1.4, 0.8, length(ls / vec2(3.0, 0.85))) - 0.3 * smoothstep(0.3, 0.0, e);
+    float n1 = flNoise(q * 3.1 + t * 0.5), n2 = flNoise(vec2(l.x * 1.7 + t * 0.9, l.y * 5.0));
+    float foam = smoothstep(0.03 + 0.09 * n1, 0.0, e) * (0.12 + 0.4 * smoothstep(0.35, 0.75, n2));
+    float s = 1.9 - l.x, arm = 0.5 + s * 0.24, fade = smoothstep(0.2, 2.0, s) * (1.0 - smoothstep(3.0, 9.0, s)), wide = 0.05 + s * 0.014 + far * 0.0014;
+    foam += smoothstep(wide, 0.0, abs(abs(l.y) - arm - (n1 - 0.5) * 0.2)) * fade * 0.42 * smoothstep(0.3, 0.8, n2);
+    float back = s - 4.6, across = smoothstep(arm, arm * 0.4, abs(l.y)) * smoothstep(0.0, 1.0, back) * (1.0 - smoothstep(1.5, 5.5, back));
+    foam += smoothstep(0.8, 1.0, sin((back + l.y * l.y * 0.25) * 5.2 + n1 * 2.4) * 0.5 + 0.5) * across * 0.16;
+    vec4 w = uSwirls[i];
+    float rd = length(vec2(l.x - w.x, abs(l.y) - w.y) * vec2(0.8, 1.0));
+    foam += w.w * (0.5 * smoothstep(0.06, 0.0, abs(rd - w.z - (n1 - 0.5) * 0.08)) * (0.3 + 0.7 * n1) + 0.4 * smoothstep(w.z, 0.0, rd) * n2);
+    col = mix(col, pale, clamp(foam, 0.0, 0.6) * (0.4 + 0.6 * close));
+  }
   // the lights' reflections: warm columns broken by the ripples. The promenade lamp whose column can pass here is the
   // one on the line from the camera through this point, at the quay
   float cut = smoothstep(0.15, 0.6, sin(q.y * 7.5 + a * 9.0 - t * 1.6) * 0.5 + 0.5) * (0.55 + 0.45 * smoothstep(0.3, 0.7, b));
@@ -149,6 +179,7 @@ void main(void) {
   lxl = floor((lxl - uLamps.y) / uLamps.x + 0.5) * uLamps.x + uLamps.y;
   float refl = step(abs(lxl), uLamps.z) * column(q, vec3(lxl, uLampH.x, lz), cut, uLamps.w + 0.6) * uLampH.y;
   for (int i = 0; i < MAX_LIGHTS; i++) if (uLights[i].w > 0.0) refl += column(q, uLights[i].xyz, cut, -1e4) * uLights[i].w;
+  for (int i = 0; i < MAX_BOATS; i++) refl += column(q, vec3(uBoats[i].xy + uBoats[i].zw * 2.45, 1.25).xzy, cut, -1e4) * 1.3;
   col += WARM * refl * 0.8;
 #endif
   float f = clamp((far - uSkyFog.x) / (uSkyFog.y - uSkyFog.x), 0.0, 1.0);
@@ -180,7 +211,7 @@ export function createRiverWater(scene: Scene, camera: Camera, mesh: Mesh, shore
   const make = (still: boolean) => {
     const m = new ShaderMaterial(still ? "stillWater" : "riverWater", scene, { vertexSource: VERTEX, fragmentSource: (still ? "#define STILL\n" : "") + FRAGMENT }, {
       attributes: ["position", "aShore"],
-      uniforms: ["world", "viewProjection", "uTime", "uCam", "uSky", "uSkyFog", "uLamps", "uLampH", "uLights", "uScreen", "uCanal", "uPond", ...SKY_UNIFORMS, ...FIELD_LIGHT_UNIFORMS],
+      uniforms: ["world", "viewProjection", "uTime", "uCam", "uSky", "uSkyFog", "uLamps", "uLampH", "uLights", "uBoats", "uSwirls", "uScreen", "uCanal", "uPond", ...SKY_UNIFORMS, ...FIELD_LIGHT_UNIFORMS],
       samplers: ["uMirror", ...FIELD_LIGHT_SAMPLERS],
     });
     useSky(m); light.use(m); m.backFaceCulling = false;
@@ -193,6 +224,9 @@ export function createRiverWater(scene: Scene, camera: Camera, mesh: Mesh, shore
   mat.setVector2("uLampH", new Vector2(lamps.height, REFLECT.lamp));
   const lights = new Float32Array(MAX_LIGHTS * 4);
   mat.setArray4("uLights", Array.from(lights));
+  const boats = Array.from({ length: MAX_BOATS }, () => NO_BOAT).flat(), swirls = Array.from({ length: MAX_BOATS }, () => NO_SWIRL).flat();
+  mat.setArray4("uSwirls", swirls);
+  mat.setArray4("uBoats", boats);
   mesh.material = mat;
 
   // the mirror: the far bank, the village, the mountains and the sky, at half size, only while the river is in view
@@ -220,6 +254,16 @@ export function createRiverWater(scene: Scene, camera: Camera, mesh: Mesh, shore
       lights.fill(0);
       list.slice(0, MAX_LIGHTS).forEach((l, i) => lights.set([l.x, l.y, l.z, l.strength ?? REFLECT.light], i * 4));
       mat.setArray4("uLights", Array.from(lights));
+    },
+    /** How many boats setBoats takes. */
+    boats: MAX_BOATS,
+    /** The boats nearest to the camera, at most MAX_BOATS (boats.ts BoatMark; dx, dz: unit). */
+    setBoats(list: { x: number; z: number; dx: number; dz: number; along: number; across: number; r: number; swirl: number }[]) {
+      for (let i = 0; i < MAX_BOATS; i++) {
+        const b = list[i], v = b ? [b.x, b.z, b.dx, b.dz] : NO_BOAT, w = b ? [b.along, b.across, b.r, b.swirl] : NO_SWIRL;
+        for (let k = 0; k < 4; k++) { boats[i * 4 + k] = v[k]; swirls[i * 4 + k] = w[k]; }
+      }
+      mat.setArray4("uBoats", boats); mat.setArray4("uSwirls", swirls);
     },
     dispose() { scene.onBeforeRenderObservable.remove(tick); mat.dispose(); still.dispose(); mirror.dispose(); },
   };

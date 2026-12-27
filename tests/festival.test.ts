@@ -275,27 +275,27 @@ test("moods: festive until 23:00, quiet until midnight, then the new year", () =
 
 test("Vịt's hints: frame, offering, wish, the table, light, what is left, the lion, skip, the pot, the pier, the next night", () => {
   const s = fresh();
-  assert.match(hintFor(s), /phi tiêu/);
+  assert.match(hintFor(s), /darts/);
   record(s, { activityId: "A03", runId: "1", outcome: "complete", completed: true, score: 10 });
-  assert.match(hintFor(s), /Ngôi sao chưa gắn/);
+  assert.match(hintFor(s), /Star isn't on the lantern/);
   s.lantern.frame = "frame.star";
-  assert.match(hintFor(s), /chợ nổi/);
+  assert.match(hintFor(s), /floating market/);
   record(s, { activityId: "A07", runId: "2", outcome: "complete", completed: true }); s.lantern.offering = "offering.sweets";
-  assert.match(hintFor(s), /Cây ước/);
+  assert.match(hintFor(s), /Wishing Tree/);
   hangWish(s, "An lành"); record(s, { activityId: "A10", runId: "3", outcome: "complete", completed: true });
-  assert.match(hintFor(s), /Thẻ lời ước chưa gắn/);
+  assert.match(hintFor(s), /Wish Tag isn't on the lantern/);
   s.lantern.wish = "wish.tag";
-  assert.match(hintFor(s), /đom đóm/);
+  assert.match(hintFor(s), /fireflies/);
   record(s, { activityId: "A02", runId: "4", outcome: "complete", completed: true }); s.lantern.light = "light.firefly";
-  assert.match(hintFor(s), /Sổ Tết còn 9/);
-  s.night.clockMin = 22 * 60 + 5; assert.match(hintFor(s), /Đoàn lân/);
+  assert.match(hintFor(s), /Tết Journal: 9/);
+  s.night.clockMin = 22 * 60 + 5; assert.match(hintFor(s), /lion parade/);
   for (const a of ["A01", "A04", "A06", "A08", "A09", "A11", "A12", "A13", "A15"]) s.completedActivityIds.push(a as never);
   s.night.clockMin = 21 * 60 + 30; assert.match(hintFor(s), /22:00/);
-  s.night.clockMin = 22 * 60 + 10; assert.match(hintFor(s), /Đón giao thừa ngay/);
-  s.banhChung = { state: "boiling", startClockMin: 21 * 60 + 30 }; assert.match(hintFor(s), /Bánh chưng chín/);
+  s.night.clockMin = 22 * 60 + 10; assert.match(hintFor(s), /Skip to midnight/);
+  s.banhChung = { state: "boiling", startClockMin: 21 * 60 + 30 }; assert.match(hintFor(s), /rice cake is ready/);
   s.banhChung = { state: "taken", startClockMin: 21 * 60 + 30 };
-  s.night.clockMin = NIGHT.hold; assert.match(hintFor(s), /Ra bến/);
-  s.night.midnightDone = true; assert.match(hintFor(s), /Đêm mới/);
+  s.night.clockMin = NIGHT.hold; assert.match(hintFor(s), /Go to the pier/);
+  s.night.midnightDone = true; assert.match(hintFor(s), /New night/);
 });
 
 test("the slice's run: three slots filled from the P0 activities and released, all in one night", () => {

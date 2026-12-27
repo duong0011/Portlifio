@@ -142,7 +142,7 @@ export function createDartBoard(hooks: DartBoardHooks, opts: { assist?: boolean 
       });
       g.restore();
     }
-    words(g, `Bia ${stage}`, 300, 404, 14, DUSK.cream, "right");
+    words(g, `Board ${stage}`, 300, 404, 14, DUSK.cream, "right");
     if (breakT <= 0) {
       const b = board, sx = shake ? Math.sin(t * 90) * 3 * shake : 0, sy = shake ? -4 * shake : 0, R = b.r + 7;
       g.save();
@@ -177,8 +177,8 @@ export function createDartBoard(hooks: DartBoardHooks, opts: { assist?: boolean 
       g.save(); g.translate(C.x, flying.y); dart(g); g.restore();
     } else if (!falling && breakT <= 0 && left > 0 && !over) { g.save(); g.translate(C.x, HAND - Math.sin(t * 4) * 2); dart(g); g.restore(); }
     if (falling) { g.save(); g.translate(falling.x, falling.y); g.rotate(falling.a); dart(g); g.restore(); }
-    if (board.boss && breakT <= 0 && st < 1.4) note(g, "Trống hội!", 210, 30, 20, DUSK.gold);
-    else if (stage === 1 && st < 2.5 && board.stuck.length === 0) note(g, "Chạm để ném · Tap to throw", 210, 30, 15);
+    if (board.boss && breakT <= 0 && st < 1.4) note(g, "Festival drum!", 210, 30, 20, DUSK.gold);
+    else if (stage === 1 && st < 2.5 && board.stuck.length === 0) note(g, "Tap to throw", 210, 30, 15);
     for (const p of sparks) {
       g.globalAlpha = Math.max(0, Math.min(1, p.life!));
       if (p.text) words(g, p.text, p.x, p.y, 24, DUSK.gold);

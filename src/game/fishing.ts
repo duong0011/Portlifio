@@ -57,7 +57,7 @@ interface Look {
   barbels: 0 | 2 | 4;
 }
 export interface Species {
-  id: string; vi: string; en: string;
+  id: string; en: string;
   cm: [number, number];   // its size range
   pts: number;            // points for an average one (bigger ones a little more)
   d: number;              // difficulty, 0 … 1
@@ -69,21 +69,21 @@ export interface Species {
 }
 const FISH = (o: Partial<Look>): Look => ({ kind: "fish", back: "#555", belly: "#ddd", fin: "#888", eye: "#d3ab57", depth: 0.2, tail: "fork", dorsal: "peak", pattern: "none", barbels: 0, ...o });
 export const SPECIES: Species[] = [
-  { id: "ro", vi: "Cá rô", en: "Climbing perch", cm: [12, 22], pts: 10, d: 0.22, move: "calm", weight: 26,
+  { id: "ro", en: "Climbing perch", cm: [12, 22], pts: 10, d: 0.22, move: "calm", weight: 26,
     look: FISH({ back: "#55583d", belly: "#cbc395", fin: "#7d6e48", eye: "#c45b40", depth: 0.25, tail: "round", dorsal: "spiny", pattern: "bars" }) },
-  { id: "chep", vi: "Cá chép", en: "Carp", cm: [30, 56], pts: 15, d: 0.4, move: "calm", weight: 22,
+  { id: "chep", en: "Carp", cm: [30, 56], pts: 15, d: 0.4, move: "calm", weight: 22,
     look: FISH({ back: "#765435", belly: "#daba7a", fin: "#bb6f47", depth: 0.22, pattern: "scales", barbels: 2 }) },
-  { id: "basa", vi: "Cá basa", en: "Basa catfish", cm: [36, 70], pts: 16, d: 0.45, move: "float", weight: 16,
+  { id: "basa", en: "Basa catfish", cm: [36, 70], pts: 16, d: 0.45, move: "float", weight: 16,
     look: FISH({ back: "#5d656b", belly: "#dbdbd7", fin: "#8b9599", eye: "#ced4d4", depth: 0.19, pattern: "line", barbels: 2 }) },
-  { id: "tre", vi: "Cá trê", en: "Walking catfish", cm: [24, 46], pts: 20, d: 0.55, move: "sink", weight: 14,
+  { id: "tre", en: "Walking catfish", cm: [24, 46], pts: 20, d: 0.55, move: "sink", weight: 14,
     look: FISH({ back: "#3e352e", belly: "#b19f89", fin: "#52453b", eye: "#d1b177", depth: 0.13, tail: "round", dorsal: "long", barbels: 4 }) },
-  { id: "loc", vi: "Cá lóc", en: "Snakehead", cm: [35, 65], pts: 25, d: 0.72, move: "dart", weight: 10,
+  { id: "loc", en: "Snakehead", cm: [35, 65], pts: 25, d: 0.72, move: "dart", weight: 10,
     look: FISH({ back: "#3c4031", belly: "#c0b797", fin: "#4d513c", eye: "#d1a154", depth: 0.14, tail: "round", dorsal: "long", pattern: "blotch" }) },
-  { id: "vang", vi: "Cá chép vàng", en: "Golden carp", cm: [30, 50], pts: 50, d: 0.86, move: "dart", weight: 4, rare: true,
+  { id: "vang", en: "Golden carp", cm: [30, 50], pts: 50, d: 0.86, move: "dart", weight: 4, rare: true,
     look: FISH({ back: "#b77e34", belly: "#ecda97", fin: "#d96c3e", eye: "#eee8e2", depth: 0.22, pattern: "scales", barbels: 2 }) },
-  { id: "boot", vi: "Giày cũ", en: "Old boot", cm: [42, 42], pts: 2, d: 0.06, move: "lazy", weight: 5, note: "Size 42 · a bit soggy",
+  { id: "boot", en: "Old boot", cm: [42, 42], pts: 2, d: 0.06, move: "lazy", weight: 5, note: "Size 42 · a bit soggy",
     look: FISH({ kind: "boot" }) },
-  { id: "lixi", vi: "Bao lì xì", en: "Lucky envelope", cm: [0, 0], pts: 20, d: 0.3, move: "float", weight: 3, rare: true, note: "Somebody's lucky money!",
+  { id: "lixi", en: "Lucky envelope", cm: [0, 0], pts: 20, d: 0.3, move: "float", weight: 3, rare: true, note: "Somebody's lucky money!",
     look: FISH({ kind: "envelope" }) },
 ];
 
@@ -906,7 +906,7 @@ function envelope(c: CanvasRenderingContext2D, L: number, wig: number) {
     paint(q, rough(-15.5, -22.5, 31, 45, 6, 0.9), "#ab3d2e", { raw: true, w: 1.1, shade: 4, rim: 1, inside: (r) => dry(r, -15, -22, 30, 44, 8, 8, "rgba(240,150,100,.3)", 0.4) });
     pen(q, [[-15, -21], [-6, -14], [0, -9], [0, -9], [7, -14.5], [15, -21]], 0.9, "#e0b05a");
     paint(q, oval(0, 4, 8, 8, 9), DUSK.gold, { w: 0.8, shade: 2, rim: 0.7 });
-    q.fillStyle = DUSK.sonDk; q.font = `800 9px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText("Lộc", 0, 4.4);
+    q.fillStyle = DUSK.sonDk; q.font = `800 9px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText("Luck", 0, 4.4);
   });
 }
 
@@ -991,7 +991,7 @@ function card(c: CanvasRenderingContext2D, sp: Species, cm: number, pts: number,
     } });
     paint(q, [[-w / 2 + 12, -h / 2 - 12], [0, -h / 2 - 13.4], [w / 2 - 12, -h / 2 - 12], [w / 2 - 12, -h / 2 - 12], [w / 2 - 19, -h / 2 + 1], [w / 2 - 19, -h / 2 + 1], [w / 2 - 11, -h / 2 + 14], [w / 2 - 11, -h / 2 + 14], [0, -h / 2 + 12.6], [-w / 2 + 11, -h / 2 + 14], [-w / 2 + 11, -h / 2 + 14], [-w / 2 + 19, -h / 2 + 1], [-w / 2 + 19, -h / 2 + 1], [-w / 2 + 12, -h / 2 - 12]], DUSK.son,
       { w: 1.1, shade: 3, rim: 1, inside: (r) => dry(r, -w / 2, -h / 2 - 12, w, 26, 6, 7, "rgba(240,150,100,.32)", 0.01) });
-    words(q, fish ? "Bắt được! · Caught!" : "Ơ kìa… · Huh!", 0, -h / 2 + 1, 15, DUSK.cream);
+    words(q, fish ? "Caught!" : "Huh!", 0, -h / 2 + 1, 15, DUSK.cream);
     paint(q, oval(mx, my, mr, mr * 0.97, 14), rare ? "#6b4f63" : "#48636f", { w: 1.4, shade: 5, rim: 0, inside: (r) => {
       r.fillStyle = rare ? "rgba(227,174,75,.5)" : "rgba(222,176,126,.42)"; r.fill(trace(smooth([[mx - mr, my - 12], [mx - 8, my - 18], [mx + mr, my - 14], [mx + mr, my - mr - 9], [mx - mr, my - mr - 9]])));
       dry(r, mx - mr, my - mr * 0.6, mr * 2, mr * 1.5, 12, 14, "rgba(246,226,190,.45)", 0.02);
@@ -1000,14 +1000,13 @@ function card(c: CanvasRenderingContext2D, sp: Species, cm: number, pts: number,
     if (rare) {   // a gold cloth tag under the window
       q.save(); q.translate(mx, my + mr + 1); q.rotate(-0.06);
       paint(q, rough(-37, -9, 74, 18, 5, 1), DUSK.gold, { raw: true, w: 1, shade: 1.6, rim: 0.7 });
-      q.font = `800 12px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = "#5a1d18"; q.fillText("Hiếm! · Rare", 0, 1);
+      q.font = `800 12px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = "#5a1d18"; q.fillText("Rare!", 0, 1);
       q.restore();
     }
   });
   drawFish(c, sp, mx, my + 2, fish ? 66 : 50, fish ? -0.25 : 0, Math.sin(t * 9) * 0.3);
   c.textAlign = "center"; c.textBaseline = "middle";
-  c.font = `800 21px ${DISPLAY}`; c.fillStyle = DUSK.sonDk; c.fillText(sp.vi, tx, -28, 128);
-  c.font = `600 12px ${BODY}`; c.fillStyle = "#553823"; c.fillText(sp.en, tx, -8, 128);
+  c.font = `800 21px ${DISPLAY}`; c.fillStyle = DUSK.sonDk; c.fillText(sp.en, tx, -20, 128);
   c.font = `600 ${sp.note ? 10.5 : 13}px ${BODY}`; c.fillStyle = INK; c.fillText(sp.note ?? `${cm} cm`, tx, 14, 128);
   const pk = clamp01((st - 0.35) / 0.25), ps = 1 + 0.5 * (1 - easeOut(pk));
   if (pk > 0) { c.save(); c.translate(tx, 46); c.scale(ps, ps); c.globalAlpha *= pk; c.font = `800 28px ${DISPLAY}`; c.fillStyle = "#3d4d27"; c.fillText(`+${pts}`, 0, 0); c.restore(); }

@@ -61,8 +61,8 @@ const cylData = (top: number, tess: number) => {
 
 /** Short names, stacked a word a line, for the pennants at a stall's sides. */
 const SHORT: Record<Kind, string[]> = {
-  banhmut: ["MỨT", "TẾT"], caudoi: ["CÂU", "ĐỐI"], lixi: ["LÌ", "XÌ"], hoa: ["HOA", "TẾT"], banhchung: ["BÁNH", "CHƯNG"],
-  denlong: ["ĐÈN", "LỒNG"], denca: ["ĐÈN", "CÁ"], tra: ["NƯỚC", "MÍA"], nguqua: ["NGŨ", "QUẢ"], keobong: ["KẸO", "BÔNG"], tohe: ["TÒ", "HE"],
+  banhmut: ["TẾT", "SWEETS"], caudoi: ["LUCKY", "WORDS"], lixi: ["LUCKY", "MONEY"], hoa: ["TẾT", "BLOOMS"], banhchung: ["RICE", "CAKES"],
+  denlong: ["SILK", "LAMPS"], denca: ["FISH", "LAMPS"], tra: ["CANE", "JUICE"], nguqua: ["FIVE", "FRUITS"], keobong: ["CANDY", "FLOSS"], tohe: ["DOUGH", "TOYS"],
 };
 /** The fillings of a mứt tray, its middle first: hạt dưa, mứt dừa (white, pink, green), gừng, cà rốt, me, sen, kẹo. */
 const MUT = ["#b3201c", "#f7f3ea", "#f2a7c0", "#9ed37a", "#f3e2a0", "#f08a2a", "#8a4a22", "#efe4c8", "#e8b33d"];
@@ -444,7 +444,7 @@ export function buildMarket(ctx: MarketCtx) {
       case "caudoi": {
         // a pair of couplets on the front posts in big brush strokes; single words hung along the back; sheets of red
         // paper with a word on them on the counter; brushes and ink
-        const right = ["TẤN", "TÀI", "TẤN", "LỘC"], left = ["VẠN", "SỰ", "NHƯ", "Ý"];
+        const right = ["GOOD", "LUCK", "GOOD", "CHEER"], left = ["ALL", "YOUR", "DREAMS", "BLOOM"];
         for (const [s, words] of [[1, right], [-1, left]] as const) {
           const x = s * 1.5;
           swing(x, 2.36, 1.34, 1, () => {
@@ -452,7 +452,7 @@ export function buildMarket(ctx: MarketCtx) {
             for (const y of [1.0, 2.34]) tube(0.035, 0.38, x, y - 0.017, 1.34, C.darkwood, { lie: true });
           });
         }
-        ["PHÚC", "LỘC", "THỌ", "TÂM"].forEach((w, i) => {
+        ["BLISS", "LUCK", "LIFE", "HEART"].forEach((w, i) => {
           const x = -1.05 + i * 0.7;
           swing(x, 2.4, -0.85, 1, () => {
             text(`scroll:${w}`, drawScroll([w]), 0.36, 0.62, Matrix.Translation(x, 1.78, -0.84).multiply(frame));
@@ -460,7 +460,7 @@ export function buildMarket(ctx: MarketCtx) {
             tube(0.01, 0.3, x, 2.1, -0.85, C.ink, { tess: 4 });
           });
         });
-        ["PHÚC", "AN", "XUÂN"].forEach((w, i) => {
+        ["JOY", "PEACE", "SPRING"].forEach((w, i) => {
           const x = -0.95 + i * 0.85;
           text(`sheet:${w}`, drawSheet(w), 0.32, 0.32, Matrix.RotationX(-Math.PI / 2 + 0.3).multiply(Matrix.Translation(x, counter + 0.07, 1.02)).multiply(frame));
           box(0.3, 0.05, 0.05, x, counter, 0.9, C.darkwood);   // the sheet leans on a block
@@ -729,11 +729,17 @@ export function buildMarket(ctx: MarketCtx) {
 
 // ------------------------------------------------------------------------------------------------ text cells
 const FONT = "Georgia, 'Times New Roman', serif";
+/** Sets the font at `size`, or smaller when the widest of `words` would not fit in `max` (never squeezed narrower). */
+const fitFont = (g: CanvasRenderingContext2D, words: string[], style: string, size: number, max: number) => {
+  g.font = `${style} ${Math.round(size)}px ${FONT}`;
+  const wide = Math.max(...words.map((t) => g.measureText(t).width));
+  if (wide > max) g.font = `${style} ${Math.floor((size * max) / wide)}px ${FONT}`;
+};
 /** A stall's name: gold on red, a gold border. */
 const drawName = (t: string) => (g: CanvasRenderingContext2D, w: number, h: number) => {
   g.fillStyle = "#9e2a22"; g.fillRect(0, 0, w, h);
   g.strokeStyle = "#e8b33d"; g.lineWidth = Math.max(2, h * 0.05); g.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h * 0.9);
-  g.fillStyle = "#ffe08a"; g.font = `800 ${Math.round(h * 0.62)}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#ffe08a"; fitFont(g, [t], "800", h * 0.62, w - h * 0.4); g.textAlign = "center"; g.textBaseline = "middle";
   g.fillText(t, w / 2, h / 2 + h * 0.03, w - h * 0.4);
 };
 /** A pennant: the short name a word a line, on the stall's colour, a gold border and a notched foot. */
@@ -744,7 +750,7 @@ const drawPennant = (words: string[], bg: string) => (g: CanvasRenderingContext2
   g.fillStyle = "#e8b33d"; g.fillRect(0, 0, w, w * 0.08);
   g.fillStyle = "#ffe08a"; g.textAlign = "center"; g.textBaseline = "middle";
   const line = (h * 0.82) / words.length, size = Math.min(line * 0.62, w * 0.5);
-  g.font = `800 ${Math.round(size)}px ${FONT}`;
+  fitFont(g, words, "800", size, w * 0.9);
   words.forEach((t, i) => g.fillText(t, w / 2, w * 0.1 + line * (i + 0.5), w * 0.9));
 };
 /** A scroll of red paper (câu đối, a single word): big black brush strokes, a word a line, flecks of gold. */
@@ -755,14 +761,14 @@ const drawScroll = (words: string[]) => (g: CanvasRenderingContext2D, w: number,
   g.strokeStyle = "#e8b33d"; g.lineWidth = Math.max(2, w * 0.03); g.strokeRect(w * 0.06, w * 0.06, w * 0.88, h - w * 0.12);
   g.fillStyle = "#16110e"; g.textAlign = "center"; g.textBaseline = "middle";
   const line = (h - w * 0.2) / words.length, size = Math.min(line * 0.8, w * 0.62);
-  g.font = `italic 900 ${Math.round(size)}px ${FONT}`;
+  fitFont(g, words, "italic 900", size, w * 0.84);
   words.forEach((t, i) => g.fillText(t, w / 2, w * 0.1 + line * (i + 0.5), w * 0.86));
 };
 /** A sheet of red paper with one word written big. */
 const drawSheet = (t: string) => (g: CanvasRenderingContext2D, w: number, h: number) => {
   g.fillStyle = "#c22a22"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#16110e"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = `italic 900 ${Math.round(h * 0.5)}px ${FONT}`;
+  fitFont(g, [t], "italic 900", h * 0.5, w * 0.86);
   g.fillText(t, w / 2, h / 2, w * 0.86);
 };
 

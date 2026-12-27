@@ -457,7 +457,7 @@ body .fest-stargaze .num.next { font-size: 20px; }
   color: var(--ui-cream); font: 500 14px/1.35 var(--ui-font-body); animation: ui-pop .4s ease-out;
 }
 #minigame .mg-lixi b { font: 800 22px/1.2 var(--ui-font-display); font-variant-numeric: lining-nums; color: var(--ui-gold); }
-#minigame .mg-lixi .vi { font: 800 17px/1.2 var(--ui-font-display); }
+#minigame .mg-lixi .wish { font: 800 17px/1.2 var(--ui-font-display); }
 #minigame .mg-miss { margin: 0 0 14px; color: var(--ui-cream); font: 600 14.5px/1.4 var(--ui-font-body); }
 #minigame .mg-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
@@ -513,7 +513,7 @@ body[data-room="field"] #bubble .bubble-btn:focus-visible { outline: 2.5px solid
 }
 
 /* ---------------------------------------------------------------- the minimap (festival/minimap.ts): the painted ring
-   lies over the canvas's edge, the "Bản đồ" plate on top; the dock steps down under it. The big map is a framed sheet
+   lies over the canvas's edge, the "Map" plate on top; the dock steps down under it. The big map is a framed sheet
    like the games. */
 .fest-map {
   position: fixed; right: 12px; top: 64px; z-index: 8; padding: 17px;   /* 8 % of the ring's side */
@@ -647,7 +647,7 @@ dialog.fest-drumhud[open] { display: block; }
 @keyframes dh-up { 0% { transform: translateY(30px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .fest-drumhud .dh-title { position: absolute; left: 14px; top: -18px; z-index: 1; font-size: 15px; padding: 2px 13px 4px; }
 .fest-drumhud .dh-x { position: absolute; top: -15px; right: -11px; z-index: 2; width: 34px; height: 34px; font-size: 15px; }
-.fest-drumhud .dh-head { display: flex; align-items: baseline; gap: 14px; min-width: 0; padding-left: 150px; padding-right: 22px; }
+.fest-drumhud .dh-head { display: flex; align-items: baseline; gap: 14px; min-width: 0; padding-left: 176px; padding-right: 22px; }
 .fest-drumhud .dh-help { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 12.5px/1.3 var(--ui-font-body); color: var(--ui-muted); }
 .fest-drumhud .dh-stats { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; font: 800 15px/1.2 var(--ui-font-display); color: var(--ui-cream); text-shadow: 0 2px 0 var(--ui-wood-dk); font-variant-numeric: tabular-nums; }
 .fest-drumhud .dh-score { color: var(--ui-gold); }

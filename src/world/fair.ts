@@ -48,11 +48,11 @@ const FIELD = {
 export const BOOTH_GROUND: readonly (readonly [number, number, number, number, number])[] = Object.values(FIELD).map(({ x, z, yaw }) =>
   [x + Math.sin(yaw) * 0.9, z + Math.cos(yaw) * 0.9, x + Math.sin(yaw) * 2.1, z + Math.cos(yaw) * 2.1, 2.8] as const);
 export const SPOTS: Spot[] = [
-  { id: "darts", sign: "NÉM PHI TIÊU", verb: "Play darts", x: 0, lateral: 0, field: FIELD.darts, keeper: "man_tshirt", kx: 0.72, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
-  { id: "rings", sign: "NÉM VÒNG", verb: "Play ring toss", x: 0, lateral: 0, field: FIELD.rings, keeper: "woman_jacket", kx: -0.85, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
-  { id: "sack", sign: "NHẢY BAO BỐ", verb: "Sack race", x: 0, lateral: 0, field: FIELD.sack, keeper: "teen_girl", kx: 0.8, kz: -0.3, kyaw: 0, px: 0, pz: 1.55 },
-  { id: "pot", sign: "ĐẬP NIÊU", verb: "Smash the pot", x: 0, lateral: 0, field: FIELD.pot, keeper: "worker", kx: -0.62, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
-  { id: "fishing", sign: "CÂU CÁ", verb: "Go fishing", x: -0.5, lateral: 0, keeper: "grandpa", kx: -1.0, kz: 0.92, kyaw: Math.PI, px: 0.25, pz: 1.0 },
+  { id: "darts", sign: "DARTS", verb: "Play darts", x: 0, lateral: 0, field: FIELD.darts, keeper: "man_tshirt", kx: 0.72, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "rings", sign: "RING TOSS", verb: "Play ring toss", x: 0, lateral: 0, field: FIELD.rings, keeper: "woman_jacket", kx: -0.85, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "sack", sign: "SACK RACE", verb: "Sack race", x: 0, lateral: 0, field: FIELD.sack, keeper: "teen_girl", kx: 0.8, kz: -0.3, kyaw: 0, px: 0, pz: 1.55 },
+  { id: "pot", sign: "SMASH THE POT", verb: "Smash the pot", x: 0, lateral: 0, field: FIELD.pot, keeper: "worker", kx: -0.62, kz: -0.3, kyaw: 0, px: 0, pz: 1.5 },
+  { id: "fishing", sign: "FISHING", verb: "Go fishing", x: -0.5, lateral: 0, keeper: "grandpa", kx: -1.0, kz: 0.92, kyaw: Math.PI, px: 0.25, pz: 1.0 },
 ];
 const REACH = 1.3;      // how close to the playing spot the player must be
 

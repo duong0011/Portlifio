@@ -20,7 +20,7 @@ import { Geo, type Riverside } from "../world/riverside";
 import type { Kit } from "../world/kit";
 import type { Player } from "../world/player";
 import type { Sky } from "../world/sky";
-import { ACTIVITIES, ACTIVITY, DEFAULT_PART, NIGHT, PART, PARTS, PHASES, EVENTS, type ActivityId, type Slot } from "./data.ts";
+import { ACTIVITIES, ACTIVITY, COSMETIC_NAME, DEFAULT_PART, NIGHT, PART, PARTS, PHASES, EVENTS, type ActivityId, type Slot } from "./data.ts";
 import { createStore, TOTAL, WISH_MAX, type LanternState, type SaveV2 } from "./save.ts";
 import { createNight, formatClock } from "./night.ts";
 import { createActivityHost } from "./activity.ts";
@@ -48,18 +48,18 @@ const TABLE: XZ = [-6, -23];
 const TABLE_TOP = 0.9;
 /** Staying activities: how long, how near the anchor, what the prompt says. */
 const STAY: Partial<Record<ActivityId, { stay: number; reach: number; verb: string }>> = {
-  A01: { stay: 2, reach: 3.5, verb: "Đứng dưới cổng" },
-  A12: { stay: 5, reach: 3, verb: "Ngồi ngắm sông" },
-  A02: { stay: 6, reach: 5.4, verb: "Ngồi xem đom đóm" },
+  A01: { stay: 2, reach: 3.5, verb: "Stand under the gate" },
+  A12: { stay: 5, reach: 3, verb: "Sit and watch the river" },
+  A02: { stay: 6, reach: 5.4, verb: "Sit and watch the fireflies" },
 };
 /** Activities played in a dialog (games.ts, darts.ts) and how near their anchor the player must be. */
 type GameAct = "A03" | "A04" | "A06" | "A09" | "A11" | "A13" | "A15";
 const GAME_REACH: Record<GameAct, number> = { A03: 3.5, A04: 3.5, A06: 5, A09: 2.8, A11: 4.2, A13: 2.6, A15: 3.2 };
-const GAME_VERB: Record<GameAct, string> = { A03: "Ném phi tiêu", A04: "Ném vòng", A06: "Chơi lô tô", A09: "Xin chữ ông đồ", A11: "Đánh trống múa lân", A13: "Ngắm sao", A15: "Chọn cành hoa" };
+const GAME_VERB: Record<GameAct, string> = { A03: "Play darts", A04: "Play ring toss", A06: "Play bingo", A09: "Ask for calligraphy", A11: "Drum for the lion dance", A13: "Gaze at the stars", A15: "Choose a blossom branch" };
 /** The footbridge's top (the secret's spot). */
 const BRIDGE_TOP = { x: (CANAL.x0 + CANAL.x1) / 2, z: CANAL.bridgeZ };
-const ZONE_NAME = { garden: "Vườn Xuân", market: "Chợ Bến", hub: "Sân Đình", games: "Sân Hội", river: "Bờ Sông" } as const;
-const SLOT_NAME: Record<Slot, string> = { frame: "Khung", offering: "Lễ vật", word: "Lời gửi (chữ)", wish: "Lời gửi (ước)", light: "Ánh sáng" };
+const ZONE_NAME = { garden: "Spring Garden", market: "River Market", hub: "Village Square", games: "Fairground", river: "Riverside" } as const;
+const SLOT_NAME: Record<Slot, string> = { frame: "Frame", offering: "Offering", word: "Message (word)", wish: "Message (wish)", light: "Light" };
 
 // the HUD, the prompt, toasts, the countdown and the panel are styled by the game's UI kit (src/game/ui.css); here only
 // what is the festival's own
@@ -114,12 +114,12 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const host = createActivityHost(save, {
     onResult: (r, o) => {
       const def = ACTIVITY.get(r.activityId)!;
-      if (!quietResult) toast(o.newlyDiscovered ? `Sổ Tết: ${def.name} ✓ (${save.completedActivityIds.length}/${TOTAL})` : `${def.name}: đã có dấu`);
-      else if (o.newlyDiscovered) toast(`Sổ Tết: ${def.name} ✓ (${save.completedActivityIds.length}/${TOTAL})`);
+      if (!quietResult) toast(o.newlyDiscovered ? `Tết Journal: ${def.name} ✓ (${save.completedActivityIds.length}/${TOTAL})` : `${def.name}: already stamped`);
+      else if (o.newlyDiscovered) toast(`Tết Journal: ${def.name} ✓ (${save.completedActivityIds.length}/${TOTAL})`);
       quietResult = false;
       for (const p of o.newParts) autoEquip(p);
-      for (const p of o.newGold) toast(`Viền vàng: ${PART.get(p)?.name ?? p}`);
-      for (const c of o.newCosmetics) toast(`Quà: ${c.replace("cosmetic.", "")}`);
+      for (const p of o.newGold) toast(`Gold rim: ${PART.get(p)?.name ?? p}`);
+      for (const c of o.newCosmetics) toast(`Gift: ${COSMETIC_NAME[c] ?? c.replace("cosmetic.", "")}`);
       refreshTableModel();
       refreshMarkers();
       persist();
@@ -130,8 +130,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const p = PART.get(partId); if (!p) return;
     const now = save.lantern[p.slot];
     const next = (now === null || now === DEFAULT_PART[p.slot as "frame" | "light"]) ? equip(save, save.lantern, partId) : null;
-    if (next) { save.lantern = next; toast(`Mảnh mới: ${p.name}, đã gắn lên hoa đăng`); }
-    else toast(`Mảnh mới: ${p.name} (gắn ở bàn ghép)`);
+    if (next) { save.lantern = next; toast(`New part: ${p.name}, added to your lantern`); }
+    else toast(`New part: ${p.name} (add it at the lantern table)`);
   }
   const ground = createGround(river.bankZ);
   player.setGround(ground);
@@ -142,7 +142,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   for (const o of cleared) river.obstacles.splice(river.obstacles.indexOf(o), 1);
 
   let warnedNoSave = false;
-  const persist = () => { if (!store.write(save) && !warnedNoSave) { warnedNoSave = true; toast("Không lưu được tiến trình (trình duyệt chặn bộ nhớ). Vẫn chơi được."); } };
+  const persist = () => { if (!store.write(save) && !warnedNoSave) { warnedNoSave = true; toast("Progress can't be saved (the browser blocks storage). You can still play."); } };
   const say = (text: string) => opts.say?.(text);
 
   // ------------------------------------------------------------ DOM
@@ -160,7 +160,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const phaseEl = el("span", "phase", card);
   const lvEl = el("span", "lv", card);
   const pipsEl = el("span", "pips bar seg", card);
-  const pipEls = ["Khung", "Lễ vật", "Lời gửi", "Ánh sáng"].map((t) => { const i = el("i", "", pipsEl); i.title = t; return i; });
+  const pipEls = ["Frame", "Offering", "Message", "Light"].map((t) => { const i = el("i", "", pipsEl); i.title = t; return i; });
   const dock = el("nav", "fest-dock"); dock.setAttribute("aria-label", "Tết Bên Sông");
   /** An icon button: the picture, its label plaque, a red count badge (hidden while 0). */
   const iconButton = (icon: string, text: string, fn: () => void) => {
@@ -170,12 +170,12 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const badge = el("span", "badge", b); badge.hidden = true; badge.setAttribute("aria-hidden", "true");
     return Object.assign(b, { label, badge });
   };
-  const journalBtn = iconButton(ICON.journal, "Sổ Tết", () => (panelKind === "journal" ? closePanel() : showJournal()));
-  const tableBtn = iconButton(ICON.lantern, "Ghép đèn", () => (panelKind === "table" ? closePanel() : showTable()));
-  const skipBtn = iconButton(ICON.clock, "Đón giao thừa ngay", () => { if (night.skip()) { toast("Đã tới 23:55. Ra bến để đón giao thừa."); say(hintFor(save)); persist(); } });
-  const nextBtn = iconButton(ICON.moon, "Đêm mới", () => { night.nextNight(); mung1 = false; drawReleased(); clearSkyLanterns(); persist(); toast(`Đêm ${save.night.index} bắt đầu: 21:00`); });
-  const mungBtn = iconButton(ICON.envelope, "Mùng Một", () => goMung1());
-  /** Stamps in the journal not yet looked at: the Sổ Tết button's badge. */
+  const journalBtn = iconButton(ICON.journal, "Tết Journal", () => (panelKind === "journal" ? closePanel() : showJournal()));
+  const tableBtn = iconButton(ICON.lantern, "Build lantern", () => (panelKind === "table" ? closePanel() : showTable()));
+  const skipBtn = iconButton(ICON.clock, "Skip to midnight", () => { if (night.skip()) { toast("It's 23:55. Head to the pier for midnight."); say(hintFor(save)); persist(); } });
+  const nextBtn = iconButton(ICON.moon, "New night", () => { night.nextNight(); mung1 = false; drawReleased(); clearSkyLanterns(); persist(); toast(`Night ${save.night.index} begins: 21:00`); });
+  const mungBtn = iconButton(ICON.envelope, "New Year's Day", () => goMung1());
+  /** Stamps in the journal not yet looked at: the Tết Journal button's badge. */
   let seenStamps = save.completedActivityIds.length;
   const actBtn = el("button", "fest-act plaque"); actBtn.type = "button";
   const toasts = el("div", "fest-toast");
@@ -188,9 +188,9 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     setTimeout(() => d.remove(), 3400);
     while (toasts.children.length > 4) toasts.firstElementChild!.remove();
   }
-  if (loaded.notice === "migrated") toast("Đã chuyển tiến trình cũ sang bản mới.");
-  if (loaded.notice === "corrupt") toast("Tiến trình cũ bị lỗi, bắt đầu lại (đã giữ bản sao).");
-  if (loaded.notice === "newer") toast("Tiến trình từ bản mới hơn; bắt đầu lại ở đây (đã giữ bản sao).");
+  if (loaded.notice === "migrated") toast("Your old progress was moved to the new version.");
+  if (loaded.notice === "corrupt") toast("Your old progress was damaged; starting over (a copy was kept).");
+  if (loaded.notice === "newer") toast("Your progress is from a newer version; starting over here (a copy was kept).");
 
   // ------------------------------------------------------------ panels: the journal, the lantern table, the wish tree
   let panelKind: "journal" | "table" | "wish" | null = null;
@@ -205,33 +205,33 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   function showJournal() {
     if (panelKind && panelKind !== "journal") closePanel();
     panelKind = "journal"; panel.replaceChildren(); seenStamps = save.completedActivityIds.length;
-    el("h4", "", panel).textContent = `Sổ Tết · ${save.completedActivityIds.length}/${TOTAL}`;
+    el("h4", "", panel).textContent = `Tết Journal · ${save.completedActivityIds.length}/${TOTAL}`;
     const ol = el("ol", "", panel);
     for (const a of journalView(save)) {
       const li = el("li", a.status === "planned" ? "planned" : "", ol);
       el("span", a.done ? "st done" : "st", li).textContent = a.done ? "✓" : "·";
-      el("span", "", li).textContent = `${a.id} ${a.name}${a.status === "planned" ? " (sắp ra mắt)" : ""}${a.best !== null ? ` · ${a.best}` : ""}`;
+      el("span", "", li).textContent = `${a.id} ${a.name}${a.status === "planned" ? " (coming soon)" : ""}${a.best !== null ? ` · ${a.best}` : ""}`;
     }
-    if (save.foodTasted.length) el("div", "preview", panel).textContent = `Đã nếm: ${DISHES.filter((d) => save.foodTasted.includes(d.id)).map((d) => d.name).join(", ")}`;
-    el("div", "preview", panel).textContent = `Bí mật: ${save.secrets.length}/${SECRETS.length}${save.secrets.length ? ` · ${SECRETS.filter((x) => save.secrets.includes(x.id)).map((x) => x.name).join(", ")}` : ""}`;
-    if (save.released.length) el("div", "preview", panel).textContent = `Hoa đăng đã thả: ${save.released.length} chiếc (sông giữ 7 chiếc gần nhất)`;
+    if (save.foodTasted.length) el("div", "preview", panel).textContent = `Tasted: ${DISHES.filter((d) => save.foodTasted.includes(d.id)).map((d) => d.name).join(", ")}`;
+    el("div", "preview", panel).textContent = `Secrets: ${save.secrets.length}/${SECRETS.length}${save.secrets.length ? ` · ${SECRETS.filter((x) => save.secrets.includes(x.id)).map((x) => x.name).join(", ")}` : ""}`;
+    if (save.released.length) el("div", "preview", panel).textContent = `Lanterns released: ${save.released.length} (the river keeps the last 7)`;
     // settings (GDD v2: assist, the clock's three speeds, reduced motion)
-    el("h5", "", panel).textContent = "Cài đặt";
+    el("h5", "", panel).textContent = "Settings";
     const set = el("div", "set", panel);
     const check = (label: string, get: () => boolean, put: (v: boolean) => void) => {
       const l = el("label", "", set), c = el("input", "", l); c.type = "checkbox"; c.checked = get();
       c.onchange = () => { put(c.checked); persist(); };
       el("span", "", l).textContent = label;
     };
-    check("Hỗ trợ (nới thời gian, ngắm dễ hơn)", () => save.settings.assist, (v) => (save.settings.assist = v));
-    check("Giảm chuyển động", () => save.settings.reducedMotion, (v) => (save.settings.reducedMotion = v));
+    check("Assist (more time, easier aiming)", () => save.settings.assist, (v) => (save.settings.assist = v));
+    check("Reduce motion", () => save.settings.reducedMotion, (v) => (save.settings.reducedMotion = v));
     const speeds = el("div", "opts", el("div", "set", panel));
-    el("span", "", speeds).textContent = "Đồng hồ:";
-    for (const [k, name] of [["normal", "Thường"], ["slow", "Chậm ×0,5"], ["stop", "Dừng"]] as const)
+    el("span", "", speeds).textContent = "Clock:";
+    for (const [k, name] of [["normal", "Normal"], ["slow", "Slow ×0.5"], ["stop", "Stopped"]] as const)
       button(speeds, name, () => { save.settings.clockSpeed = k; persist(); showJournal(); }, save.settings.clockSpeed === k ? "on" : "");
     const row = el("div", "row", panel);
-    if (save.unlockedCosmetics.includes("cosmetic.postcard")) button(row, "Bưu thiếp", () => { closePanel(); showPostcard(); });
-    button(row, "Đóng", closePanel);
+    if (save.unlockedCosmetics.includes("cosmetic.postcard")) button(row, "Postcard", () => { closePanel(); showPostcard(); });
+    button(row, "Close", closePanel);
     panel.classList.add("on");
   }
   function showPostcard() {
@@ -245,23 +245,23 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     panelKind = "table"; table ??= openTable(save);
     const t = table;
     panel.replaceChildren();
-    el("h4", "", panel).textContent = "Bàn ghép hoa đăng";
+    el("h4", "", panel).textContent = "Lantern Table";
     for (const slot of ["frame", "offering", "word", "wish", "light"] as Slot[]) {
       const box = el("div", "slot", panel);
       el("span", "", box).textContent = SLOT_NAME[slot];
       const opts = el("div", "opts", box);
-      if (slot !== "frame" && slot !== "light") button(opts, "Trống", () => { t.clear(slot); showTable(); }, t.draft[slot] === null ? "on" : "");
+      if (slot !== "frame" && slot !== "light") button(opts, "Empty", () => { t.clear(slot); showTable(); }, t.draft[slot] === null ? "on" : "");
       for (const p of PARTS.filter((q) => q.slot === slot)) {
         const b = button(opts, p.name + (save.goldParts.includes(p.id) ? " ✦" : ""), () => { t.equip(p.id); showTable(); }, t.draft[slot] === p.id ? "on" : "");
         b.disabled = !save.unlockedParts.includes(p.id) || (slot === "wish" && !save.wish);
-        if (b.disabled) b.title = slot === "wish" && save.unlockedParts.includes(p.id) ? "Viết lời ước ở Cây ước trước" : "Chưa có mảnh này";
+        if (b.disabled) b.title = slot === "wish" && save.unlockedParts.includes(p.id) ? "Write a wish at the Wishing Tree first" : "You don't have this part yet";
       }
     }
     el("div", "preview", panel).textContent = describe(t.draft, save.wish);
     const row = el("div", "row", panel);
-    button(row, "Hoàn tác", () => { t.undo(); showTable(); });
-    button(row, "Huỷ", closePanel);
-    button(row, "Xong", () => { t.commit(); table = null; panelKind = null; panel.classList.remove("on"); refreshTableModel(); persist(); toast(`Hoa đăng: ${describe(save.lantern, save.wish)}`); });
+    button(row, "Undo", () => { t.undo(); showTable(); });
+    button(row, "Cancel", closePanel);
+    button(row, "Done", () => { t.commit(); table = null; panelKind = null; panel.classList.remove("on"); refreshTableModel(); persist(); toast(`Lantern: ${describe(save.lantern, save.wish)}`); });
     panel.classList.add("on");
     refreshTableModel(t.draft);
   }
@@ -271,20 +271,20 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const runId = host.begin("A10"); if (!runId) return;
     host.play(runId); wishRun = runId;
     panelKind = "wish"; panel.replaceChildren();
-    el("h4", "", panel).textContent = "Cây ước";
-    el("div", "count", panel).textContent = "Viết một lời ước. Nó sẽ theo hoa đăng ra sông lúc giao thừa.";
-    const ta = el("textarea", "", panel); ta.maxLength = WISH_MAX; ta.value = save.wish ?? ""; ta.placeholder = "Cả nhà khoẻ mạnh, năm mới bình an…";
+    el("h4", "", panel).textContent = "Wishing Tree";
+    el("div", "count", panel).textContent = "Write a wish. It will sail out on your lantern at midnight.";
+    const ta = el("textarea", "", panel); ta.maxLength = WISH_MAX; ta.value = save.wish ?? ""; ta.placeholder = "Good health for the family, a peaceful new year…";
     const counter = el("div", "count", panel);
     const row = el("div", "row", panel);
-    button(row, "Huỷ", closePanel);
-    const hang = button(row, "Treo thẻ", () => {
+    button(row, "Cancel", closePanel);
+    const hang = button(row, "Hang the tag", () => {
       const w = hangWish(save, ta.value); if (!w || !wishRun) return;
       const id = wishRun; wishRun = null;
       host.finish(id, { outcome: "complete", completed: true });
       host.exit(id);
       if (save.unlockedParts.includes("wish.tag") && save.lantern.wish === null) { save.lantern = { ...save.lantern, wish: "wish.tag" }; }
       panelKind = null; panel.classList.remove("on"); refreshTableModel(); persist();
-      toast(`Đã treo: “${w}”`);
+      toast(`Hung: “${w}”`);
     });
     const upd = () => { counter.textContent = `${[...ta.value].length}/${WISH_MAX}`; hang.disabled = !ta.value.trim(); };
     ta.addEventListener("input", upd); upd();
@@ -304,12 +304,13 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   }
   refreshTableModel();
   let floating: { node: TransformNode; x0: number; z: number; phase: number; born: number }[] = [];
+  // (in two rows close to the pier's head, drifting a little: the boats pass beyond them, world/boats.ts)
   function drawReleased(fresh = false) {
     for (const f of floating) f.node.dispose(false, false);
     floating = save.released.map((r, i, all) => {
       const node = buildLantern(scene, r, { gold: save.goldParts, kit: opts.kit }); node.parent = root; node.scaling.setAll(1.8);   // readable from the camera
       const age = all.length - 1 - i;
-      return { node, x0: AXIS.x + (age % 2 ? -1 : 1) * age * 1.4, z: bank0 - PIER.length - 2 - age * 1.6, phase: i * 1.7, born: fresh && age === 0 ? performance.now() / 1000 : -1e9 };
+      return { node, x0: AXIS.x + (age % 2 ? -1 : 1) * age * 1.4, z: bank0 - PIER.length - 1.4 - (age % 2) * 1.1, phase: i * 1.7, born: fresh && age === 0 ? performance.now() / 1000 : -1e9 };
     });
   }
   drawReleased();
@@ -349,9 +350,9 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     fade.classList.add("on");
     setTimeout(() => {
       mung1 = true; clearSkyLanterns(); fade.classList.remove("on");
-      toast("Sáng Mùng Một. Chúc mừng năm mới!");
-      if (!save.unlockedCosmetics.includes(LIXI_COSMETIC)) { save.unlockedCosmetics.push(LIXI_COSMETIC); toast("Vịt lì xì cho bạn một phong bao đỏ"); }
-      say("Mùng Một rồi! Vịt chúc bạn năm mới an khang. Bấm “Đêm mới” khi muốn làm thêm một chiếc đèn.");
+      toast("New Year's morning. Happy New Year!");
+      if (!save.unlockedCosmetics.includes(LIXI_COSMETIC)) { save.unlockedCosmetics.push(LIXI_COSMETIC); toast("Duckie gave you a red envelope of lucky money"); }
+      say("It's New Year's Day! Duckie wishes you peace and good health. Press “New night” when you want to make another lantern.");
       persist();
     }, 900);
   }
@@ -669,7 +670,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     game = open({
       onFinish: (r) => { if (runId) host.finish(runId, { outcome: "complete", completed: true, ...r }); after?.(r); },
       onReplay: () => { if (runId) host.exit(runId); runId = host.begin(id); if (runId) host.play(runId); },
-      onClose: (finished) => { if (runId) host.exit(runId); if (!finished) toast(`Đã huỷ: ${ACTIVITY.get(id)!.name}`); runId = null; game = null; persist(); },
+      onClose: (finished) => { if (runId) host.exit(runId); if (!finished) toast(`Cancelled: ${ACTIVITY.get(id)!.name}`); runId = null; game = null; persist(); },
     });
     return true;
   }
@@ -736,18 +737,18 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       game = openWrap({
         onFinish: () => {
           const st = night.startBanhChung();
-          toast(st === "ready" ? "Muộn rồi, bà Tư đổi cho bạn một chiếc bánh đã chín!" : `Bánh đã vào nồi. Chín lúc ${formatClock(night.banhChungReadyAt!)}.`);
+          toast(st === "ready" ? "It's late, so Granny Tu swaps yours for one that's already cooked!" : `The rice cake is in the pot. Ready at ${formatClock(night.banhChungReadyAt!)}.`);
           persist();
         },
-        onClose: (finished) => { if (!finished) toast("Đã huỷ: gói bánh"); game = null; },
+        onClose: (finished) => { if (!finished) toast("Cancelled: rice cake"); game = null; },
       }, common());
       return;
     }
-    if (state === "boiling") { toast(`Nồi bánh đang sôi, chín lúc ${formatClock(night.banhChungReadyAt!)}.`); return; }
+    if (state === "boiling") { toast(`The pot is boiling, ready at ${formatClock(night.banhChungReadyAt!)}.`); return; }
     const runId = host.begin("A08"); if (!runId) return;
     host.play(runId); night.takeBanhChung();
     host.finish(runId, { outcome: "complete", completed: true }); host.exit(runId);
-    toast("Vớt bánh chưng ra, thơm lừng!");
+    toast("Out comes the rice cake, and it smells wonderful!");
   }
   function interact() {
     if (dialogOpen() || run || countdown || game) return;
@@ -770,7 +771,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     if (dialogOpen()) return;
     const typing = (e.target as HTMLElement | null)?.closest?.("textarea, input");
     if (e.code === "Escape" && panelKind) { closePanel(); return; }
-    if (e.code === "Escape" && run) { host.exit(run.runId); run = null; toast("Đã huỷ"); return; }
+    if (e.code === "Escape" && run) { host.exit(run.runId); run = null; toast("Cancelled"); return; }
     if (typing || (e.code !== "KeyE" && e.code !== "Enter") || e.repeat || !near || panelKind) return;
     e.preventDefault(); e.stopImmediatePropagation();
     interact();
@@ -786,15 +787,15 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const engine = scene.getEngine();
   const potLabel = () => {
     const s = night.banhChungState();
-    return s === "boiling" ? `Nồi bánh chưng · chín lúc ${formatClock(night.banhChungReadyAt!)}` : s === "ready" ? "Lấy bánh chưng" : s === "taken" ? "Gói thêm một chiếc bánh" : "Gói bánh chưng";
+    return s === "boiling" ? `Rice cake pot · ready at ${formatClock(night.banhChungReadyAt!)}` : s === "ready" ? "Take the rice cake" : s === "taken" ? "Wrap another rice cake" : "Wrap a rice cake";
   };
   const label = (n: Near) => {
-    if (n === "table") return "Ghép hoa đăng";
-    if (n === "A14") return "Thả hoa đăng";
-    if (n === "A10") return save.wish ? "Sửa lời ước" : "Viết lời ước";
+    if (n === "table") return "Build your lantern";
+    if (n === "A14") return "Release your lantern";
+    if (n === "A10") return save.wish ? "Edit your wish" : "Write a wish";
     if (n === "A08") return potLabel();
-    if (n === "A11") { const m = lionAt(save.night.clockMin).mode; return m === "perform" ? "Đánh trống cùng đoàn lân" : m === "rest" ? "Gọi lân ra diễn" : GAME_VERB.A11; }
-    if (n?.startsWith("dish:")) { const d = DISHES.find((q) => q.id === n.slice(5))!; return `Nếm ${d.name}${save.foodTasted.includes(d.id) ? " (lại)" : ""}`; }
+    if (n === "A11") { const m = lionAt(save.night.clockMin).mode; return m === "perform" ? "Drum with the lion troupe" : m === "rest" ? "Call the lions out" : GAME_VERB.A11; }
+    if (n?.startsWith("dish:")) { const d = DISHES.find((q) => q.id === n.slice(5))!; return `Taste: ${d.name}${save.foodTasted.includes(d.id) ? " (again)" : ""}`; }
     if (n && n in GAME_REACH) return GAME_VERB[n as GameAct];
     return n ? `${STAY[n as ActivityId]!.verb} · ${ACTIVITY.get(n as ActivityId)!.name}` : "";
   };
@@ -814,10 +815,10 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const st = player.state, pier = atPier(st.x, st.z, river.bankZ), calm = save.settings.reducedMotion;
     const out = night.tick({ dt, atPier: pier, paused: !!panelKind || !!game });
     for (const id of out.events) toast(`${night.label} · ${EVENTS.find((e) => e.id === id)?.name ?? id}`);
-    if (out.events.includes("lion-parade")) say("Đoàn lân bắt đầu diễu hành từ Chợ Bến về Sân Hội!");
+    if (out.events.includes("lion-parade")) say("The lion parade sets off from the River Market to the Fairground!");
     if (out.phaseChanged && out.phase !== lastPhase) { lastPhase = out.phase; persist(); }
-    if (out.holding && t - holdHint > 20) { holdHint = t; toast("23:45 · Ra bến (cuối trục) để đón giao thừa"); }
-    if (out.midnight) toast(pier ? "Giao thừa! Thả hoa đăng (E)" : "Giao thừa!");
+    if (out.holding && t - holdHint > 20) { holdHint = t; toast("23:45 · Head to the pier, at the end of the main path, for midnight"); }
+    if (out.midnight) toast(pier ? "Midnight! Release your lantern (E)" : "Midnight!");
 
     // mood: the lights ease toward the mood's level (Mùng Một is brighter still)
     const m = moodAt(save.night.clockMin, save.night.midnightDone);
@@ -827,12 +828,12 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
 
     // a staying run: stay put; walking off cancels (nothing recorded)
     if (run) {
-      if (Math.hypot(st.x - run.x, st.z - run.z) > 1.5) { host.exit(run.runId); run = null; toast("Đã huỷ"); }
+      if (Math.hypot(st.x - run.x, st.z - run.z) > 1.5) { host.exit(run.runId); run = null; toast("Cancelled"); }
       else if (run.kit.update(dt)) {
         const r = run; run = null;
         if (r.dish) {
           const d = DISHES.find((q) => q.id === r.dish)!, tasted = taste(save, d.id);
-          toast(`${d.name}: ngon! (đã nếm ${tasted.count}/${DISHES.length})`);
+          toast(`${d.name}: delicious! (tasted ${tasted.count}/${DISHES.length})`);
           quietResult = true;
         }
         host.finish(r.runId, { outcome: "complete", completed: true });
@@ -849,10 +850,10 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
           night.finishMidnight();
           host.finish(countdown.runId, { outcome: "complete", completed: true });
           drawReleased(true); launchSkyLanterns();
-          toast(r.firstEver ? "Chiếc hoa đăng đầu tiên đã trôi ra sông" : "Hoa đăng đã trôi ra sông");
-          if (save.lantern.wish && save.wish) toast(`Lời ước theo đèn: “${save.wish}”`);
-          if (r.cosmetic) toast("Quà: khung ảnh Giao thừa");
-          say("Chúc mừng năm mới! Đèn của bạn đang trôi trên sông kìa.");
+          toast(r.firstEver ? "Your first lantern is out on the river" : "Your lantern is out on the river");
+          if (save.lantern.wish && save.wish) toast(`Your wish sails with it: “${save.wish}”`);
+          if (r.cosmetic) toast("Gift: New Year's Eve photo frame");
+          say("Happy New Year! Look, your lantern is floating down the river.");
           persist();
         }
         host.exit(countdown.runId);
@@ -863,7 +864,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     // the secret: still on the footbridge's top in the quiet hour, a golden carp leaps
     if (!save.secrets.includes(SECRETS[0].id) && !game && secretCarpOk(save.night.clockMin, st.x, st.z, BRIDGE_TOP) && player.gait.speed < 0.2) {
       secretStay += dt;
-      if (secretStay >= SECRETS[0].stay) { save.secrets.push(SECRETS[0].id); carpT = 0; toast(`Bí mật: ${SECRETS[0].name}!`); persist(); }
+      if (secretStay >= SECRETS[0].stay) { save.secrets.push(SECRETS[0].id); carpT = 0; toast(`Secret: ${SECRETS[0].name}!`); persist(); }
     } else secretStay = 0;
     if (carpT >= 0) {
       carpT += dt; const u = carpT / 1.4;
@@ -890,20 +891,20 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const key = run ? `run:${run.id}:${run.dish ?? ""}` : `near:${near}:${save.wish ? 1 : 0}:${(near as Near) === "A08" ? potLabel() : ""}:${(near as Near) === "A11" ? lionAt(save.night.clockMin).mode : ""}`;
     if (key !== actKey) {
       actKey = key; actBtn.replaceChildren(); bar = null;
-      if (run) { el("span", "", actBtn).textContent = run.dish ? `Đang nếm ${DISHES.find((d) => d.id === run!.dish)!.name}` : STAY[run.id]!.verb; bar = el("i", "", el("span", "bar", actBtn)); }
+      if (run) { el("span", "", actBtn).textContent = run.dish ? `Tasting: ${DISHES.find((d) => d.id === run!.dish)!.name}` : STAY[run.id]!.verb; bar = el("i", "", el("span", "bar", actBtn)); }
       else if (near) { el("kbd", "", actBtn).textContent = "E"; el("span", "", actBtn).textContent = label(near); }
     }
     if (run && bar) bar.style.width = `${Math.round(run.kit.progress * 100)}%`;
 
     // HUD
     setText(clock, night.label);
-    setText(phaseEl, `${mung1 ? "Mùng Một" : PHASES.find((p) => p.id === night.phase)?.name ?? "Năm mới"} · ${ZONE_NAME[zoneAt(st.x, st.z, river.bankZ)]}`);
+    setText(phaseEl, `${mung1 ? "New Year's Day" : PHASES.find((p) => p.id === night.phase)?.name ?? "New Year"} · ${ZONE_NAME[zoneAt(st.x, st.z, river.bankZ)]}`);
     const p = pips(save.lantern);
     [p.frame, p.offering, p.message, p.light].forEach((on, i) => pipEls[i].classList.toggle("on", on));
     const stamps = save.completedActivityIds.length, lit = pipEls.filter((i) => i.classList.contains("on")).length;
-    setText(journalBtn.label, `Sổ Tết ${stamps}/${TOTAL}`);
+    setText(journalBtn.label, `Tết Journal ${stamps}/${TOTAL}`);
     setText(journalBtn.badge, String(stamps - seenStamps)); journalBtn.badge.hidden = stamps <= seenStamps;
-    setText(lvEl, `Hoa đăng ${lit}/4`);
+    setText(lvEl, `Lantern ${lit}/4`);
     minimap.update();
     skipBtn.hidden = !night.canSkip;
     nextBtn.hidden = !save.night.midnightDone;
@@ -914,7 +915,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     if (tableModel) tableModel.rotation.y = t * (calm ? 0.15 : 0.4);
     for (const f of floating) {
       const age = t - f.born, out01 = Math.min(1, Math.max(0, age / 6));
-      const x = f.x0 + Math.sin(t * 0.07 + f.phase) * 2 + 0.15 * Math.sin(t * 0.5 + f.phase);
+      const x = f.x0 + Math.sin(t * 0.07 + f.phase) * 0.6 + 0.15 * Math.sin(t * 0.5 + f.phase);
       const z = f.born > 0 && out01 < 1 ? bank0 - PIER.length + (f.z - bank0 + PIER.length) * out01 : f.z;
       f.node.position.set(x, 0.02 + 0.04 * Math.sin(t * 1.3 + f.phase), z);
       f.node.rotation.y = 0.2 * Math.sin(t * 0.4 + f.phase);

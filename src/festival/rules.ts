@@ -136,7 +136,7 @@ export const danceDone = (s: Dance) => s.m >= s.measures.length;
 /** What goes on the leaves, in order: two leaves, rice, beans, pork, beans, rice. */
 export const WRAP_ORDER = ["la", "la", "gao", "dau", "thit", "dau", "gao"] as const;
 export type WrapItem = (typeof WRAP_ORDER)[number];
-export const WRAP_NAME: Record<WrapItem, string> = { la: "Lá dong", gao: "Gạo nếp", dau: "Đỗ xanh", thit: "Thịt" };
+export const WRAP_NAME: Record<WrapItem, string> = { la: "Leaf", gao: "Sticky rice", dau: "Mung beans", thit: "Pork" };
 /** Folding: trace the square (unit square, 0..1); tying: two strings across. */
 export const WRAP_SQUARE: P2[] = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]];
 export const WRAP_TIES: P2[][] = [[[0.5, 0.08], [0.5, 0.92]], [[0.08, 0.5], [0.92, 0.5]]];
@@ -161,12 +161,12 @@ export const banhChungReadyAt = (start: number) => Math.min(start + NIGHT.banhCh
 
 // ------------------------------------------------------------ A09 the scholar's word (Drag kit)
 export const WORDS: { part: string; text: string; meaning: string }[] = [
-  { part: "word.phuc", text: "Phúc", meaning: "may mắn, đủ đầy" },
-  { part: "word.loc", text: "Lộc", meaning: "tài lộc, làm ăn thuận" },
-  { part: "word.an", text: "An", meaning: "bình an" },
-  { part: "word.tam", text: "Tâm", meaning: "tấm lòng" },
-  { part: "word.tho", text: "Thọ", meaning: "sống lâu, khoẻ mạnh" },
-  { part: "word.duyen", text: "Duyên", meaning: "gặp gỡ, nhân duyên" },
+  { part: "word.phuc", text: "Blessing", meaning: "luck and plenty" },
+  { part: "word.loc", text: "Fortune", meaning: "wealth, good business" },
+  { part: "word.an", text: "Peace", meaning: "safe and calm" },
+  { part: "word.tam", text: "Heart", meaning: "kindness" },
+  { part: "word.tho", text: "Long Life", meaning: "years of good health" },
+  { part: "word.duyen", text: "Affinity", meaning: "fated meetings" },
 ];
 /**
  * The brush stroke the player traces under the scholar's word (unit square): one sweeping stroke per word, a different
@@ -228,7 +228,7 @@ export function lotoScore(s: ReturnType<typeof lotoState>) {
 
 // ------------------------------------------------------------ A15 the flower market (Drag kit): dress a branch
 export const BRANCH_SPOTS: P2[] = [[0.26, 0.56], [0.36, 0.44], [0.47, 0.36], [0.56, 0.48], [0.66, 0.3], [0.75, 0.4]];
-export const FLOWERS = { mai: { part: "offering.mai", name: "Cành mai", color: "#f6c945" }, dao: { part: "offering.dao", name: "Cành đào", color: "#f28fb0" } };
+export const FLOWERS = { mai: { part: "offering.mai", name: "Apricot Branch", color: "#f6c945" }, dao: { part: "offering.dao", name: "Peach Branch", color: "#f28fb0" } };
 /** Drop a blossom at p: it sets on the nearest free bud within reach (0.09; assist 0.14). */
 export function placeBlossom(filled: boolean[], p: P2, assist = false): number | null {
   const reach = assist ? 0.14 : 0.09;
@@ -271,7 +271,7 @@ export const fireflyCount = (min: number) => (min >= 23 * 60 ? 60 : min >= 22 * 
 
 // ------------------------------------------------------------ the secret and Mùng Một
 /** Stand still at the top of the canal's footbridge in the quiet hour: a golden carp leaps. */
-export const SECRETS = [{ id: "secret.golden-carp", name: "Cá chép vàng dưới cầu gỗ", stay: 3 }];
+export const SECRETS = [{ id: "secret.golden-carp", name: "The golden carp under the wooden bridge", stay: 3 }];
 export const secretCarpOk = (min: number, x: number, z: number, bridge: { x: number; z: number }) =>
   min >= 23 * 60 && Math.abs(x - bridge.x) < 1.6 && Math.abs(z - bridge.z) < 1.4;
 /** Mùng Một's gift from Vịt (once): a red envelope. */

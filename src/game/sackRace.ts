@@ -36,8 +36,8 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 export function createSackRace(api: SackApi, burst: Burst) {
   const kids: Kid[] = [
-    { x: START, lane: 0, shirt: "#4d617f", hair: "bowl", stamp: "GẠO", ink: "#8c3328", you: false, hop: 0, dist: 0, cd: rand(0.3, 0.6), done: 0, stun: 0, land: 0, ph: 0 },
-    { x: START, lane: 1, shirt: "#a35a5c", hair: "pigtails", stamp: "NẾP", ink: "#33476b", you: false, hop: 0, dist: 0, cd: rand(0.3, 0.6), done: 0, stun: 0, land: 0, ph: 2 },
+    { x: START, lane: 0, shirt: "#4d617f", hair: "bowl", stamp: "RICE", ink: "#8c3328", you: false, hop: 0, dist: 0, cd: rand(0.3, 0.6), done: 0, stun: 0, land: 0, ph: 0 },
+    { x: START, lane: 1, shirt: "#a35a5c", hair: "pigtails", stamp: "GRAIN", ink: "#33476b", you: false, hop: 0, dist: 0, cd: rand(0.3, 0.6), done: 0, stun: 0, land: 0, ph: 2 },
     { x: START, lane: 2, shirt: "#cf8a3c", hair: "band", stamp: "TẾT", ink: "#8c2f24", you: true, hop: 0, dist: 0, cd: 0, done: 0, stun: 0, land: 0, ph: 4 },
   ];
   const me = kids[2];
@@ -182,7 +182,7 @@ function banner(c: CanvasRenderingContext2D, x: number, y: number, w: number, h:
   } });
   pen(c, [[x - 4, y - 0.6], [x + w / 2, y + 0.6], [x + w + 5, y - 1]], 1.8, DUSK.woodDk);
   for (const kx of [x + 3, x + w - 3]) pen(c, [[kx - 1, y - 2.4], [kx + 0.6, y + 2.6]], 1.3, DUSK.paperDk);
-  c.font = `800 17px ${DISPLAY}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = DUSK.cream; c.fillText("ĐÍCH", x + w / 2, y + h / 2 - 1);
+  c.font = `800 17px ${DISPLAY}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = DUSK.cream; c.fillText("FINISH", x + w / 2, y + h / 2 - 1);
 }
 
 // ------------------------------------------------------------------ the moving decor

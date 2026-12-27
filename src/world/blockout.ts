@@ -38,29 +38,29 @@ const ACTS: Act[] = ACTIVITIES.map((a) => ({ id: a.id, name: a.name, at: a.id ==
 
 /** Checkpoints for the stopwatch (radius in m) and the teleport buttons. */
 const CHECK: { id: string; name: string; at: XZ; r: number }[] = [
-  { id: "S", name: "Xuất phát", at: SPAWN, r: 2.5 },
-  { id: "G", name: "Cổng Xuân", at: [0, GATE.z], r: 2.5 },
-  { id: "H", name: "Cây Nêu", at: HUB.c, r: 4 },
-  { id: "Q", name: "Bến (gốc)", at: [0, -52.5], r: 3 },
-  { id: "W", name: "Chợ Bến", at: MARKET, r: 5 },
-  { id: "E", name: "Sân Hội", at: GAMES, r: 5 },
-  { id: "T", name: "Đồi sao", at: [20, -4], r: 3 },
-  { id: "F", name: "Đom đóm", at: [-20, -4], r: 3 },
+  { id: "S", name: "Start", at: SPAWN, r: 2.5 },
+  { id: "G", name: "Spring Gate", at: [0, GATE.z], r: 2.5 },
+  { id: "H", name: "New Year Pole", at: HUB.c, r: 4 },
+  { id: "Q", name: "Pier (foot)", at: [0, -52.5], r: 3 },
+  { id: "W", name: "River Market", at: MARKET, r: 5 },
+  { id: "E", name: "Fairground", at: GAMES, r: 5 },
+  { id: "T", name: "Star hill", at: [20, -4], r: 3 },
+  { id: "F", name: "Fireflies", at: [-20, -4], r: 3 },
 ];
 
 /** Routes the GDD sets targets for: seconds running (Shift), as decided after phase 0 (GDD v2 metrics and QA24). */
 const ROUTES: { from: string; to: string; name: string; target: number }[] = [
-  { from: "S", to: "H", name: "Xuất phát → Cây Nêu", target: 12 },
-  { from: "H", to: "Q", name: "Cây Nêu → bến (gốc)", target: 10 },
-  { from: "H", to: "W", name: "Sân Đình → Chợ Bến", target: 12 },
-  { from: "H", to: "E", name: "Sân Đình → Sân Hội", target: 12 },
-  { from: "H", to: "T", name: "Sân Đình → Đồi sao", target: 12 },
-  { from: "H", to: "F", name: "Sân Đình → Đom đóm", target: 12 },
-  { from: "W", to: "Q", name: "Chợ Bến → bến", target: 25 },
-  { from: "E", to: "Q", name: "Sân Hội → bến", target: 25 },
-  { from: "T", to: "Q", name: "Đồi sao → bến", target: 25 },
-  { from: "F", to: "Q", name: "Đom đóm → bến", target: 25 },
-  { from: "A15", to: "Q", name: "Chợ hoa → bến", target: 25 },
+  { from: "S", to: "H", name: "Start → New Year Pole", target: 12 },
+  { from: "H", to: "Q", name: "New Year Pole → pier (foot)", target: 10 },
+  { from: "H", to: "W", name: "Village Square → River Market", target: 12 },
+  { from: "H", to: "E", name: "Village Square → Fairground", target: 12 },
+  { from: "H", to: "T", name: "Village Square → Star hill", target: 12 },
+  { from: "H", to: "F", name: "Village Square → Fireflies", target: 12 },
+  { from: "W", to: "Q", name: "River Market → pier", target: 25 },
+  { from: "E", to: "Q", name: "Fairground → pier", target: 25 },
+  { from: "T", to: "Q", name: "Star hill → pier", target: 25 },
+  { from: "F", to: "Q", name: "Fireflies → pier", target: 25 },
+  { from: "A15", to: "Q", name: "Flower Market → pier", target: 25 },
 ];
 
 export function createBlockout(scene: Scene, camera: ArcRotateCamera, river: Riverside, player: Player, grass: Grass | null) {
@@ -197,9 +197,9 @@ export function createBlockout(scene: Scene, camera: ArcRotateCamera, river: Riv
     pole.position.set(a.at[0], 1.2, a.at[1]); pole.material = mat(PRI[a.pri]);
     label(`${a.id} ${a.name}`, a.at, 3.2, 0.7, PRI[a.pri]);
   }
-  for (const [text, at] of [["Sân Đình", [0, -14]], ["Chợ Bến", [60, -26]], ["Sân Hội", [-60, -20]], ["Vườn Xuân", [-8, 2]], ["Bờ Sông", [-22, -52]]] as [string, XZ][])
+  for (const [text, at] of [["Village Square", [0, -14]], ["River Market", [60, -26]], ["Fairground", [-60, -20]], ["Spring Garden", [-8, 2]], ["Riverside", [-22, -52]]] as [string, XZ][])
     label(text, at, 7, 1.6);
-  label("Cây Nêu 14 m", [HUB.c[0], HUB.c[1]], HUB.neu + 1.6, 1.0);
+  label("New Year Pole 14 m", [HUB.c[0], HUB.c[1]], HUB.neu + 1.6, 1.0);
 
   // ------------------------------------------------------------ obstacles (block-out only)
   river.obstacles.push(...obstacles);
@@ -217,22 +217,22 @@ export function createBlockout(scene: Scene, camera: ArcRotateCamera, river: Riv
   ui.style.cssText = "position:fixed;left:12px;top:150px;z-index:60;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 230px);overflow:auto;"
     + "background:rgba(8,18,22,.9);color:#f3ecdc;font:13px/1.45 system-ui,sans-serif;border:1px solid #2c4a52;border-radius:10px;padding:10px 12px";
   const btn = "background:#8e2820;color:#fff;border:0;border-radius:6px;padding:4px 7px;margin:2px;font:12px system-ui;cursor:pointer";
-  ui.innerHTML = `<button id="bo-fold" style="all:unset;cursor:pointer;font-weight:700;font-size:14px">Block-out map v2 · Pha 0 ▾</button>
+  ui.innerHTML = `<button id="bo-fold" style="all:unset;cursor:pointer;font-weight:700;font-size:14px">Block-out map v2 · Phase 0 ▾</button>
     <div id="bo-body"><div id="bo-live" style="margin:6px 0;color:#b9c4c2"></div>
     <div>${CHECK.map((c) => `<button style="${btn}" data-tp="${c.id}">${c.name}</button>`).join("")}</div>
     <div style="margin:6px 0">
-      <button style="${btn};background:#2c4a52" id="bo-grass">G: cỏ</button>
-      <button style="${btn};background:#2c4a52" id="bo-top">M: nhìn từ trên</button>
-      <button style="${btn};background:#2c4a52" id="bo-copy">Copy số đo</button>
+      <button style="${btn};background:#2c4a52" id="bo-grass">G: grass</button>
+      <button style="${btn};background:#2c4a52" id="bo-top">M: top view</button>
+      <button style="${btn};background:#2c4a52" id="bo-copy">Copy numbers</button>
     </div>
-    <b>Đường thiết kế · đích tính khi chạy (Shift, ${RUN} m/s)</b>
+    <b>Designed routes · targets are for running (Shift, ${RUN} m/s)</b>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:4px">
-      <tr style="color:#b9c4c2"><td>Tuyến</td><td>m</td><td>chạy</td><td>đích</td><td>đi bộ</td></tr>
+      <tr style="color:#b9c4c2"><td>Route</td><td>m</td><td>run</td><td>target</td><td>walk</td></tr>
       ${routes.map((r) => `<tr><td>${r.name}</td><td>${Math.round(r.path)}</td><td style="color:${r.run <= r.target ? "#9be39b" : "#ff9a86"}">${f1(r.run)}s</td><td>≤${r.target}s</td><td style="color:#b9c4c2">${f1(r.walk)}s</td></tr>`).join("")}
-      <tr><td>Hết vòng chính</td><td>${Math.round(loop.length)}</td><td style="color:${loop.run <= 75 ? "#9be39b" : "#ff9a86"}">${f1(loop.run)}s</td><td>≤75s</td><td style="color:#b9c4c2">${f1(loop.walk)}s</td></tr>
+      <tr><td>Full main loop</td><td>${Math.round(loop.length)}</td><td style="color:${loop.run <= 75 ? "#9be39b" : "#ff9a86"}">${f1(loop.run)}s</td><td>≤75s</td><td style="color:#b9c4c2">${f1(loop.walk)}s</td></tr>
     </table>
-    <b style="display:block;margin-top:8px">Bấm giờ khi đi (giữa các checkpoint)</b>
-    <div id="bo-legs" style="color:#b9c4c2">Đi qua 2 checkpoint để có số đầu tiên.</div></div>`;
+    <b style="display:block;margin-top:8px">Timed as you go (between checkpoints)</b>
+    <div id="bo-legs" style="color:#b9c4c2">Pass 2 checkpoints for the first number.</div></div>`;
   document.body.append(ui);
   const live = ui.querySelector<HTMLElement>("#bo-live")!, legsEl = ui.querySelector<HTMLElement>("#bo-legs")!;
   const body = ui.querySelector<HTMLElement>("#bo-body")!, fold = ui.querySelector<HTMLElement>("#bo-fold")!;
@@ -274,8 +274,8 @@ export function createBlockout(scene: Scene, camera: ArcRotateCamera, river: Riv
   const result = () => ({ walkSpeed: WALK, runSpeed: RUN, routes: routes.map(({ name, path, line, walk, run, target }) => ({ name, path, line, walk, run, target })), loop, legs });
   ui.querySelector("#bo-copy")!.addEventListener("click", async (ev) => {
     const b = ev.target as HTMLButtonElement;
-    try { await navigator.clipboard.writeText(JSON.stringify(result(), null, 1)); b.textContent = "Đã copy"; } catch { b.textContent = "Không copy được"; }
-    setTimeout(() => (b.textContent = "Copy số đo"), 1500);
+    try { await navigator.clipboard.writeText(JSON.stringify(result(), null, 1)); b.textContent = "Copied"; } catch { b.textContent = "Could not copy"; }
+    setTimeout(() => (b.textContent = "Copy numbers"), 1500);
   });
   const onKey = (e: KeyboardEvent) => {
     if (e.repeat || document.querySelector("dialog[open]")) return;
@@ -306,8 +306,8 @@ export function createBlockout(scene: Scene, camera: ArcRotateCamera, river: Riv
     }
     if (now - liveT > 0.2) {
       liveT = now;
-      const zone = Math.hypot(s.x - HUB.c[0], s.z - HUB.c[1]) < HUB.r ? "Sân Đình" : s.x > 42 ? "Chợ Bến" : s.x < -42 ? "Sân Hội"
-        : s.z < bank(s.x) + 6 ? "Bờ Sông" : s.z > RING.south ? "Vườn Xuân" : "trong vòng";
+      const zone = Math.hypot(s.x - HUB.c[0], s.z - HUB.c[1]) < HUB.r ? "Village Square" : s.x > 42 ? "River Market" : s.x < -42 ? "Fairground"
+        : s.z < bank(s.x) + 6 ? "Riverside" : s.z > RING.south ? "Spring Garden" : "inside the ring";
       live.textContent = `x ${f1(s.x)} · z ${f1(s.z)} · ${zone} · ${f1(player.gait.speed)} m/s`;
     }
   };

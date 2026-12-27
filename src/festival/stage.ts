@@ -220,7 +220,7 @@ export function createStage(scene: Scene, river: Riverside, opts: StageOpts = {}
     const W = 1024, H = 160, tex = new DynamicTexture("stage_gate", { width: W, height: H }, scene, true);
     const c = tex.getContext() as unknown as CanvasRenderingContext2D;
     c.fillStyle = "#9e2a22"; c.fillRect(0, 0, W, H); c.strokeStyle = "#d9a441"; c.lineWidth = 10; c.strokeRect(8, 8, W - 16, H - 16);
-    c.fillStyle = "#ffd86b"; c.font = "800 92px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CHÚC MỪNG NĂM MỚI", W / 2, H / 2 + 6, W - 60);
+    c.fillStyle = "#ffd86b"; c.font = "800 92px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("HAPPY NEW YEAR", W / 2, H / 2 + 6, W - 60);
     tex.update();
     tex.wrapU = 1; tex.uScale = -1;   // (wrap) the plane's front face shows the canvas mirrored
     const m = new StandardMaterial("stage_gate", scene); m.emissiveTexture = tex; m.diffuseTexture = tex; m.disableLighting = true;   // one-sided: a face seen from behind would show the text mirrored

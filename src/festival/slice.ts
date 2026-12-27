@@ -23,9 +23,9 @@ export const dartSway = (t: number, assist = false) => { const a = assist ? 0.05
 
 // ------------------------------------------------------------ A07 the floating market: three boats, a dish each
 export const DISHES: { id: string; name: string; at: XZ }[] = [
-  { id: "che-troi-nuoc", name: "Chè trôi nước", at: [55.3, -46] },
-  { id: "banh-xeo", name: "Bánh xèo", at: [55.3, -41] },
-  { id: "hu-tieu", name: "Hủ tiếu", at: [55.3, -30] },
+  { id: "che-troi-nuoc", name: "Sweet Rice Balls", at: [55.3, -46] },
+  { id: "banh-xeo", name: "Crispy Pancake", at: [55.3, -41] },
+  { id: "hu-tieu", name: "Noodle Soup", at: [55.3, -30] },
 ];
 /** Taste a dish: true when it is new. The first dish tasted completes A07 (its offering part). */
 export function taste(save: SaveV2, dishId: string): { isNew: boolean; count: number } {
@@ -51,20 +51,20 @@ export const moodAt = (clockMin: number, midnightDone: boolean): Mood =>
   midnightDone || clockMin >= NIGHT.midnight ? "newyear" : clockMin >= 23 * 60 ? "quiet" : "festive";
 export const MOOD_LIGHT: Record<Mood, number> = { festive: 1, quiet: 0.72, newyear: 1.15 };
 export const MOOD_TEXT: Record<Mood, string> = {
-  festive: "Mở hội: chợ, quầy và cây ước đều đang mở.",
-  quiet: "Giờ lặng: đèn dịu đi, sao rõ hơn. Chuẩn bị ra bến.",
-  newyear: "Chúc mừng năm mới!",
+  festive: "The festival is on: the market, the booths and the Wishing Tree are all open.",
+  quiet: "Quiet hour: the lights dim and the stars come out. Get ready to head to the pier.",
+  newyear: "Happy New Year!",
 };
 
 // ------------------------------------------------------------ Vịt: the next useful thing to do
-const ZONE_WORD: Record<string, string> = { garden: "Vườn Xuân", market: "Chợ Bến", hub: "Sân Đình", games: "Sân Hội", river: "Bờ Sông" };
+const ZONE_WORD: Record<string, string> = { garden: "in the Spring Garden", market: "at the River Market", hub: "in the Village Square", games: "at the Fairground", river: "by the river" };
 export function hintFor(save: SaveV2): string {
   const n = save.night, l = save.lantern, p = pips(l), has = (id: string) => save.unlockedParts.includes(id), done = (id: string) => save.completedActivityIds.includes(id as never);
-  if (n.midnightDone) return "Đèn của bạn đã trôi ra sông. Bấm “Mùng Một” để đón sáng năm mới, hoặc “Đêm mới” để làm thêm một chiếc.";
-  if (n.clockMin >= NIGHT.hold) return "Ra bến cuối trục, đứng trên bến để đón giao thừa.";
+  if (n.midnightDone) return "Your lantern is out on the river. Press “New Year's Day” to greet the morning, or “New night” to make another.";
+  if (n.clockMin >= NIGHT.hold) return "Go to the pier at the end of the main path and stand on it to welcome midnight.";
   const b = save.banhChung;
   if (b.state === "ready" || (b.state === "boiling" && b.startClockMin !== null && n.clockMin >= Math.min(b.startClockMin + NIGHT.banhChungCook, NIGHT.hold)))
-    return "Bánh chưng chín rồi! Ra nồi bánh ở Chợ Bến lấy nhé.";
+    return "Your rice cake is ready! Pick it up from the pot at the River Market.";
   // a part unlocked but not on the lantern yet
   // (a slot still empty, or still holding its default, while a part for it is unlocked)
   const unequipped = save.unlockedParts.filter((id) => {
@@ -73,17 +73,17 @@ export function hintFor(save: SaveV2): string {
     const now = l[part.slot];
     return now === null || now === DEFAULT_PART[part.slot as "frame" | "light"];
   });
-  if (unequipped.length) return `Bạn có ${PART.get(unequipped[0])!.name} chưa gắn. Ra bàn ghép ở Sân Đình nhé.`;
-  if (n.clockMin >= 22 * 60 && n.clockMin < 22 * 60 + 10 && !done("A11")) return "Đoàn lân đang diễu hành về Sân Hội. Ra sân đánh trống cùng lân nhé!";
-  if (!p.frame && !has("frame.star")) return "Quầy phi tiêu ven sông, bên trái cổng: ném xong là được khung Ngôi sao.";
-  if (!p.offering && !has("offering.sweets")) return "Thuyền chợ nổi ở Chợ Bến bên phải: nếm một món để có Lễ vật.";
-  if (!p.message && !save.wish) return "Cây ước ở Sân Đình: viết một lời ước để treo lên đèn.";
-  if (l.light === DEFAULT_PART.light && !done("A02") && !done("A13")) return "Muốn đổi ánh sáng cho đèn? Ngồi xem đom đóm ở hõm nước bên trái cổng, hoặc lên đồi sao bên phải.";
+  if (unequipped.length) return `Your ${PART.get(unequipped[0])!.name} isn't on the lantern yet. Add it at the lantern table in the Village Square.`;
+  if (n.clockMin >= 22 * 60 && n.clockMin < 22 * 60 + 10 && !done("A11")) return "The lion parade is on its way to the Fairground. Go and drum for the lion!";
+  if (!p.frame && !has("frame.star")) return "The darts booth is to the left of the gate, toward the river: play a round to get the Star frame.";
+  if (!p.offering && !has("offering.sweets")) return "The floating market boats are at the River Market, on the right: taste a dish to get an Offering.";
+  if (!p.message && !save.wish) return "The Wishing Tree is in the Village Square: write a wish to hang on your lantern.";
+  if (l.light === DEFAULT_PART.light && !done("A02") && !done("A13")) return "Want a different light for your lantern? Watch the fireflies at the pond left of the gate, or climb the star hill on the right.";
   const left = ACTIVITIES.filter((a) => a.id !== "A14" && !done(a.id));
   if (left.length) {
     const a = left[0];
-    return `Sổ Tết còn ${left.length} hoạt động. Thử: ${a.name} ở ${ZONE_WORD[a.zone]}.`;
+    return `Activities left in your Tết Journal: ${left.length}. Try ${a.name} ${ZONE_WORD[a.zone]}.`;
   }
-  if (n.clockMin < NIGHT.skipFrom) return "Đèn đã có đủ. Dạo hội tới 22:00 thì có thể bấm “Đón giao thừa ngay”.";
-  return "Đèn đã có đủ. Bấm “Đón giao thừa ngay” hoặc dạo tới 23:45 rồi ra bến.";
+  if (n.clockMin < NIGHT.skipFrom) return "Your lantern is complete. Enjoy the festival; from 22:00 you can press “Skip to midnight”.";
+  return "Your lantern is complete. Press “Skip to midnight”, or stroll until 23:45 and head to the pier.";
 }

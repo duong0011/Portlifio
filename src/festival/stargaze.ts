@@ -161,7 +161,7 @@ export function openStargaze(scene: Scene, player: Player, hooks: GameHooks,
   const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
   const dlg = document.createElement("dialog"); dlg.id = "fest-stars"; dlg.className = "fest-stargaze wait";
   const bottom = document.createElement("div"); bottom.className = "bottom";
-  const help = document.createElement("p"); help.textContent = "Rê chuột để nhìn quanh trời sao · W A S D hoặc Esc để đứng dậy";
+  const help = document.createElement("p"); help.textContent = "Move the mouse to look around the stars · W A S D or Esc to stand up";
   bottom.appendChild(help); dlg.appendChild(bottom);
   document.body.appendChild(dlg);
   dlg.show();   // not modal: the canvas keeps the pointer lock and its mouse

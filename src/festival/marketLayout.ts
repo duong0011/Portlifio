@@ -17,17 +17,17 @@ export const KEEPER: Record<Body, XZ> = { stall: [0.25, -0.45], booth: [0.2, -0.
 /** The kit model each body needs (no stall where the kit lacks it). */
 export const BODY_MODEL: Record<Body, string> = { stall: "env_market_stall", booth: "env_game_booth", cart: "env_cart_umbrella", lot: "env_tet_kumquat", table: "env_banhchung_table" };
 export const KINDS: Record<Kind, { body: Body; sign: string }> = {
-  banhmut: { body: "stall", sign: "BÁNH MỨT KẸO" },
-  caudoi: { body: "stall", sign: "CÂU ĐỐI · THƯ PHÁP" },
-  lixi: { body: "stall", sign: "LÌ XÌ · ĐỒ TRANG TRÍ" },
-  hoa: { body: "lot", sign: "HOA TẾT · MAI ĐÀO QUẤT" },
-  banhchung: { body: "stall", sign: "BÁNH CHƯNG · GIÒ CHẢ" },
-  denlong: { body: "booth", sign: "ĐÈN LỒNG · ĐỒ CHƠI" },
-  denca: { body: "booth", sign: "ĐÈN CÁ · ĐÈN KÉO QUÂN" },
-  tra: { body: "cart", sign: "TRÀ · NƯỚC MÍA" },
-  nguqua: { body: "stall", sign: "NGŨ QUẢ · TRÁI CÂY" },
-  keobong: { body: "cart", sign: "KẸO BÔNG · BÁNH TRÁNG" },
-  tohe: { body: "table", sign: "TÒ HE" },
+  banhmut: { body: "stall", sign: "CAKES · CANDIED FRUIT" },
+  caudoi: { body: "stall", sign: "COUPLETS · CALLIGRAPHY" },
+  lixi: { body: "stall", sign: "RED ENVELOPES · DECOR" },
+  hoa: { body: "lot", sign: "TẾT FLOWERS · KUMQUATS" },
+  banhchung: { body: "stall", sign: "RICE CAKES · PORK ROLLS" },
+  denlong: { body: "booth", sign: "LANTERNS · TOYS" },
+  denca: { body: "booth", sign: "FISH & SPINNING LANTERNS" },
+  tra: { body: "cart", sign: "TEA · SUGARCANE JUICE" },
+  nguqua: { body: "stall", sign: "FIVE-FRUIT TRAYS" },
+  keobong: { body: "cart", sign: "COTTON CANDY · CRACKERS" },
+  tohe: { body: "table", sign: "DOUGH TOYS" },
 };
 
 /** The stalls: along path edge [a, b] (pathGraph's nodes), s metres from a, on its left (L: the side of (-dz, dx) for
