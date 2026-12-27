@@ -4,6 +4,9 @@
 // stop-and-go, swinging back and forth); every fifth is the festival drum. Old coins on the rim are bonus points.
 // Used by the festival's A03 dialog (darts.ts) and the fair's mini game (src/game/minigames.js).
 
+import { DUSK, backdrop, note, words } from "../game/dusk.ts";
+import { type C2, type P, dab, dry, nib, oval, paint, pen, scrap, smooth, stamp, trace } from "../game/inkwork.ts";
+
 export const DART_POINTS = { dart: 5, coin: 15, board: 20, drum: 40 };
 
 export interface DartBoardHooks {
@@ -17,7 +20,7 @@ export interface DartBoardHooks {
 }
 
 const S = 420, C = { x: 210, y: 168 }, HAND = 326, SPEED = 1500, GAP = 0.19;   // board centre, the dart in hand, px/s, rad
-const WOOD = ["#C99A5B", "#B3834A", "#D8AE6E"];
+const WOOD = [DUSK.woodHi, DUSK.wood, "#cda06c"];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const angDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 type Kind = "steady" | "surge" | "stopgo" | "swing" | "drum";
@@ -81,7 +84,7 @@ export function createDartBoard(hooks: DartBoardHooks, opts: { assist?: boolean 
       const a = s.a + rot;
       pieces.push({ x: C.x + Math.cos(a) * board.r, y: C.y + Math.sin(a) * board.r, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220 - 100, a: a - Math.PI / 2, va: rand(-10, 10), s: 0, dart: true });
     }
-    burst(C.x, C.y, ["#F2C14E", "#E23B3B", "#FFF6C8"], 26, 200);
+    burst(C.x, C.y, ["#e3ae4b", "#a93a2c", "#f6ead0"], 26, 200);
     hooks.sound?.("clear");
     points(board.boss ? DART_POINTS.drum : DART_POINTS.board, C.x, C.y - 30);
     breakT = 0.9;
@@ -110,7 +113,7 @@ export function createDartBoard(hooks: DartBoardHooks, opts: { assist?: boolean 
       // it bounces off the dart already there
       falling = { x: C.x, y: C.y + board.r + 6, vx: rand(-160, 160), vy: -260, a: 0, va: rand(-14, 14), s: 0 };
       shake = 1; over = true;
-      burst(C.x, C.y + board.r, ["#FFF6C8", "#9AA0A6"], 12, 160);
+      burst(C.x, C.y + board.r, ["#f6ead0", "#a39a94"], 12, 160);
       hooks.sound?.("clash");
       setTimeout(() => hooks.onOver?.(), 650);
       return;
@@ -120,94 +123,66 @@ export function createDartBoard(hooks: DartBoardHooks, opts: { assist?: boolean 
     points(DART_POINTS.dart, C.x + 34, C.y + board.r + 10);
     hooks.sound?.("stick");
     const coin = board.coins.find((k) => k.alive && angDiff(k.a, a) < GAP);
-    if (coin) { coin.alive = false; points(DART_POINTS.coin, C.x - 30, C.y + board.r + 18); burst(C.x, C.y + board.r + 14, ["#F2C14E", "#FFE08A"], 14, 120); hooks.sound?.("coin"); }
+    if (coin) { coin.alive = false; points(DART_POINTS.coin, C.x - 30, C.y + board.r + 18); burst(C.x, C.y + board.r + 14, ["#e3ae4b", "#f0cf86"], 14, 120); hooks.sound?.("coin"); }
     hooks.onLeft?.(left, stage);
     if (left === 0) breakBoard();
   }
 
   // ------------------------------------------------------------ drawing
-  function dart(g: CanvasRenderingContext2D, len = 58) {   // the tip at (0,0), pointing up; red flights at the tail
-    g.fillStyle = "#D9D9DE"; g.beginPath(); g.moveTo(0, 0); g.lineTo(-2.5, 9); g.lineTo(2.5, 9); g.closePath(); g.fill();
-    g.fillStyle = "#B88A55"; g.fillRect(-2, 9, 4, len - 22);   // a light wooden shaft: it reads on the night sky
-    g.fillStyle = "rgba(60,35,15,.6)"; g.fillRect(1, 9, 1, len - 22);
-    g.fillStyle = "#F2C14E"; g.fillRect(-3, 9 + len * 0.18, 6, 4);
-    g.fillStyle = "#D8342A";
-    g.beginPath(); g.moveTo(0, len - 16); g.lineTo(-8, len + 2); g.lineTo(-2, len - 2); g.lineTo(0, len + 4); g.lineTo(2, len - 2); g.lineTo(8, len + 2); g.closePath(); g.fill();
-  }
-  function label(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string) {
-    g.font = `700 ${size}px Inter, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = "rgba(0,0,0,.45)"; g.fillText(s, x + 1, y + 2);
-    g.fillStyle = color; g.fillText(s, x, y);
-  }
   function draw(g: CanvasRenderingContext2D) {
-    // a night sky over the fair, lanterns on a string
-    const sky = g.createLinearGradient(0, 0, 0, S);
-    sky.addColorStop(0, "#1A1430"); sky.addColorStop(1, "#3A1F2A");
-    g.fillStyle = sky; g.fillRect(0, 0, S, S);
-    g.fillStyle = "#B8322A"; g.fillRect(0, 392, S, 28); g.fillStyle = "#E8B64A"; g.fillRect(0, 388, S, 5);   // the counter
-    const glow = g.createRadialGradient(C.x, C.y, 20, C.x, C.y, 190);
-    glow.addColorStop(0, "rgba(255,170,90,.22)"); glow.addColorStop(1, "rgba(255,170,90,0)");
-    g.fillStyle = glow; g.fillRect(0, 0, S, S);
+    backdrop(g, "darts", S, S);
     // the boards so far and to come, five to a row (every fifth the drum), on the counter
     for (let k = 0; k < 5; k++) {
-      const n = Math.floor((stage - 1) / 5) * 5 + k + 1, x = 316 + k * 20, y = 404, cur = n === stage;
-      g.fillStyle = n < stage ? "#F2C14E" : cur ? "#FFF6C8" : "rgba(255,255,255,.18)";
-      if (n % 5 === 0) g.fillRect(x - 5, y - 5, 10, 10);
-      else { g.beginPath(); g.arc(x, y, cur ? 5 : 4, 0, Math.PI * 2); g.fill(); }
+      const n = Math.floor((stage - 1) / 5) * 5 + k + 1, look = n < stage ? "won" : n === stage ? "now" : "next", drum = n % 5 === 0;
+      g.save(); g.translate(316 + k * 20, 404);
+      stamp(g, `pip-${look}-${drum}`, -9, -9, 18, 18, (q) => {
+        const fill = look === "won" ? DUSK.gold : look === "now" ? DUSK.cream : "#4d3a3c", big = look === "now" ? 6 : 4.8;
+        paint(q, drum ? [[-6, -5], [0, -6], [6, -5], [6.6, 0], [5.4, 5.4], [0, 6.2], [-5.4, 5.4], [-6.6, 0]] : oval(0, 0, big, big, 9), fill, { w: 1, shade: 1.6, rim: 0.7 });
+        if (drum) pen(q, [[-5.6, -2.6], [0, -1.6], [5.6, -2.6]], 0.8, DUSK.son);
+      });
+      g.restore();
     }
-    g.fillStyle = "#FFE7B0"; g.font = "700 12px Inter, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(`Bia ${stage}`, 300, 405);
+    words(g, `Bia ${stage}`, 300, 404, 14, DUSK.cream, "right");
     if (breakT <= 0) {
-      const b = board, sx = shake ? Math.sin(t * 90) * 3 * shake : 0, sy = shake ? -4 * shake : 0;
+      const b = board, sx = shake ? Math.sin(t * 90) * 3 * shake : 0, sy = shake ? -4 * shake : 0, R = b.r + 7;
       g.save();
       g.translate(C.x + sx, C.y + sy);
+      // its shadow on the wall, thrown right and down by the low sun
+      dab(g, 9, 10, R, R * 0.985, "rgba(40,28,54,.34)");
+      g.save();
       g.rotate(rot);
       // the darts in it, out from the rim (drawn first: the board's face covers their tips)
       for (const s of b.stuck) { g.save(); g.rotate(s.a - Math.PI / 2); g.translate(0, b.r - 10); dart(g); g.restore(); }
-      for (const k of b.coins) if (k.alive) {   // old coins with a square hole, sitting on the rim
-        const x = Math.cos(k.a) * (b.r + 13), y = Math.sin(k.a) * (b.r + 13);
-        g.fillStyle = "#B8862B"; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "#F2C14E"; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "#B8862B"; g.fillRect(x - 3, y - 3, 6, 6);
-      }
-      if (b.boss) {
-        // the festival drum: a red rim with gold studs round a cream skin, a sun in the middle
-        g.fillStyle = "#6E1C18"; g.beginPath(); g.arc(0, 0, b.r + 6, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "#E8D2A8"; g.beginPath(); g.arc(0, 0, b.r, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = "#B8322A"; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, b.r * 0.62, 0, Math.PI * 2); g.stroke();
-        for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; g.fillStyle = "#F2C14E"; g.beginPath(); g.arc(Math.cos(a) * (b.r + 2), Math.sin(a) * (b.r + 2), 2.6, 0, Math.PI * 2); g.fill(); }
-        g.fillStyle = "#B8322A"; g.beginPath();
-        for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rr = k % 2 ? b.r * 0.18 : b.r * 0.42; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-        g.closePath(); g.fill();
-      } else {
-        // a round of wood with its growth rings, painted red rings and a bull
-        g.fillStyle = "#7A4E26"; g.beginPath(); g.arc(0, 0, b.r + 4, 0, Math.PI * 2); g.fill();
-        g.fillStyle = WOOD[0]; g.beginPath(); g.arc(0, 0, b.r, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = "rgba(90,55,25,.35)"; g.lineWidth = 1.5;
-        for (let k = 1; k < 6; k++) { g.beginPath(); g.arc(3, -2, (b.r * k) / 6.2, 0, Math.PI * 2); g.stroke(); }
-        g.fillStyle = "#D8342A"; g.beginPath(); g.arc(0, 0, b.r * 0.42, 0, Math.PI * 2); g.fill();
-        g.fillStyle = WOOD[2]; g.beginPath(); g.arc(0, 0, b.r * 0.28, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "#D8342A"; g.beginPath(); g.arc(0, 0, b.r * 0.12, 0, Math.PI * 2); g.fill();
-        g.fillStyle = "#F2C14E"; g.fillRect(-2, -b.r + 6, 4, 10);   // a notch, so the turn shows on an empty board
-      }
+      for (const k of b.coins) if (k.alive) { g.save(); g.translate(Math.cos(k.a) * (b.r + 13), Math.sin(k.a) * (b.r + 13)); g.rotate(k.a); coin(g); g.restore(); }
+      stamp(g, `board-${b.boss}`, -R - 3, -R - 3, 2 * R + 6, 2 * R + 6, (q) => (b.boss ? drumFace : logFace)(q, b.r));
+      g.restore();
+      // the light on it stays put while it turns
+      stamp(g, `boardLight-${b.boss}`, -R - 3, -R - 3, 2 * R + 6, 2 * R + 6, (q) => paint(q, oval(0, 0, b.r + 5, b.r + 5, 28), "rgba(0,0,0,0)", { w: 0, shade: 15, rim: 2.2 }));
       g.restore();
     }
     for (const p of pieces) {
       g.save(); g.translate(p.x, p.y); g.rotate(p.a);
       if (p.dart) { g.scale(0.9, 0.9); dart(g); }
-      else { g.fillStyle = p.c!; g.beginPath(); g.moveTo(0, -p.s / 2); g.lineTo(p.s / 2, p.s / 3); g.lineTo(-p.s / 2, p.s / 3); g.closePath(); g.fill(); }
+      else {   // a splinter: split along the grain
+        const n = WOOD.indexOf(p.c!), k = p.s / 24;
+        g.scale(k, k);
+        stamp(g, `splinter${n}`, -17, -10, 34, 20, (q) => paint(q, [[-15, -2 + n], [-15, -2 + n], [-7, -5.4], [6, -4.6 - n], [15, 0], [15, 0], [7, 2], [9, 5], [9, 5], [-4, 5.6], [-10, 3.4]], WOOD[n], { w: 1.1, shade: 2.4, rim: 1, inside: (z) => { for (const v of [-2.6, 0.4, 3]) pen(z, [[-13, v], [0, v + 0.6], [13, v - 0.8]], 0.7, "rgba(70,42,28,.55)", v); } }));
+      }
       g.restore();
     }
     // the darts still to throw, small and upright along the counter's left; the one in hand
     for (let k = 0; k < Math.min(10, left - (flying ? 0 : 1)); k++) { g.save(); g.translate(18 + k * 13, 352); g.scale(0.5, 0.5); dart(g); g.restore(); }
-    if (flying) { g.save(); g.translate(C.x, flying.y); dart(g); g.restore(); }
-    else if (!falling && breakT <= 0 && left > 0 && !over) { g.save(); g.translate(C.x, HAND - Math.sin(t * 4) * 2); dart(g); g.restore(); }
+    if (flying) {
+      for (const [dx, L] of [[-4, 40], [0, 58], [4, 34]]) pen(g, [[C.x + dx, flying.y + 66], [C.x + dx * 1.2, flying.y + 66 + L * 0.5], [C.x + dx, flying.y + 66 + L]], 1.6, "rgba(246,234,208,.4)", dx);
+      g.save(); g.translate(C.x, flying.y); dart(g); g.restore();
+    } else if (!falling && breakT <= 0 && left > 0 && !over) { g.save(); g.translate(C.x, HAND - Math.sin(t * 4) * 2); dart(g); g.restore(); }
     if (falling) { g.save(); g.translate(falling.x, falling.y); g.rotate(falling.a); dart(g); g.restore(); }
-    if (board.boss && breakT <= 0 && st < 1.4) label(g, "Trống hội!", 210, 30, 20, "#FFE08A");
-    else if (stage === 1 && st < 2.5 && board.stuck.length === 0) label(g, "Chạm để ném · Tap to throw", 210, 30, 15, "#FFE08A");
+    if (board.boss && breakT <= 0 && st < 1.4) note(g, "Trống hội!", 210, 30, 20, DUSK.gold);
+    else if (stage === 1 && st < 2.5 && board.stuck.length === 0) note(g, "Chạm để ném · Tap to throw", 210, 30, 15);
     for (const p of sparks) {
       g.globalAlpha = Math.max(0, Math.min(1, p.life!));
-      if (p.text) { g.fillStyle = "#FFE08A"; g.font = "800 24px 'Baloo 2', system-ui, sans-serif"; g.textAlign = "center"; g.fillText(p.text, p.x, p.y); }
-      else { g.fillStyle = p.c!; g.beginPath(); g.arc(p.x, p.y, p.s, 0, Math.PI * 2); g.fill(); }
+      if (p.text) words(g, p.text, p.x, p.y, 24, DUSK.gold);
+      else scrap(g, p.x, p.y, p.s, p.life! * 9 + p.vx, p.c!);
     }
     g.globalAlpha = 1;
   }
@@ -220,4 +195,54 @@ export function createDartBoard(hooks: DartBoardHooks, opts: { assist?: boolean 
     /** For tests: whether a dart thrown now would land clear of the others. */
     get safe() { return !flying && !falling && breakT <= 0 && !over && !clash(landing(rot + spin(st) * flightTime())); },
   };
+}
+
+// ------------------------------------------------------------ the still pictures, each painted once
+/** A dart, the tip at (0, 0), pointing up: an iron tip, a bamboo shaft, feathers bound on with red thread. */
+function dart(g: CanvasRenderingContext2D) {
+  stamp(g, "dart", -12, -4, 24, 76, (q) => {
+    for (const s of [-1, 1]) paint(q, [[0, 42], [0, 42], [s * 5, 46], [s * 8, 53], [s * 8.6, 62], [s * 8.6, 62], [s * 4.4, 58.6], [0, 60]], s < 0 ? DUSK.son : "#8c2f24", { w: 1, shade: 0, rim: 0.8, inside: (z) => { for (const v of [45, 49, 53, 57]) pen(z, [[0, v], [s * 5, v + 2.6], [s * 9, v + 6]], 0.55, "rgba(255,206,160,.5)", v); } });
+    paint(q, [[-1.7, 8], [1.7, 8], [2, 34], [1.6, 63], [-1.6, 63], [-2, 34]], "#b8935a", { w: 0.95, shade: 1.5, rim: 0.7 });
+    for (const v of [22, 36]) pen(q, [[-2, v], [0, v + 0.7], [2, v]], 0.9, DUSK.woodDk);
+    paint(q, [[0, -1], [0, -1], [1.5, 5], [2, 10], [-2, 10], [-1.5, 5]], "#8d8a8c", { w: 0.9, shade: 1.2, rim: 0.7 });
+    for (const v of [10.4, 12.2, 14, 42, 43.8]) pen(q, [[-2.4, v], [0, v + 0.8], [2.4, v]], 1.3, DUSK.son, v);
+  });
+}
+/** An old cash coin with a square hole. */
+function coin(g: CanvasRenderingContext2D) {
+  stamp(g, "cash", -13, -13, 26, 26, (q) => {
+    paint(q, oval(0, 0, 10.6, 10.6, 11), "#c18f3f", { w: 1.2, shade: 2.6, rim: 1.1, inside: (z) => { nib(z, smooth(oval(0, 0, 8, 8, 10)), 1, "rgba(92,56,28,.75)", 2, true); dry(z, -9, -8, 16, 14, 3, 4, "rgba(255,232,176,.6)", 0.3); } });
+    paint(q, [[-3, -2.8], [2.9, -3], [3, 2.9], [-2.8, 3]], "#3b2722", { raw: true, w: 0.9, shade: 0, rim: 0 });
+    for (const [x, y] of [[0, -5.6], [5.6, 0.2], [0.2, 5.7], [-5.6, 0]]) dab(q, x, y, 1, 0.8, "rgba(92,56,28,.7)");
+  });
+}
+const ringOf = (r: number, wave: number, seed: number, n = 30): P[] => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, rr = r + Math.sin(a * 3 + seed) * wave + Math.sin(a * 7 + seed * 2) * wave * 0.5; return [Math.cos(a) * rr, Math.sin(a) * rr] as P; });
+/** A round sawn from a log: bark, growth rings off centre, drying cracks, two painted red rings worn thin and a bull. */
+function logFace(q: C2, r: number) {
+  paint(q, ringOf(r + 5, 1.1, 2, 40), "#4b3226", { w: 1.4, shade: 0, rim: 0, inside: (z) => { for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2; pen(z, [[Math.cos(a) * (r - 2), Math.sin(a) * (r - 2)], [Math.cos(a + 0.03) * (r + 3), Math.sin(a + 0.03) * (r + 3)], [Math.cos(a) * (r + 8), Math.sin(a) * (r + 8)]], 1.4, i % 3 ? "rgba(24,16,16,.6)" : "rgba(170,124,86,.6)", i); } } });
+  paint(q, ringOf(r - 0.5, 0.9, 5, 40), "#c0925c", { w: 1, shade: 0, rim: 0, inside: (z) => {
+    dry(z, -r, -r, 2 * r, 2 * r, 6, 30, "rgba(255,226,174,.4)", 0.12);
+    const band = (from: number, to: number, color: string) => { z.fillStyle = color; const p = trace(smooth(ringOf(to, 0.8, to, 24))); p.addPath(trace(smooth(ringOf(from, 0.8, from, 24)))); z.fill(p, "evenodd"); };
+    band(r * 0.66, r * 0.8, "rgba(160,52,40,.88)"); band(r * 0.29, r * 0.44, "rgba(160,52,40,.92)");
+    z.save(); z.translate(3, -2);
+    for (let k = 1; k < 15; k++) nib(z, smooth(ringOf(r * k / 15, 1.5, k * 0.31 + 4, 18)), k % 4 ? 0.7 : 1.3, "rgba(84,50,32,.5)", k, true);
+    z.restore();
+    for (const [a, from, to] of [[0.5, 0.36, 0.97], [2.2, 0.55, 0.98], [3.7, 0.24, 0.86], [5.1, 0.62, 0.98]]) pen(z, [[Math.cos(a) * r * from, Math.sin(a) * r * from], [Math.cos(a + 0.04) * r * (from + to) / 2, Math.sin(a + 0.04) * r * (from + to) / 2], [Math.cos(a - 0.01) * r * to, Math.sin(a - 0.01) * r * to]], 2.1, "rgba(48,28,24,.8)", a);
+    for (let i = 0; i < 30; i++) { const a = i * 2.4, d = r * (0.3 + 0.64 * ((i * 0.618) % 1)); pen(z, [[Math.cos(a) * d, Math.sin(a) * d], [Math.cos(a) * d + 1.6, Math.sin(a) * d + 1.4], [Math.cos(a) * d + 3.4, Math.sin(a) * d + 1.8]], 1.1, "rgba(48,28,24,.65)", i); }   // where darts have been
+  } });
+  paint(q, ringOf(r * 0.12, 0.5, 3, 12), DUSK.son, { w: 1, shade: 0, rim: 0 });
+  pen(q, [[-0.6, -r + 5], [0.8, -r + 10], [0, -r + 17]], 4.4, DUSK.gold, 2);   // a dab of gold, so the turn shows on an empty board
+}
+/** The festival drum: a lacquered red rim with brass nails round a worn hide, a bronze-drum star painted in the middle. */
+function drumFace(q: C2, r: number) {
+  paint(q, ringOf(r + 5.5, 0.6, 2, 40), "#7d2a22", { w: 1.5, shade: 0, rim: 0, inside: (z) => dry(z, -r - 6, -r - 6, 2 * r + 12, 2 * r + 12, 9, 26, "rgba(236,130,92,.4)", 0.4) });
+  paint(q, ringOf(r - 2, 0.7, 7, 40), "#d6bd8b", { w: 1.2, shade: 0, rim: 0, inside: (z) => {
+    dab(z, 2, 3, r * 0.62, r * 0.58, "rgba(140,92,58,.2)"); dab(z, -4, 2, r * 0.34, r * 0.36, "rgba(120,74,48,.2)");
+    dry(z, -r, -r, 2 * r, 2 * r, 4, 34, "rgba(255,244,214,.5)", 0.2); dry(z, -r, -r, 2 * r, 2 * r, 15, 18, "rgba(120,76,48,.35)", -0.3);
+    for (const [k, w] of [[0.84, 1.5], [0.78, 0.9], [0.56, 1.6]]) nib(z, smooth(ringOf(r * k, 0.8, k * 9, 24)), w * 1.4, "rgba(150,44,34,.9)", k * 5, true);
+    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; pen(z, [[Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6], [Math.cos(a + 0.09) * r * 0.67, Math.sin(a + 0.09) * r * 0.67], [Math.cos(a) * r * 0.74, Math.sin(a) * r * 0.74]], 1.7, "rgba(150,44,34,.85)", i); }
+  } });
+  paint(q, Array.from({ length: 28 }, (_, k) => { const a = k / 28 * Math.PI * 2, d = k % 2 ? r * 0.17 : r * 0.46; return [Math.cos(a) * d, Math.sin(a) * d] as P; }), "#a23a2b", { raw: true, w: 0.9, shade: 0, rim: 0 });
+  paint(q, ringOf(r * 0.1, 0.3, 1, 10), DUSK.gold, { w: 0.9, shade: 0, rim: 0 });
+  for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2, x = Math.cos(a) * (r + 1.6), y = Math.sin(a) * (r + 1.6); dab(q, x, y, 2.5, 2.4, "#c99a48"); nib(q, smooth(oval(x, y, 2.5, 2.4, 6)), 0.8, DUSK.ink, k, true); }
 }

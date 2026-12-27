@@ -1,0 +1,371 @@
+{
+ "vendor_banhmi": {
+  "hipHeight": 0.8836,
+  "height": 1.7162,
+  "clips": {
+   "Idle": {
+    "frames": 131,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 32,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.8884,
+    "speed": 0.8329
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "vendor_corn": {
+  "hipHeight": 0.8683,
+  "height": 1.7198,
+  "clips": {
+   "Idle": {
+    "frames": 147,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 31,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.8912,
+    "speed": 0.8624
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "vendor_tea": {
+  "hipHeight": 0.922,
+  "height": 1.8155,
+  "clips": {
+   "Idle": {
+    "frames": 146,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 35,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.9077,
+    "speed": 0.7781
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "vendor_cart": {
+  "hipHeight": 0.8586,
+  "height": 1.7039,
+  "clips": {
+   "Idle": {
+    "frames": 149,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 36,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.8184,
+    "speed": 0.682
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "Serve": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "calligrapher": {
+  "hipHeight": 0.8585,
+  "height": 1.6871,
+  "clips": {
+   "Idle": {
+    "frames": 136,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 38,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.7375,
+    "speed": 0.5823
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "SitWrite": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "couple_woman": {
+  "hipHeight": 0.9009,
+  "height": 1.7529,
+  "clips": {
+   "Idle": {
+    "frames": 140,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 34,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.7951,
+    "speed": 0.7016
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "man_hoodie": {
+  "hipHeight": 1.0009,
+  "height": 1.8963,
+  "clips": {
+   "Idle": {
+    "frames": 147,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 34,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0273,
+    "speed": 0.9065
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "man_tshirt": {
+  "hipHeight": 1.0274,
+  "height": 1.9544,
+  "clips": {
+   "Idle": {
+    "frames": 143,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 32,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0894,
+    "speed": 1.0213
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ }
+}

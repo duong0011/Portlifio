@@ -1,0 +1,144 @@
+/* the dusk skin of the loto game (openLoto in festival/games.ts): linked after ui.css (index.html).
+   A timber table: the caller's cloth bag and turned wooden ball, the time left as a gold strip, and the printed ticket on
+   dó paper. A marked number is pressed with a son-red seal. The id outranks the .card / .caller / .timer rules of ui.css. */
+dialog#fest-loto {
+  --l-ink: #2b1d1a; --l-paper: #ecdcb6; --l-cream: #f6ead0; --l-gold: #e3ae4b; --l-son: #9a3024; --l-indigo: #2c3e5f;
+  --l-font: "Alegreya", Georgia, serif;
+  --l-cell: 58px; --l-ball: 84px; --l-head: 58px;
+  --l-seal-1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' %3E%3Cpath fill='%239a3024' d='M94.5 43.6Q95.8 50.0 94.2 56.6Q92.7 63.2 90.0 69.1Q87.3 75.1 83.7 79.5Q80.1 84.0 74.7 87.9Q69.4 91.8 63.0 94.4Q56.6 97.0 50.1 95.4Q43.6 93.8 37.4 93.1Q31.2 92.4 25.9 88.1Q20.6 83.9 15.3 79.5Q10.1 75.2 8.1 69.3Q6.1 63.4 5.3 56.7Q4.6 50.0 5.8 43.6Q6.9 37.1 8.6 30.7Q10.4 24.3 14.7 19.9Q19.0 15.5 24.9 12.2Q30.8 8.8 37.2 6.6Q43.6 4.5 50.2 3.9Q56.7 3.2 63.1 5.0Q69.4 6.7 74.5 11.4Q79.6 16.1 84.1 20.9Q88.5 25.6 90.8 31.3Q93.1 37.1 94.5 43.6Z'/%3E%3Cpath fill='none' stroke='%23ecdcb6' stroke-opacity='.75' stroke-width='1.6' stroke-dasharray='46 3 71 5 30 2' d='M87.6 42.6Q89.2 50.0 87.5 57.6Q85.8 65.1 81.9 71.3Q78.1 77.5 71.4 81.4Q64.7 85.3 57.3 86.8Q50.0 88.3 42.5 87.2Q34.9 86.1 28.8 82.0Q22.6 77.9 18.7 71.3Q14.7 64.7 12.9 57.4Q11.1 50.0 12.3 42.6Q13.5 35.2 18.2 29.1Q22.8 22.9 28.9 18.5Q35.0 14.0 42.5 12.4Q50.0 10.8 57.6 12.0Q65.1 13.3 71.4 18.0Q77.8 22.8 81.9 29.0Q86.0 35.3 87.6 42.6Z'/%3E%3Cg fill='%23ecdcb6' fill-opacity='.8'%3E%3Cpath d='M12.1 61.5Q12.9 62.1 12.1 62.8Q11.4 63.5 10.6 63.3Q9.8 63.1 9.8 62.2Q9.8 61.3 10.5 61.1Q11.3 60.9 12.1 61.5Z'/%3E%3Cpath d='M12.6 34.3Q12.9 35.0 12.6 35.6Q12.2 36.2 11.5 36.0Q10.9 35.8 10.9 35.1Q10.9 34.4 11.6 34.0Q12.3 33.5 12.6 34.3Z'/%3E%3Cpath d='M87.5 30.2Q88.1 31.1 87.4 31.8Q86.8 32.4 86.1 32.3Q85.4 32.1 85.3 31.1Q85.2 30.0 86.0 29.7Q86.8 29.3 87.5 30.2Z'/%3E%3Cpath d='M10.8 58.2Q11.1 58.8 10.8 59.6Q10.5 60.3 9.5 60.0Q8.4 59.7 8.7 58.8Q9.0 57.9 9.8 57.7Q10.5 57.5 10.8 58.2Z'/%3E%3Cpath d='M9.5 47.7Q9.7 48.0 9.5 48.3Q9.4 48.5 9.0 48.4Q8.6 48.3 8.6 47.9Q8.7 47.4 9.0 47.3Q9.2 47.3 9.5 47.7Z'/%3E%3Cpath d='M15.7 28.0Q15.9 28.7 15.6 29.3Q15.2 29.9 14.8 29.6Q14.3 29.3 14.3 28.7Q14.2 28.1 14.9 27.7Q15.5 27.3 15.7 28.0Z'/%3E%3Cpath d='M67.2 87.0Q67.7 87.6 67.2 88.2Q66.7 88.8 66.1 88.4Q65.5 88.0 65.4 87.6Q65.3 87.1 65.9 86.8Q66.6 86.4 67.2 87.0Z'/%3E%3Cpath d='M9.8 46.5Q10.0 47.0 9.7 47.5Q9.3 48.0 8.9 47.8Q8.4 47.7 8.4 47.0Q8.4 46.4 9.0 46.2Q9.5 46.0 9.8 46.5Z'/%3E%3Cpath d='M22.9 19.7Q23.4 20.2 22.8 21.0Q22.2 21.7 21.4 21.3Q20.6 20.8 20.8 20.1Q21.0 19.3 21.7 19.3Q22.4 19.2 22.9 19.7Z'/%3E%3Cpath d='M62.0 9.6Q62.8 10.5 62.1 11.1Q61.3 11.7 60.6 11.7Q59.8 11.6 59.7 10.5Q59.7 9.4 60.5 9.0Q61.3 8.6 62.0 9.6Z'/%3E%3Cpath d='M84.8 72.1Q85.2 72.8 84.8 73.3Q84.5 73.8 83.8 73.7Q83.2 73.6 83.0 72.8Q82.8 72.0 83.6 71.7Q84.4 71.3 84.8 72.1Z'/%3E%3Cpath d='M36.9 88.1Q37.1 88.7 36.9 89.0Q36.8 89.3 36.4 89.2Q36.0 89.2 35.9 88.8Q35.8 88.4 36.3 88.0Q36.8 87.6 36.9 88.1Z'/%3E%3Cpath d='M85.8 71.5Q86.3 72.1 85.7 72.8Q85.1 73.4 84.3 73.1Q83.5 72.9 83.2 71.9Q82.9 71.0 84.0 70.9Q85.2 70.9 85.8 71.5Z'/%3E%3Cpath d='M65.8 11.1Q66.2 11.8 65.8 12.6Q65.3 13.5 64.7 13.0Q64.1 12.6 63.9 11.7Q63.7 10.8 64.5 10.6Q65.4 10.4 65.8 11.1Z'/%3E%3Cpath d='M36.8 10.8Q37.5 11.6 36.8 12.5Q36.2 13.3 35.2 12.9Q34.2 12.4 34.2 11.5Q34.3 10.5 35.2 10.3Q36.1 10.1 36.8 10.8Z'/%3E%3Cpath d='M90.4 60.1Q90.7 60.7 90.3 61.2Q89.8 61.8 89.1 61.6Q88.4 61.5 88.5 60.8Q88.6 60.1 89.3 59.8Q90.0 59.6 90.4 60.1Z'/%3E%3C/g%3E%3C/svg%3E");
+  --l-seal-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' %3E%3Cpath fill='%239a3024' d='M95.7 43.6Q96.7 50.0 94.9 56.5Q93.0 62.9 91.2 68.8Q89.4 74.7 84.4 79.3Q79.4 83.9 74.3 87.1Q69.1 90.3 62.9 93.4Q56.7 96.6 50.0 96.7Q43.3 96.8 37.0 94.2Q30.7 91.5 25.2 88.2Q19.6 84.8 14.7 80.1Q9.8 75.5 8.3 69.4Q6.7 63.4 4.9 56.7Q3.1 50.0 3.9 43.6Q4.8 37.1 7.4 30.8Q10.1 24.4 14.8 19.4Q19.4 14.5 25.0 11.5Q30.5 8.5 36.9 7.2Q43.3 6.0 49.9 5.3Q56.5 4.6 62.4 6.6Q68.4 8.6 74.4 11.8Q80.5 14.9 84.2 19.6Q87.9 24.3 91.3 30.7Q94.7 37.2 95.7 43.6Z'/%3E%3Cpath fill='none' stroke='%23ecdcb6' stroke-opacity='.75' stroke-width='1.6' stroke-dasharray='46 3 71 5 30 2' d='M87.3 42.4Q89.3 50.0 87.7 57.4Q86.1 64.9 82.1 71.3Q78.1 77.7 71.6 82.1Q65.0 86.4 57.5 87.3Q50.0 88.2 42.5 87.3Q35.0 86.4 28.9 81.9Q22.7 77.5 18.7 71.1Q14.6 64.7 12.9 57.4Q11.2 50.0 12.8 42.4Q14.3 34.8 18.4 28.6Q22.4 22.4 28.6 18.1Q34.8 13.9 42.4 12.3Q50.0 10.8 57.6 12.7Q65.1 14.6 71.4 18.4Q77.7 22.1 81.5 28.5Q85.4 34.8 87.3 42.4Z'/%3E%3Cg fill='%23ecdcb6' fill-opacity='.8'%3E%3Cpath d='M91.4 52.3Q91.7 52.8 91.5 53.1Q91.3 53.5 90.7 53.5Q90.2 53.4 90.1 52.8Q90.0 52.1 90.6 52.0Q91.2 51.9 91.4 52.3Z'/%3E%3Cpath d='M10.3 56.6Q10.7 57.2 10.3 57.7Q9.9 58.2 9.5 58.1Q9.1 57.9 8.8 57.2Q8.6 56.4 9.3 56.3Q9.9 56.1 10.3 56.6Z'/%3E%3Cpath d='M41.5 9.5Q42.1 10.1 41.6 10.4Q41.0 10.7 40.5 10.7Q40.0 10.7 39.9 10.1Q39.8 9.5 40.4 9.2Q41.0 8.8 41.5 9.5Z'/%3E%3Cpath d='M68.3 86.6Q68.7 87.0 68.3 87.5Q67.9 87.9 67.6 87.6Q67.3 87.3 67.2 86.9Q67.1 86.4 67.5 86.3Q68.0 86.1 68.3 86.6Z'/%3E%3Cpath d='M45.4 89.7Q45.9 90.6 45.3 91.3Q44.7 92.0 43.8 91.7Q42.9 91.5 42.9 90.5Q42.8 89.6 43.8 89.2Q44.8 88.8 45.4 89.7Z'/%3E%3Cpath d='M27.6 83.3Q27.9 83.8 27.6 84.6Q27.3 85.3 26.7 85.0Q26.0 84.7 25.8 83.9Q25.5 83.1 26.4 83.0Q27.2 82.9 27.6 83.3Z'/%3E%3Cpath d='M37.4 10.6Q37.8 11.3 37.3 12.0Q36.9 12.8 36.2 12.4Q35.6 11.9 35.5 11.2Q35.4 10.5 36.2 10.2Q37.0 9.9 37.4 10.6Z'/%3E%3Cpath d='M9.9 44.3Q10.1 44.8 9.9 45.3Q9.7 45.9 9.3 45.6Q8.9 45.3 8.9 44.8Q9.0 44.4 9.3 44.1Q9.6 43.8 9.9 44.3Z'/%3E%3Cpath d='M19.8 22.4Q20.1 23.1 19.8 23.8Q19.5 24.5 18.9 24.2Q18.4 23.9 18.4 23.2Q18.5 22.5 18.9 22.1Q19.4 21.8 19.8 22.4Z'/%3E%3Cpath d='M52.1 8.6Q52.4 9.0 52.1 9.6Q51.7 10.2 51.3 9.9Q50.9 9.6 50.9 9.1Q50.8 8.6 51.3 8.3Q51.8 8.1 52.1 8.6Z'/%3E%3Cpath d='M18.6 74.8Q18.9 75.5 18.5 75.9Q18.1 76.3 17.5 76.2Q16.9 76.2 16.9 75.4Q17.0 74.7 17.6 74.4Q18.2 74.2 18.6 74.8Z'/%3E%3Cpath d='M61.3 10.1Q61.7 10.4 61.3 10.8Q61.0 11.1 60.5 11.1Q59.9 11.1 60.0 10.4Q60.0 9.6 60.5 9.7Q61.0 9.8 61.3 10.1Z'/%3E%3Cpath d='M84.8 26.9Q85.1 27.1 84.7 27.7Q84.2 28.3 83.8 28.0Q83.3 27.8 83.4 27.2Q83.5 26.6 83.9 26.6Q84.4 26.6 84.8 26.9Z'/%3E%3Cpath d='M85.6 71.1Q86.1 71.3 85.7 71.6Q85.4 71.9 84.8 72.0Q84.3 72.0 84.3 71.4Q84.3 70.7 84.7 70.8Q85.2 70.8 85.6 71.1Z'/%3E%3Cpath d='M87.7 32.5Q87.8 33.0 87.7 33.5Q87.6 33.9 87.2 33.6Q86.9 33.4 86.9 32.9Q86.9 32.4 87.3 32.2Q87.7 31.9 87.7 32.5Z'/%3E%3Cpath d='M43.2 9.4Q43.3 9.6 43.2 10.1Q43.1 10.6 42.7 10.3Q42.3 10.1 42.2 9.6Q42.2 9.2 42.6 9.2Q43.1 9.2 43.2 9.4Z'/%3E%3C/g%3E%3C/svg%3E");
+  --l-seal-3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' %3E%3Cpath fill='%239a3024' d='M95.6 43.7Q96.8 50.0 96.2 56.4Q95.6 62.9 92.6 69.0Q89.7 75.2 85.3 80.4Q81.0 85.6 75.3 89.4Q69.6 93.1 63.2 94.6Q56.8 96.0 50.1 96.2Q43.4 96.3 36.9 93.9Q30.4 91.6 25.3 87.7Q20.1 83.8 15.3 79.8Q10.6 75.8 8.4 69.2Q6.3 62.6 5.7 56.3Q5.1 50.0 5.8 43.3Q6.6 36.6 9.6 31.0Q12.6 25.5 16.7 20.2Q20.8 14.8 25.6 12.0Q30.5 9.2 37.1 6.9Q43.7 4.6 50.1 3.8Q56.6 3.0 62.5 6.2Q68.4 9.4 73.9 12.7Q79.4 16.0 83.6 20.4Q87.9 24.7 91.2 31.0Q94.5 37.3 95.6 43.7Z'/%3E%3Cpath fill='none' stroke='%23ecdcb6' stroke-opacity='.75' stroke-width='1.6' stroke-dasharray='46 3 71 5 30 2' d='M87.4 42.5Q88.5 50.0 87.0 57.5Q85.5 65.1 81.5 71.4Q77.4 77.6 71.2 81.8Q65.1 86.0 57.6 87.8Q50.0 89.6 42.4 87.7Q34.8 85.8 28.6 81.9Q22.4 78.1 18.2 71.4Q14.0 64.8 12.9 57.4Q11.7 50.0 12.6 42.6Q13.5 35.1 18.0 28.8Q22.4 22.4 28.8 17.8Q35.2 13.2 42.6 12.3Q50.0 11.4 57.3 12.7Q64.6 14.0 71.0 18.0Q77.4 22.1 81.9 28.5Q86.3 35.0 87.4 42.5Z'/%3E%3Cg fill='%23ecdcb6' fill-opacity='.8'%3E%3Cpath d='M72.4 83.9Q72.6 84.6 72.4 84.9Q72.2 85.3 71.6 85.2Q71.0 85.1 71.0 84.5Q70.9 83.9 71.6 83.6Q72.2 83.3 72.4 83.9Z'/%3E%3Cpath d='M10.6 56.5Q11.0 57.3 10.6 58.1Q10.1 58.8 9.1 58.5Q8.0 58.1 8.2 57.1Q8.3 56.1 9.3 55.9Q10.2 55.8 10.6 56.5Z'/%3E%3Cpath d='M71.1 85.0Q71.9 85.8 71.1 86.7Q70.4 87.5 69.5 87.1Q68.6 86.7 68.8 85.7Q68.9 84.8 69.6 84.5Q70.4 84.3 71.1 85.0Z'/%3E%3Cpath d='M9.9 50.7Q10.4 51.2 9.9 51.8Q9.5 52.5 8.6 52.2Q7.7 52.0 7.7 51.1Q7.6 50.2 8.5 50.2Q9.5 50.1 9.9 50.7Z'/%3E%3Cpath d='M19.3 23.2Q19.7 23.7 19.3 24.0Q18.8 24.4 18.4 24.3Q18.0 24.3 17.9 23.7Q17.9 23.2 18.3 23.0Q18.8 22.7 19.3 23.2Z'/%3E%3Cpath d='M88.8 64.5Q88.9 64.7 88.8 65.3Q88.6 65.9 88.2 65.5Q87.8 65.1 87.8 64.7Q87.7 64.2 88.1 64.2Q88.6 64.2 88.8 64.5Z'/%3E%3Cpath d='M89.2 35.4Q89.5 36.1 89.2 36.7Q89.0 37.3 88.2 37.0Q87.5 36.7 87.5 36.1Q87.6 35.5 88.2 35.1Q88.9 34.7 89.2 35.4Z'/%3E%3Cpath d='M14.9 69.0Q15.2 69.6 14.9 70.4Q14.6 71.2 13.6 70.8Q12.6 70.4 12.7 69.6Q12.8 68.9 13.7 68.6Q14.6 68.3 14.9 69.0Z'/%3E%3Cpath d='M10.7 42.7Q11.3 43.2 10.7 43.9Q10.0 44.7 9.1 44.3Q8.2 44.0 8.4 43.3Q8.6 42.6 9.3 42.4Q10.1 42.2 10.7 42.7Z'/%3E%3Cpath d='M16.9 26.1Q17.3 26.4 17.0 26.7Q16.7 27.0 16.2 26.8Q15.6 26.7 15.8 26.3Q16.0 25.9 16.3 25.9Q16.6 25.8 16.9 26.1Z'/%3E%3Cpath d='M23.8 79.9Q24.4 80.7 23.8 81.3Q23.2 81.9 22.3 81.7Q21.5 81.5 21.7 80.6Q21.9 79.8 22.6 79.4Q23.3 79.0 23.8 79.9Z'/%3E%3Cpath d='M42.1 89.3Q42.9 90.0 42.2 90.7Q41.5 91.4 40.6 91.1Q39.7 90.9 39.5 89.9Q39.3 88.8 40.3 88.7Q41.3 88.5 42.1 89.3Z'/%3E%3Cpath d='M27.6 15.7Q27.9 16.1 27.5 16.5Q27.2 16.9 26.6 16.9Q26.0 16.9 26.0 16.1Q26.0 15.3 26.6 15.3Q27.3 15.4 27.6 15.7Z'/%3E%3Cpath d='M13.1 34.3Q13.7 34.8 13.0 35.5Q12.2 36.2 11.5 36.0Q10.7 35.7 10.6 34.8Q10.4 33.9 11.4 33.8Q12.4 33.8 13.1 34.3Z'/%3E%3Cpath d='M42.4 89.5Q42.9 90.1 42.3 90.8Q41.7 91.5 41.0 91.1Q40.2 90.6 40.3 90.1Q40.4 89.5 41.1 89.2Q41.9 88.8 42.4 89.5Z'/%3E%3Cpath d='M41.9 9.5Q42.1 9.9 41.9 10.5Q41.7 11.0 41.2 10.7Q40.7 10.4 40.5 9.8Q40.3 9.3 41.0 9.1Q41.7 9.0 41.9 9.5Z'/%3E%3C/g%3E%3C/svg%3E");
+  --l-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 14' preserveAspectRatio='none'%3E%3Cpath fill='%239a3024' d='M3 6C60 2 150 4 230 3C300 2 350 4 384 5C392 6 386 8 378 8C300 10 180 9 90 11C40 12 6 11 3 6Z'/%3E%3Cg fill='none' stroke='%239a3024' stroke-linecap='round' stroke-width='1'%3E%3Cpath d='M300 11C340 10 372 11 397 10M340 3C366 2 384 3 396 3M20 12.6C90 13 130 12 190 12'/%3E%3C/g%3E%3C/svg%3E");
+}
+#fest-loto .loto-table {
+  padding: 12px 14px 14px; border-radius: 5px 8px 4px 7px;
+  background: linear-gradient(rgba(42, 39, 66, .06), rgba(42, 39, 66, .3)), #583b2e url("/assets/ui/dusk/wood_tile.webp") 0 0 / 256px;
+  box-shadow: inset 0 0 0 1px rgba(43, 29, 26, .85), inset 0 0 18px rgba(43, 29, 26, .4);
+}
+
+/* the caller: the bag, the ball out of it, the call beside it */
+#fest-loto .caller { display: grid; grid-template-columns: auto var(--l-ball) minmax(0, 1fr); align-items: center; gap: 0 12px; margin: 0; min-height: var(--l-ball); }
+#fest-loto .caller .bag { width: calc(var(--l-ball) * .86); aspect-ratio: 100 / 106; margin-right: -22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 106' %3E%3Cpath fill='%2333476b' d='M20 40C8 56 3 74 9 89C14 100 38 102 52 101C68 101 87 99 91 87C95 72 87 54 76 40C62 45 36 46 20 40Z'/%3E%3Cpath fill='%2322304c' fill-opacity='.75' d='M91 87C95 72 87 54 76 40C74 60 72 82 40 101C68 102 87 99 91 87Z'/%3E%3Cg fill='none' stroke='%237f90ab' stroke-opacity='.55' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M24 50C16 62 13 72 14 82M33 52C27 64 24 74 25 86M44 53C41 62 40 70 41 78'/%3E%3C/g%3E%3Cpath fill='%2333476b' d='M17 22C26 13 36 20 47 15C58 11 70 14 80 21C77 28 75 34 76 40C60 47 36 46 20 40C22 33 21 28 17 22Z'/%3E%3Cpath fill='%231b1a2b' d='M22 23C32 17 66 14 76 22C64 30 34 30 22 23Z'/%3E%3Cpath fill='none' stroke='%23a93a2c' stroke-width='4' stroke-linecap='round' d='M20 40C36 47 60 47 76 40M72 42C80 48 82 56 78 64M72 42C74 50 72 56 69 60'/%3E%3Cg fill='none' stroke='%232b1d1a' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M20 40C8 56 3 74 9 89C14 100 38 102 52 101C68 101 87 99 91 87C95 72 87 54 76 40C62 45 36 46 20 40Z'/%3E%3Cpath d='M17 22C26 13 36 20 47 15C58 11 70 14 80 21C77 28 75 34 76 40C60 47 36 46 20 40C22 33 21 28 17 22Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+#fest-loto .caller b {
+  display: grid; place-items: center; position: relative; min-width: 0; width: var(--l-ball); height: var(--l-ball); padding: 0 0 2px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' %3E%3Cpath fill='%23b98a5a' d='M94.7 43.0Q95.8 50.0 94.6 57.1Q93.4 64.1 90.2 70.7Q87.1 77.2 81.9 82.0Q76.8 86.8 70.6 90.1Q64.3 93.5 57.2 94.8Q50.0 96.1 42.8 94.8Q35.7 93.5 29.1 90.0Q22.6 86.6 18.0 81.6Q13.3 76.6 9.6 70.5Q5.9 64.3 5.3 57.2Q4.6 50.0 5.1 42.9Q5.7 35.7 9.5 29.5Q13.4 23.3 18.4 18.3Q23.3 13.3 29.6 10.2Q35.8 7.0 42.9 5.6Q50.0 4.1 57.1 5.1Q64.2 6.0 70.8 9.2Q77.3 12.3 82.2 17.7Q87.0 23.1 90.3 29.6Q93.6 36.1 94.7 43.0Z'/%3E%3Cpath fill='%23553823' fill-opacity='.38' d='M94 46C96 78 70 97 44 95C22 93 9 78 6 62C24 86 74 88 94 46Z'/%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath stroke='%23e4bd86' stroke-opacity='.7' stroke-width='3' d='M14 36C20 22 32 12 46 9M20 42C23 33 28 27 34 22'/%3E%3Cpath stroke='%23553823' stroke-opacity='.55' stroke-width='1.1' d='M8 60C20 80 38 90 60 89M13 68C26 84 44 92 66 89M78 18C88 27 92 38 92 50'/%3E%3C/g%3E%3Cpath fill='%23ecdcb6' d='M82.0 43.3Q82.9 49.0 82.3 54.7Q81.6 60.4 78.5 65.4Q75.5 70.3 70.8 73.8Q66.2 77.4 60.9 79.5Q55.7 81.7 50.0 81.5Q44.4 81.3 38.9 79.6Q33.5 77.9 28.9 74.1Q24.4 70.3 21.9 65.4Q19.4 60.4 17.9 54.7Q16.4 49.0 17.8 43.4Q19.2 37.7 22.1 32.7Q25.1 27.6 29.1 24.0Q33.2 20.4 38.7 18.2Q44.2 16.0 49.9 16.0Q55.7 15.9 61.1 18.3Q66.6 20.8 70.7 24.4Q74.8 28.0 78.0 32.8Q81.1 37.6 82.0 43.3Z'/%3E%3Cpath fill='none' stroke='%232b1d1a' stroke-opacity='.6' stroke-width='1.1' stroke-dasharray='60 4 38 3' d='M81.8 43.3Q82.7 49.0 81.8 54.6Q80.8 60.3 77.8 65.5Q74.8 70.7 70.5 74.4Q66.2 78.1 61.0 79.9Q55.7 81.6 50.0 81.4Q44.3 81.1 38.7 79.7Q33.2 78.3 28.8 74.3Q24.3 70.3 21.9 65.4Q19.6 60.5 18.4 54.7Q17.3 49.0 18.4 43.3Q19.4 37.7 21.8 32.9Q24.3 28.1 28.9 24.6Q33.5 21.0 38.9 19.0Q44.4 17.0 50.1 16.4Q55.9 15.8 61.2 18.2Q66.6 20.7 71.1 24.1Q75.5 27.5 78.2 32.6Q80.8 37.7 81.8 43.3Z'/%3E%3Cpath fill='none' stroke='%232b1d1a' stroke-width='1.8' d='M95.3 42.8Q96.5 50.0 94.9 57.1Q93.2 64.2 90.0 70.6Q86.7 76.9 81.9 81.8Q77.1 86.7 70.7 90.0Q64.2 93.3 57.1 94.5Q50.0 95.7 42.9 94.3Q35.7 93.0 29.2 89.8Q22.8 86.7 17.4 81.9Q12.1 77.1 9.2 70.7Q6.3 64.2 5.0 57.1Q3.8 50.0 4.8 42.8Q5.8 35.6 9.3 29.0Q12.8 22.4 17.7 17.4Q22.6 12.3 29.2 9.3Q35.8 6.4 42.9 4.8Q50.0 3.3 57.1 4.7Q64.2 6.2 70.6 9.2Q77.0 12.2 82.0 17.8Q87.0 23.4 90.5 29.5Q94.1 35.6 95.3 42.8Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  color: var(--l-ink); text-shadow: none; letter-spacing: 0;
+  font: 800 calc(var(--l-ball) * .46)/1 var(--l-font); font-variant-numeric: lining-nums;
+}
+#fest-loto .caller b:empty { visibility: hidden; }
+#fest-loto .caller.over b { font-size: calc(var(--l-ball) * .29); }
+#fest-loto .caller.drawn b { animation: loto-draw .38s cubic-bezier(.25, .8, .35, 1); }
+#fest-loto .caller .line { max-width: none; color: var(--l-cream); text-shadow: none; font: italic 600 19px/1.25 var(--l-font); }
+
+/* the time left: gold brushed along a groove in the timber */
+#fest-loto .timer { height: 8px; margin: 10px 0 12px; padding: 1px 0; border: 0; border-radius: 3px; background: rgba(32, 20, 18, .72); box-shadow: 0 1px 0 rgba(185, 138, 90, .35); }
+#fest-loto .timer > i {
+  border-radius: 0; box-shadow: none;
+  background: repeating-linear-gradient(179.4deg, transparent 0 1.6px, rgba(116, 66, 30, .4) 1.6px 2.3px), var(--l-gold);
+  clip-path: polygon(0 22%, 3px 0, calc(100% - 9px) 8%, 100% 24%, calc(100% - 5px) 42%, calc(100% - 1px) 60%, calc(100% - 8px) 100%, 2px 92%);
+}
+
+/* the ticket */
+#fest-loto .ticket {
+  position: relative; padding: 8px 10px 11px; color: var(--l-ink);
+  background: linear-gradient(rgba(255, 248, 228, .3), rgba(255, 248, 228, .08)), var(--l-paper) url("/assets/ui/dusk/paper_tile.webp") 0 0 / 320px;
+  border-radius: 2px 4px 3px 5px / 4px 2px 5px 3px;
+  box-shadow: 1px 2px 5px rgba(32, 22, 44, .5);
+}
+#fest-loto .tk-head { display: flex; align-items: center; gap: 10px; height: var(--l-head); margin-bottom: 7px; }
+#fest-loto .tk-band {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 9px; height: calc(var(--l-head) - 18px);
+  color: var(--l-cream); font: 800 19px/1 var(--l-font); white-space: nowrap; text-shadow: none;
+  background: repeating-linear-gradient(179deg, transparent 0 5px, rgba(246, 234, 208, .05) 5px 6.5px), var(--l-indigo);
+  clip-path: polygon(0 5%, 22% 0, 61% 4%, 100% 0, 99.4% 38%, 100% 97%, 70% 100%, 34% 96%, .6% 100%, .2% 55%);
+}
+#fest-loto .tk-band::before, #fest-loto .tk-band::after { content: ""; width: 19px; height: 19px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' %3E%3Cg fill='%23e3ae4b'%3E%3Cellipse cx='20' cy='10.5' rx='6' ry='7.4' transform='rotate(4 20 20)'/%3E%3Cellipse cx='20' cy='10.5' rx='6' ry='7.4' transform='rotate(76 20 20)'/%3E%3Cellipse cx='20' cy='10.5' rx='6' ry='7.4' transform='rotate(148 20 20)'/%3E%3Cellipse cx='20' cy='10.5' rx='6' ry='7.4' transform='rotate(220 20 20)'/%3E%3Cellipse cx='20' cy='10.5' rx='6' ry='7.4' transform='rotate(292 20 20)'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='3.4' fill='%23a93a2c'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* the printed ring where the winner's seal goes, and the seal */
+#fest-loto .tk-seal { position: relative; flex: none; width: var(--l-head); height: var(--l-head); }
+#fest-loto .tk-seal::before { content: ""; position: absolute; inset: 6px; border: 1.2px dashed rgba(43, 29, 26, .5); border-radius: 50% 48% 51% 49%; }
+#fest-loto .tk-seal > i {
+  position: absolute; inset: -5px; display: grid; place-items: center; visibility: hidden;
+  background: var(--l-seal-2) center / contain no-repeat; color: var(--l-cream); font: 800 19px/1 var(--l-font); transform: rotate(-9deg);
+}
+#fest-loto .ticket.kinh .tk-seal > i { visibility: visible; animation: loto-kinh .5s cubic-bezier(.3, .7, .3, 1); }
+
+/* its 3 rows of 5: the grid is one printed drawing, the cells are clear buttons over it */
+#fest-loto .card {
+  position: relative; isolation: isolate; display: grid; gap: 0; margin: 0;
+  grid-template: repeat(3, var(--l-cell)) / repeat(5, minmax(0, 1fr));
+}
+#fest-loto .card::after { content: ""; position: absolute; inset: -1px; z-index: 2; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 180' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%232b1d1a' stroke-linecap='round'%3E%3Cg stroke-width='1.2' stroke-opacity='.8'%3E%3Cpath vector-effect='non-scaling-stroke' d='M2.0 1Q0.9 18.8 2.0 36.6Q0.9 54.4 2.0 72.2Q1.4 90.0 2.0 107.8Q1.2 125.6 2.0 143.4Q3.2 161.2 2.0 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M101.2 1Q101.3 18.8 101.2 36.6Q101.6 54.4 101.2 72.2Q102.8 90.0 101.2 107.8Q100.5 125.6 101.2 143.4Q101.3 161.2 101.2 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M200.4 1Q199.3 18.8 200.4 36.6Q201.3 54.4 200.4 72.2Q198.8 90.0 200.4 107.8Q201.4 125.6 200.4 143.4Q201.5 161.2 200.4 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M299.6 1Q300.6 18.8 299.6 36.6Q298.3 54.4 299.6 72.2Q298.9 90.0 299.6 107.8Q300.3 125.6 299.6 143.4Q298.3 161.2 299.6 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M398.8 1Q398.7 18.8 398.8 36.6Q398.7 54.4 398.8 72.2Q400.3 90.0 398.8 107.8Q399.1 125.6 398.8 143.4Q399.9 161.2 398.8 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M498.0 1Q497.4 18.8 498.0 36.6Q498.9 54.4 498.0 72.2Q497.7 90.0 498.0 107.8Q499.3 125.6 498.0 143.4Q496.7 161.2 498.0 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 2.0Q32.1 2.8 63.2 2.0Q94.4 1.3 125.5 2.0Q156.6 2.1 187.8 2.0Q218.9 2.1 250.0 2.0Q281.1 1.2 312.2 2.0Q343.4 2.8 374.5 2.0Q405.6 1.5 436.8 2.0Q467.9 1.5 499.0 2.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 60.6Q32.1 59.6 63.2 60.6Q94.4 60.1 125.5 60.6Q156.6 60.5 187.8 60.6Q218.9 61.1 250.0 60.6Q281.1 60.3 312.2 60.6Q343.4 61.0 374.5 60.6Q405.6 59.7 436.8 60.6Q467.9 60.3 499.0 60.6'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 119.2Q32.1 119.1 63.2 119.2Q94.4 120.3 125.5 119.2Q156.6 120.0 187.8 119.2Q218.9 119.6 250.0 119.2Q281.1 118.0 312.2 119.2Q343.4 118.9 374.5 119.2Q405.6 119.7 436.8 119.2Q467.9 118.6 499.0 119.2'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 177.8Q32.1 178.0 63.2 177.8Q94.4 177.7 125.5 177.8Q156.6 176.6 187.8 177.8Q218.9 179.0 250.0 177.8Q281.1 178.5 312.2 177.8Q343.4 177.1 374.5 177.8Q405.6 178.1 436.8 177.8Q467.9 177.3 499.0 177.8'/%3E%3C/g%3E%3Cg stroke-width='2' stroke-opacity='.35' stroke-dasharray='34 26 12 40'%3E%3Cpath vector-effect='non-scaling-stroke' d='M2.0 1Q0.9 18.8 2.0 36.6Q0.9 54.4 2.0 72.2Q1.4 90.0 2.0 107.8Q1.2 125.6 2.0 143.4Q3.2 161.2 2.0 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M101.2 1Q101.3 18.8 101.2 36.6Q101.6 54.4 101.2 72.2Q102.8 90.0 101.2 107.8Q100.5 125.6 101.2 143.4Q101.3 161.2 101.2 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M200.4 1Q199.3 18.8 200.4 36.6Q201.3 54.4 200.4 72.2Q198.8 90.0 200.4 107.8Q201.4 125.6 200.4 143.4Q201.5 161.2 200.4 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M299.6 1Q300.6 18.8 299.6 36.6Q298.3 54.4 299.6 72.2Q298.9 90.0 299.6 107.8Q300.3 125.6 299.6 143.4Q298.3 161.2 299.6 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M398.8 1Q398.7 18.8 398.8 36.6Q398.7 54.4 398.8 72.2Q400.3 90.0 398.8 107.8Q399.1 125.6 398.8 143.4Q399.9 161.2 398.8 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M498.0 1Q497.4 18.8 498.0 36.6Q498.9 54.4 498.0 72.2Q497.7 90.0 498.0 107.8Q499.3 125.6 498.0 143.4Q496.7 161.2 498.0 179.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 2.0Q32.1 2.8 63.2 2.0Q94.4 1.3 125.5 2.0Q156.6 2.1 187.8 2.0Q218.9 2.1 250.0 2.0Q281.1 1.2 312.2 2.0Q343.4 2.8 374.5 2.0Q405.6 1.5 436.8 2.0Q467.9 1.5 499.0 2.0'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 60.6Q32.1 59.6 63.2 60.6Q94.4 60.1 125.5 60.6Q156.6 60.5 187.8 60.6Q218.9 61.1 250.0 60.6Q281.1 60.3 312.2 60.6Q343.4 61.0 374.5 60.6Q405.6 59.7 436.8 60.6Q467.9 60.3 499.0 60.6'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 119.2Q32.1 119.1 63.2 119.2Q94.4 120.3 125.5 119.2Q156.6 120.0 187.8 119.2Q218.9 119.6 250.0 119.2Q281.1 118.0 312.2 119.2Q343.4 118.9 374.5 119.2Q405.6 119.7 436.8 119.2Q467.9 118.6 499.0 119.2'/%3E%3Cpath vector-effect='non-scaling-stroke' d='M1 177.8Q32.1 178.0 63.2 177.8Q94.4 177.7 125.5 177.8Q156.6 176.6 187.8 177.8Q218.9 179.0 250.0 177.8Q281.1 178.5 312.2 177.8Q343.4 177.1 374.5 177.8Q405.6 178.1 436.8 177.8Q467.9 177.3 499.0 177.8'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+#fest-loto .card button {
+  position: relative; isolation: isolate; min-width: 0; min-height: 44px; height: auto; padding: 0 0 2px;
+  border: 0; border-radius: 0; background: none; box-shadow: none; filter: none; transform: none; transition: background-color .1s;
+  color: var(--l-ink); text-shadow: none; font: 800 28px/1 var(--l-font); font-variant-numeric: lining-nums;
+  -webkit-tap-highlight-color: transparent;
+}
+#fest-loto .card button:nth-of-type(even) { background-color: rgba(201, 138, 58, .15); }
+@media (hover: hover) { #fest-loto .card button:not(.on):hover { background-color: rgba(58, 44, 88, .13); } }
+#fest-loto .card button:active { background-color: rgba(58, 44, 88, .2); }
+#fest-loto .card button:focus-visible { z-index: 3; outline: 3px solid var(--l-indigo); outline-offset: -4px; }
+#fest-loto .card button.shake { animation: festShake .25s, loto-miss .5s ease-out; }
+
+/* marked: the seal under a cream number (6:1 on its red); no two pressed alike */
+#fest-loto .card button.on { color: var(--l-cream); animation: none; }
+#fest-loto .card button.on::before {
+  content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: calc(var(--l-cell) - 4px); height: calc(var(--l-cell) - 4px);
+  margin: calc(var(--l-cell) / -2 + 2px) 0 0 calc(var(--l-cell) / -2 + 2px);
+  background: var(--l-seal-1) center / contain no-repeat; transform: rotate(-7deg); animation: loto-press .2s ease-out;
+}
+#fest-loto .card button.on:nth-of-type(3n + 2)::before { background-image: var(--l-seal-2); transform: rotate(11deg); }
+#fest-loto .card button.on:nth-of-type(3n)::before { background-image: var(--l-seal-3); transform: rotate(-16deg); }
+
+/* a full row: a gold wash behind it and a red stroke above and below, past the ticket's grid */
+#fest-loto .rowmark { position: absolute; z-index: -1; grid-column: 1 / -1; inset: 0 -6px; pointer-events: none; visibility: hidden; }
+#fest-loto .rowmark:nth-of-type(1) { grid-row: 1; }
+#fest-loto .rowmark:nth-of-type(2) { grid-row: 2; }
+#fest-loto .rowmark:nth-of-type(3) { grid-row: 3; }
+#fest-loto .rowmark.full {
+  z-index: 1; visibility: visible;
+  background: var(--l-stroke) 0 0 / 100% 7px no-repeat, var(--l-stroke) 0 100% / 100% 7px no-repeat;
+  animation: loto-stroke .45s ease-out;
+}
+#fest-loto .card button.full { background-color: rgba(227, 174, 75, .5); }
+
+@keyframes loto-draw { from { transform: translate(-46px, 12px) rotate(-70deg) scale(.55); } }
+@keyframes loto-press { from { scale: 1.35; opacity: .3; } }
+@keyframes loto-kinh { 0% { scale: 2.1; opacity: 0; } 55% { scale: .94; opacity: 1; } 100% { scale: 1; } }
+@keyframes loto-stroke { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes loto-miss { 0%, 50% { background-color: rgba(154, 48, 36, .28); } }
+
+@media (max-width: 720px) {
+  dialog#fest-loto { --l-cell: 52px; --l-ball: 74px; --l-head: 52px; }
+  #fest-loto .loto-table { padding: 10px 9px 10px; }
+  #fest-loto .caller { column-gap: 9px; }
+  #fest-loto .caller .line { font-size: 17px; }
+  #fest-loto .ticket { padding: 6px 8px 9px; }
+  #fest-loto .tk-head { gap: 7px; }
+  #fest-loto .tk-band { font-size: 16px; gap: 6px; }
+  #fest-loto .tk-seal > i { font-size: 17px; }
+  #fest-loto .card button { font-size: 25px; }
+}
+/* a low screen (a phone on its side) */
+@media (max-height: 620px) {
+  dialog#fest-loto { --l-cell: 44px; --l-ball: 56px; --l-head: 40px; }
+  #fest-loto .loto-table { padding: 6px 9px 8px; }
+  #fest-loto .timer { margin: 5px 0 6px; }
+  #fest-loto .tk-head { margin-bottom: 3px; }
+  #fest-loto .tk-seal > i { font-size: 14px; }
+  #fest-loto .card button { font-size: 23px; }
+}
+/* wide enough then for the caller beside the ticket */
+@media (max-height: 620px) and (min-width: 560px) {
+  #fest-loto .loto-table { display: grid; grid-template: auto auto 1fr / 132px minmax(0, 1fr); column-gap: 10px; }
+  #fest-loto .caller { grid-row: 1; grid-template-columns: auto var(--l-ball); justify-content: center; }
+  #fest-loto .caller .line { grid-column: 1 / -1; min-height: 44px; margin-top: 6px; font-size: 16px; text-align: center; }
+  #fest-loto .timer { grid-row: 2; }
+  #fest-loto .ticket { grid-row: 1 / -1; grid-column: 2; }
+  /* the end buttons take the help's place: both would run off the screen */
+  dialog#fest-loto:has(> .row:not([hidden])) > .help { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fest-loto .caller.drawn b, #fest-loto .card button.on::before, #fest-loto .rowmark.full, #fest-loto .ticket.kinh .tk-seal > i { animation: none; }
+  #fest-loto .card button.shake:not(.on) { animation: loto-miss .5s ease-out; }
+}

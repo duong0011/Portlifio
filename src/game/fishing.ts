@@ -1,17 +1,18 @@
-// Câu cá (fishing), the fair's mini game on a 420 × 420 canvas: a side view of the river at night from the stone quay.
+// Câu cá (fishing), the fair's mini game on a 420 × 420 canvas: a side view of the river at dusk from the stone quay.
 // Hold to charge the cast (the power swings up and down), let go to cast: the angler swings the bamboo rod, the line
-// arcs out and the night float (its tip glows) lands farther with more power. Wait through the nibbles; when the float
-// is pulled under and "!" pops, tap fast to hook. Then the reel: a fish icon darts up and down a wooden meter, and
+// arcs out and the float lands farther with more power. Wait through the nibbles; when the float
+// is pulled under and "!" pops, tap fast to hook. Then the reel: a small fish darts up and down a wooden meter, and
 // holding lifts the green catch bar (letting go lets it fall). Keep the fish inside the bar to fill the gauge beside
 // it; full lands the fish, empty loses it. A landed fish bursts out of the water and flies in an arc into the angler's
 // raised hand, and a card shows what it is. Five casts.
-// Drawn as a cartoon like the sack race (src/game/sackRace.ts): a dark warm outline, Baloo 2 labels, a cached still
-// background, wooden plaques with a gold rim. Used by src/game/minigames.js (the dialog, score bar, shared particles).
+// Drawn like the sack race (src/game/sackRace.ts): ink, flat earth colours and dry brush (dusk.ts, inkwork.ts) over a painted
+// plate; still forms are sprites, painted once. Used by src/game/minigames.js (the dialog, score bar, shared particles).
 import { sfx } from "./sound.js";
+import { BODY, DISPLAY, DUSK, backdrop, blossom, note, words } from "./dusk.ts";
+import { type C2, type P, board, cord, dab, dry, lantern, limb, nib, oval, paint, pen, pennant, rough, smooth, stamp, trace } from "./inkwork.ts";
 
 const S = 420;
-const FONT = "'Baloo 2', system-ui, sans-serif";
-const INK = "#3A2418";   // the outline of everything drawn
+const INK = DUSK.ink;
 const WATER = 168;       // the far bank's waterline
 const QUAY = { edge: 138, top: 298, front: 318 };   // the quay: its river edge (x), its pavement's back and front (y)
 const CX = 62, CY = 316;                             // the angler's feet
@@ -66,20 +67,20 @@ export interface Species {
   note?: string;          // the card's line instead of a size
   look: Look;
 }
-const FISH = (o: Partial<Look>): Look => ({ kind: "fish", back: "#555", belly: "#ddd", fin: "#888", eye: "#F2C14E", depth: 0.2, tail: "fork", dorsal: "peak", pattern: "none", barbels: 0, ...o });
+const FISH = (o: Partial<Look>): Look => ({ kind: "fish", back: "#555", belly: "#ddd", fin: "#888", eye: "#d3ab57", depth: 0.2, tail: "fork", dorsal: "peak", pattern: "none", barbels: 0, ...o });
 export const SPECIES: Species[] = [
   { id: "ro", vi: "Cá rô", en: "Climbing perch", cm: [12, 22], pts: 10, d: 0.22, move: "calm", weight: 26,
-    look: FISH({ back: "#56643A", belly: "#DCD9A2", fin: "#8E7C40", eye: "#E5532F", depth: 0.25, tail: "round", dorsal: "spiny", pattern: "bars" }) },
+    look: FISH({ back: "#55583d", belly: "#cbc395", fin: "#7d6e48", eye: "#c45b40", depth: 0.25, tail: "round", dorsal: "spiny", pattern: "bars" }) },
   { id: "chep", vi: "Cá chép", en: "Carp", cm: [30, 56], pts: 15, d: 0.4, move: "calm", weight: 22,
-    look: FISH({ back: "#8A5726", belly: "#F2CF7E", fin: "#D9703A", depth: 0.22, pattern: "scales", barbels: 2 }) },
+    look: FISH({ back: "#765435", belly: "#daba7a", fin: "#bb6f47", depth: 0.22, pattern: "scales", barbels: 2 }) },
   { id: "basa", vi: "Cá basa", en: "Basa catfish", cm: [36, 70], pts: 16, d: 0.45, move: "float", weight: 16,
-    look: FISH({ back: "#566C7C", belly: "#EAF0F2", fin: "#8DA2AE", eye: "#DDE8EE", depth: 0.19, pattern: "line", barbels: 2 }) },
+    look: FISH({ back: "#5d656b", belly: "#dbdbd7", fin: "#8b9599", eye: "#ced4d4", depth: 0.19, pattern: "line", barbels: 2 }) },
   { id: "tre", vi: "Cá trê", en: "Walking catfish", cm: [24, 46], pts: 20, d: 0.55, move: "sink", weight: 14,
-    look: FISH({ back: "#3D342D", belly: "#BFAE94", fin: "#55463A", eye: "#E8C47A", depth: 0.13, tail: "round", dorsal: "long", barbels: 4 }) },
+    look: FISH({ back: "#3e352e", belly: "#b19f89", fin: "#52453b", eye: "#d1b177", depth: 0.13, tail: "round", dorsal: "long", barbels: 4 }) },
   { id: "loc", vi: "Cá lóc", en: "Snakehead", cm: [35, 65], pts: 25, d: 0.72, move: "dart", weight: 10,
-    look: FISH({ back: "#36452F", belly: "#CFCBA6", fin: "#4C5A3A", eye: "#F0B44A", depth: 0.14, tail: "round", dorsal: "long", pattern: "blotch" }) },
+    look: FISH({ back: "#3c4031", belly: "#c0b797", fin: "#4d513c", eye: "#d1a154", depth: 0.14, tail: "round", dorsal: "long", pattern: "blotch" }) },
   { id: "vang", vi: "Cá chép vàng", en: "Golden carp", cm: [30, 50], pts: 50, d: 0.86, move: "dart", weight: 4, rare: true,
-    look: FISH({ back: "#E58E12", belly: "#FFF1A6", fin: "#FF6A2A", eye: "#FFFFFF", depth: 0.22, pattern: "scales", barbels: 2 }) },
+    look: FISH({ back: "#b77e34", belly: "#ecda97", fin: "#d96c3e", eye: "#eee8e2", depth: 0.22, pattern: "scales", barbels: 2 }) },
   { id: "boot", vi: "Giày cũ", en: "Old boot", cm: [42, 42], pts: 2, d: 0.06, move: "lazy", weight: 5, note: "Size 42 · a bit soggy",
     look: FISH({ kind: "boot" }) },
   { id: "lixi", vi: "Bao lì xì", en: "Lucky envelope", cm: [0, 0], pts: 20, d: 0.3, move: "float", weight: 3, rare: true, note: "Somebody's lucky money!",
@@ -169,11 +170,10 @@ export function createFishing(api: FishingApi, burst: Burst) {
   let jump: { x0: number; y0: number; u: number; a0: number } | null = null;
   let lostFrom: Pt = { x: 0, y: 0 };
   let leap: { x: number; y: number; vx: number; vy: number; a: number; t: number; floor: number } | null = null;
-  let bg: HTMLCanvasElement | null = null;
   const caught: Species[] = [];
   const drops: Drop[] = [], rings: Ring[] = [], pops: Pop[] = [];
   const lotus: Lotus[] = [
-    { x: 120, y: 206, v: 6, ph: 0, c: "#F27A9A" }, { x: 260, y: 236, v: 4.5, ph: 2, c: "#FFB347" }, { x: 380, y: 192, v: 5.2, ph: 4, c: "#F25A5A" },
+    { x: 120, y: 206, v: 6, ph: 0, c: "#d97b8e" }, { x: 260, y: 236, v: 4.5, ph: 2, c: "#dda253" }, { x: 380, y: 192, v: 5.2, ph: 4, c: "#d56360" },
   ];
   const pose: Pose = { hx: CX + 18, hy: CY - 46, a: -0.8, lean: 0, bend: 0, bx: 0, by: 1, raise: 0 };
   api.left(`Casts ${casts}`);
@@ -232,7 +232,7 @@ export function createFishing(api: FishingApi, burst: Burst) {
     const k = sp.cm[1] > sp.cm[0] ? (cm - sp.cm[0]) / (sp.cm[1] - sp.cm[0]) : 0.5;
     pts = Math.max(1, Math.round(sp.pts * (0.85 + 0.3 * k)));
     sfx("whoosh");
-    if (castP > 0.9) pop("Perfect cast!", "#8CF29A", CX + 46, CY - 128, 17);
+    if (castP > 0.9) pop("Perfect cast!", "#c3cf86", CX + 46, CY - 128, 17);
   };
   const landed = () => {
     state = "wait"; st = 0; flight = null;
@@ -253,7 +253,7 @@ export function createFishing(api: FishingApi, burst: Burst) {
     fight = { x: land.x, y: land.y };
     sfx("fix");
     splash(land.x, land.y, 14, 140, land.s); ring(land.x, land.y, 38 * land.s, land.s);
-    pop("Hooked!", "#FFE08A", land.x, land.y - 40, 20);
+    pop("Hooked!", "#e7c983", land.x, land.y - 40, 20);
   };
   const startJump = () => {
     state = "jump"; st = 0;
@@ -268,8 +268,8 @@ export function createFishing(api: FishingApi, burst: Burst) {
     if (why === "away") {
       leap = { x: fight.x, y: fight.y, vx: rand(70, 110), vy: -230, a: -0.9, t: 0, floor: fight.y - 18 };
       splash(fight.x, fight.y, 12, 150);
-      pop("It got away!", "#FF9A7A", fight.x - 10, fight.y - 58, 19);
-    } else pop("Too slow!", "#FF9A7A", land.x, land.y - 40, 19);
+      pop("It got away!", "#e59377", fight.x - 10, fight.y - 58, 19);
+    } else pop("Too slow!", "#e59377", land.x, land.y - 40, 19);
   };
   const finishShow = () => { if (sp.look.kind === "fish") caught.push(sp); toIdle(); };
 
@@ -279,7 +279,7 @@ export function createFishing(api: FishingApi, burst: Burst) {
     if (state === "idle") { state = "charge"; st = 0; power = 0; sfx("click"); }
     else if (state === "wait") {   // too early: the float twitches, the fish holds off a little longer
       dipV += 40 * land.s; biteAt = Math.max(biteAt, st + 0.9); ring(land.x, land.y, 16 * land.s, land.s, 0.6);
-      pop("Not yet…", "#C8E6FF", land.x, land.y - 34, 15);
+      pop("Not yet…", "#ded6c6", land.x, land.y - 34, 15);
     } else if (state === "bite") hook();
     else if (state === "show" && st > 0.7) finishShow();
   };
@@ -355,7 +355,7 @@ export function createFishing(api: FishingApi, burst: Burst) {
           if (hi > 0.6 || spd > 0.6) flick = 0.32;
         }
         if (r.inside) { tickT -= dt; if (tickT <= 0) { sfx("tick"); tickT = 0.15; } }
-        if (before >= 0.25 && r.prog < 0.25) pop("Hold on!", "#FFB37A", fight.x, fight.y - 40, 15);
+        if (before >= 0.25 && r.prog < 0.25) pop("Hold on!", "#e5a677", fight.x, fight.y - 40, 15);
         if (res === "caught") startJump();
         else if (res === "lost") lose("away");
         break;
@@ -372,7 +372,7 @@ export function createFishing(api: FishingApi, burst: Burst) {
         if (j.u >= 1) {
           state = "show"; st = 0;
           const h = raisedHand();
-          burst(h.x, h.y - 6, sp.rare ? ["#FFE08A", "#FFFFFF", "#FF9A3D"] : ["#FFE08A", "#FFF6D8"], sp.rare ? 30 : 14, sp.rare ? 150 : 90);
+          burst(h.x, h.y - 6, sp.rare ? ["#e3ae4b", "#f6ead0", "#cf6f35"] : ["#e7c983", "#f3e3bb"], sp.rare ? 30 : 14, sp.rare ? 150 : 90);
           sfx(sp.rare ? "success" : "pickup");
           api.add(pts, h.x, h.y, true);
           shake = 0.12;
@@ -418,30 +418,29 @@ export function createFishing(api: FishingApi, burst: Burst) {
 
   // ---------------------------------------------------------------- the drawing
   const draw = (c: CanvasRenderingContext2D) => {
-    const dpr = c.getTransform().a || 1;
-    if (!bg || bg.width !== Math.round(S * dpr)) bg = background(dpr);
     c.save();
+    c.lineCap = c.lineJoin = "round";
     if (shake > 0) { const a = shake * 16; c.translate(Math.sin(t * 90) * a, Math.cos(t * 77) * a * 0.6); }
-    c.drawImage(bg, 0, 0, S, S);
+    backdrop(c, "fishing", S, S, DUSK.water);
     waterLights(c, t);
     for (const l of lotus) drawLotus(c, l, t);
     lanterns(c, t);
-    lampGlow(c, t);
-    for (const r of rings) {
+    for (const r of rings) {   // a ripple: two loose brush arcs, never a closed ring
       const a = 1 - r.t / r.life;
-      c.strokeStyle = `rgba(214,232,255,${0.55 * a})`; c.lineWidth = 1.4 * r.s;
-      c.beginPath(); c.ellipse(r.x, r.y, r.r, r.r * 0.3, 0, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = `rgba(240,222,190,${0.6 * a})`; c.lineWidth = 1.2 * r.s;
+      c.beginPath(); c.ellipse(r.x, r.y, r.r, r.r * 0.3, 0, 0.25, 2.7); c.stroke();
+      c.lineWidth = 0.7 * r.s; c.beginPath(); c.ellipse(r.x, r.y, r.r, r.r * 0.3, 0, 3.5, 5.7); c.stroke();
     }
     // the fish in the river: a shadow coming to the float before the bite, and the fight on the hook
-    if (state === "wait" && st > biteAt - 1.3) fishShadow(c, land.x - 40 * land.s * (biteAt - st), land.y + 9 * land.s, 26 * land.s, 0, 0.22 * clamp01(1.3 - (biteAt - st)), t);
+    if (state === "wait" && st > biteAt - 1.3) fishShadow(c, land.x - 40 * land.s * (biteAt - st), land.y + 9 * land.s, 26 * land.s, 0, 0.3 * clamp01(1.3 - (biteAt - st)), t);
     if (state === "reel") {
       const s = 1 - (1 - fight.y / 320) * 0.6;
-      fishShadow(c, fight.x + 6, fight.y + 8 * s, fishLen() * 0.8 * s, Math.sin(t * 5) * 0.4 + Math.PI, 0.4, t);
+      fishShadow(c, fight.x + 6, fight.y + 8 * s, fishLen() * 0.8 * s, Math.sin(t * 5) * 0.4 + Math.PI, 0.45, t);
       foam(c, fight.x, fight.y, 14 * s, t);
       if (flick > 0) {   // its tail flicks out of the water
         const k = flick / 0.32;
         c.save(); c.translate(fight.x + 8, fight.y); c.rotate(-0.6 + Math.sin(t * 30) * 0.4); c.scale(s, s * Math.sin(k * Math.PI));
-        tailOnly(c, sp, fishLen() * 0.8);
+        tail(c, sp, fishLen() * 0.8);
         c.restore();
       }
     }
@@ -452,12 +451,12 @@ export function createFishing(api: FishingApi, burst: Burst) {
       const sw = Math.sin(t * 2.2) * 3 + (state === "charge" ? -4 : 0);
       const b = { x: rp.tip.x + sw, y: rp.tip.y + 20 };
       lineTo = b; ctrl = { x: (rp.tip.x + b.x) / 2, y: (rp.tip.y + b.y) / 2 };
-      floatHanging(c, b.x, b.y + 4, 0.8, t);
+      floatBody(c, b.x, b.y + 4, 0.8);
     } else if (state === "cast" && flight) {
       const b = flightAt(flight.u);
       const s = lerp(0.85, land.s, flight.u);
       lineTo = b; ctrl = flightAt(flight.u * 0.5); ctrl.y += 10;
-      floatHanging(c, b.x, b.y, s, t);
+      floatBody(c, b.x, b.y, s);
     } else if (state === "wait" || state === "bite") {
       const bob = Math.sin(t * 2.4) * 1.3 * land.s;
       drawFloat(c, land.x, land.y, land.s, dip + bob, sunk, t);
@@ -470,18 +469,21 @@ export function createFishing(api: FishingApi, burst: Burst) {
     } else if (state === "lost") {
       const k = easeOut(st / 0.55), b = { x: lerp(lostFrom.x, rp.tip.x + 2, k), y: lerp(lostFrom.y, rp.tip.y + 20, k) - Math.sin(k * Math.PI) * 26 };
       lineTo = b; ctrl = { x: (rp.tip.x + b.x) / 2, y: (rp.tip.y + b.y) / 2 + 14 * (1 - k) };
-      floatHanging(c, b.x, b.y, lerp(land.s, 0.8, k), t);
+      floatBody(c, b.x, b.y, lerp(land.s, 0.8, k));
     }
-    if (state === "cast" && st < 0.3) {   // the swing's swoosh, behind the rod tip
+    if (state === "cast" && st < 0.3) {   // the swing: dry strokes left behind the rod tip
       const k = 1 - st / 0.3, r = ROD - 10, a1 = Math.min(swingFrom, pose.a - 0.1), a0 = pose.a;
-      c.strokeStyle = `rgba(255,246,220,${0.35 * k})`; c.lineWidth = 7 * k + 1; c.lineCap = "round";
-      c.beginPath(); c.arc(pose.hx, pose.hy, r, a1 + (a0 - a1) * 0.25, a0); c.stroke();
-      c.strokeStyle = `rgba(255,246,220,${0.5 * k})`; c.lineWidth = 1.5;
-      c.beginPath(); c.arc(pose.hx, pose.hy, r - 12, a1 + (a0 - a1) * 0.45, a0); c.stroke();
+      c.setLineDash([26, 4, 12, 7]);
+      for (const [d, from, w] of [[0, 0.25, 2.6], [-6, 0.4, 1.4], [-14, 0.5, 0.9]] as const) {
+        c.strokeStyle = `rgba(246,234,208,${(w > 2 ? 0.34 : 0.45) * k})`; c.lineWidth = w;
+        c.beginPath(); c.arc(pose.hx, pose.hy, r + d, a1 + (a0 - a1) * from, a0); c.stroke();
+      }
+      c.setLineDash([]);
     }
     basket(c, caught, t);
     angler(c, pose, mood, t, held && state === "reel");
     rod(c, rp);
+    fingers(c, pose.hx, pose.hy);
     // the fish on the line, in the arc or held up
     let fishAt: { x: number; y: number; a: number } | null = null;
     if (state === "jump" && jump) fishAt = jumpAt(jump.u);
@@ -491,32 +493,20 @@ export function createFishing(api: FishingApi, burst: Burst) {
       lineTo = m; ctrl = { x: (rp.tip.x + m.x) / 2, y: Math.max(rp.tip.y, m.y) + 30 };
     }
     if (lineTo && ctrl) line(c, rp.tip, lineTo, ctrl, state === "reel");
-    if (leap) {
-      c.save(); c.globalAlpha = 0.9; drawFish(c, sp, leap.x, leap.y, fishLen() * 0.8, leap.a, Math.sin(t * 30) * 0.5, 0); c.restore();
-    }
+    if (leap) drawFish(c, sp, leap.x, leap.y, fishLen() * 0.8, leap.a, Math.sin(t * 30) * 0.5);
     if (fishAt) {
       const L = fishLen();
-      const wig = Math.sin(t * (state === "jump" ? 26 : 14)) * (state === "jump" ? 0.55 : 0.3);
-      // the lanterns' warm light around it
-      const gl = c.createRadialGradient(fishAt.x, fishAt.y, 2, fishAt.x, fishAt.y, L * 0.9);
-      gl.addColorStop(0, sp.rare ? "rgba(255,214,110,.45)" : "rgba(255,200,140,.25)"); gl.addColorStop(1, "rgba(255,200,140,0)");
-      c.fillStyle = gl; c.beginPath(); c.arc(fishAt.x, fishAt.y, L * 0.9, 0, Math.PI * 2); c.fill();
-      drawFish(c, sp, fishAt.x, fishAt.y, L, fishAt.a, wig, 1);
-      const gt = (t * 1.7) % 1;
-      if (gt < 0.35) sparkle(c, fishAt.x + Math.cos(fishAt.a) * L * 0.15 - 4, fishAt.y - 6, 7 * Math.sin(gt / 0.35 * Math.PI), "#FFF6D8");
+      drawFish(c, sp, fishAt.x, fishAt.y, L, fishAt.a, Math.sin(t * (state === "jump" ? 26 : 14)) * (state === "jump" ? 0.55 : 0.3));
       if (state === "show") {
         const h = handRaised(pose);
-        hand(c, h.x, h.y);
-        for (let i = 0; i < 3; i++) {   // little sparkles round the catch
+        fingers(c, h.x, h.y);
+        for (let i = 0; i < (sp.rare ? 5 : 3); i++) {   // flecks of gold paper drifting up round the catch
           const k = (t * 0.9 + i / 3) % 1, a = i * 2.1 + t * 0.6;
-          sparkle(c, fishAt.x + Math.cos(a) * L * 0.6, fishAt.y + Math.sin(a) * L * 0.45 - k * 10, 5 * Math.sin(k * Math.PI), "#FFE08A");
+          fleck(c, fishAt.x + Math.cos(a) * L * 0.6, fishAt.y + Math.sin(a) * L * 0.45 - k * 10, 3 * Math.sin(k * Math.PI), a * 2);
         }
       }
     }
-    for (const p of drops) {
-      c.fillStyle = p.warm ? "rgba(255,226,170,.9)" : "rgba(206,230,255,.85)";
-      c.beginPath(); c.ellipse(p.x, p.y, p.r * 0.8, p.r * (1 + Math.min(1, Math.abs(p.vy) / 300) * 0.6), 0, 0, Math.PI * 2); c.fill();
-    }
+    for (const p of drops) dab(c, p.x, p.y, p.r * 0.7, p.r * (0.9 + Math.min(1, Math.abs(p.vy) / 300) * 0.8), p.warm ? "rgba(255,218,160,.9)" : "rgba(206,214,214,.85)", p.vx * -0.004);
     if (state === "bite") exclaim(c, land.x, land.y - 40 * land.s - 6, st, sp.rare === true);
     c.restore();
 
@@ -525,7 +515,7 @@ export function createFishing(api: FishingApi, burst: Burst) {
     if (meterK > 0.01) meter(c, reel, sp, meterK, t, held);
     for (const p of pops) {
       const k = p.t / 1.1, s = 1 + 0.4 * Math.max(0, 1 - p.t * 7);
-      label(c, p.text, p.x, p.y - easeOut(k) * 26, p.size * s, p.color, k > 0.7 ? (1 - k) / 0.3 : 1);
+      words(c, p.text, p.x, p.y - easeOut(k) * 26, p.size * s, p.color, "center", k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1);
     }
     if (state === "show") card(c, sp, cm, pts, st, t);
     hint(c, state, t, st);
@@ -555,746 +545,472 @@ export function createFishing(api: FishingApi, burst: Burst) {
   };
 }
 
-// ------------------------------------------------------------------ the still background, drawn once into a canvas
-interface Light { x: number; y: number; c: string; w: number }
-const LIGHTS: Light[] = [];   // the far bank's lights, reflected on the river each frame
-function background(dpr: number) {
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = Math.round(S * dpr);
-  const c = cv.getContext("2d")!;
-  c.scale(dpr, dpr);
-  LIGHTS.length = 0;
-  const seed = mulberry(11);
-  // the night sky
-  const sky = c.createLinearGradient(0, 0, 0, WATER);
-  sky.addColorStop(0, "#0F0C2A"); sky.addColorStop(0.6, "#271C48"); sky.addColorStop(1, "#46284E");
-  c.fillStyle = sky; c.fillRect(0, 0, S, WATER);
-  for (let i = 0; i < 50; i++) {
-    const x = seed() * S, y = 10 + seed() * 100, r = seed() < 0.15 ? 1.4 : 0.8;
-    c.fillStyle = `rgba(255,244,214,${0.3 + seed() * 0.5})`; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-  }
-  // the moon
-  const mg = c.createRadialGradient(286, 78, 4, 286, 78, 54);
-  mg.addColorStop(0, "rgba(255,236,190,.38)"); mg.addColorStop(1, "rgba(255,236,190,0)");
-  c.fillStyle = mg; c.fillRect(220, 14, 130, 130);
-  c.fillStyle = "#FFF0C8"; c.beginPath(); c.arc(286, 78, 16, 0, Math.PI * 2); c.fill();
-  c.fillStyle = "rgba(226,200,150,.55)"; c.beginPath(); c.arc(281, 74, 3.2, 0, Math.PI * 2); c.arc(292, 84, 2.4, 0, Math.PI * 2); c.arc(289, 71, 1.5, 0, Math.PI * 2); c.fill();
-  LIGHTS.push({ x: 286, y: 0, c: "#FFF0C8", w: 22 });
-  // far hills, then the village on the far bank: tiled roofs with turned-up eaves, lit windows, a communal house, palms
-  c.fillStyle = "#291E47";
-  c.beginPath(); c.moveTo(0, 130);
-  for (let x = 0; x <= S; x += 20) c.lineTo(x, 122 + Math.sin(x * 0.019) * 9 + Math.sin(x * 0.061) * 4);
-  c.lineTo(S, WATER); c.lineTo(0, WATER); c.fill();
-  const base = 158;
-  for (const [x, w, h] of [[-8, 54, 26], [62, 44, 22], [196, 50, 24], [252, 40, 20], [330, 52, 26], [388, 44, 22]]) house(c, x, base, w, h);
-  dinh(c, 112, base, 76, 30);
-  for (const [x, h] of [[52, 46], [186, 54], [300, 42], [376, 50]]) palm(c, x, base, h);
-  // the embankment and a little string of lights along it
-  c.fillStyle = "#1E1636"; c.fillRect(0, base, S, WATER - base);
-  c.fillStyle = "rgba(255,210,150,.12)"; c.fillRect(0, base, S, 1.5);
-  for (let x = 8; x < S; x += 22) {
-    const col = ["#FFD36B", "#FF7A6A", "#8FD3FF", "#B8F28A"][Math.floor(x / 22) % 4];
-    c.fillStyle = col; c.beginPath(); c.arc(x, base + 3 + Math.sin(x * 0.3) * 1.2, 1.3, 0, Math.PI * 2); c.fill();
-  }
-  // the river
-  const river = c.createLinearGradient(0, WATER, 0, S);
-  river.addColorStop(0, "#1D2C52"); river.addColorStop(0.35, "#15274A"); river.addColorStop(1, "#0C1A33");
-  c.fillStyle = river; c.fillRect(0, WATER, S, S - WATER);
-  c.fillStyle = "rgba(150,170,230,.10)"; c.fillRect(0, WATER, S, 2);
-  // a sampan moored far off, with its own lantern
-  sampan(c, 232, 182);
-  // the quay at our feet: the pavement, its stone front wall, the wet line, the railing along the river
-  quay(c, seed);
-  // a soft vignette
-  const vg = c.createRadialGradient(S / 2, S * 0.48, S * 0.35, S / 2, S * 0.5, S * 0.78);
-  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(6,4,16,.45)");
-  c.fillStyle = vg; c.fillRect(0, 0, S, S);
-  return cv;
-}
+// ------------------------------------------------------------------ the river
+/** Where the painted plate's far bank shines on the river: x, width. The first is the longest. */
+const LIGHTS = [[214, 14], [168, 7], [192, 6], [246, 8], [274, 6], [306, 8], [330, 6]] as const;
 
-function house(c: CanvasRenderingContext2D, x: number, base: number, w: number, h: number) {
-  c.fillStyle = "#33254F"; c.fillRect(x + 4, base - h, w - 8, h);
-  c.fillStyle = "#3E2A58";
-  c.beginPath(); c.moveTo(x - 6, base - h + 2); c.quadraticCurveTo(x + 2, base - h, x + 6, base - h - 12);
-  c.lineTo(x + w - 6, base - h - 12); c.quadraticCurveTo(x + w - 2, base - h, x + w + 6, base - h + 2);
-  c.quadraticCurveTo(x + w / 2, base - h - 4, x - 6, base - h + 2); c.fill();
-  c.strokeStyle = "rgba(255,200,140,.18)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 6, base - h - 12); c.lineTo(x + w - 6, base - h - 12); c.stroke();
-  for (let k = 0; k < Math.floor((w - 12) / 15); k++) {
-    const wx = x + 10 + k * 15, wy = base - h + 7, col = k % 3 === 1 ? "#FF9A5A" : "#FFC46B";
-    const gl = c.createRadialGradient(wx + 3.5, wy + 4, 1, wx + 3.5, wy + 4, 12);
-    gl.addColorStop(0, "rgba(255,190,100,.35)"); gl.addColorStop(1, "rgba(255,190,100,0)");
-    c.fillStyle = gl; c.fillRect(wx - 9, wy - 8, 25, 25);
-    c.fillStyle = col; c.fillRect(wx, wy, 7, 9);
-    c.fillStyle = "#33254F"; c.fillRect(wx + 3, wy, 1, 9);
-    LIGHTS.push({ x: wx + 3.5, y: 0, c: col, w: 7 });
-  }
-}
-// the đình (communal house): a wide double roof with red lanterns along its eaves
-function dinh(c: CanvasRenderingContext2D, x: number, base: number, w: number, h: number) {
-  c.fillStyle = "#3A2A52"; c.fillRect(x + 6, base - h, w - 12, h);
-  for (const [dy, inset, th] of [[0, 0, 12], [-14, 12, 10]]) {
-    const y = base - h + dy;
-    c.fillStyle = "#4A2F5C";
-    c.beginPath(); c.moveTo(x - 8 + inset, y + 2); c.quadraticCurveTo(x + inset, y, x + 6 + inset, y - th);
-    c.lineTo(x + w - 6 - inset, y - th); c.quadraticCurveTo(x + w - inset, y, x + w + 8 - inset, y + 2);
-    c.quadraticCurveTo(x + w / 2, y - 4, x - 8 + inset, y + 2); c.fill();
-    c.strokeStyle = "rgba(255,200,140,.22)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 6 + inset, y - th); c.lineTo(x + w - 6 - inset, y - th); c.stroke();
-  }
-  c.fillStyle = "#FFB45A"; c.fillRect(x + w / 2 - 9, base - 16, 18, 16);
-  LIGHTS.push({ x: x + w / 2, y: 0, c: "#FFB45A", w: 14 });
-  for (let k = 0; k < 5; k++) {
-    const lx = x + 8 + k * (w - 16) / 4, ly = base - h + 7;
-    const gl = c.createRadialGradient(lx, ly, 1, lx, ly, 9);
-    gl.addColorStop(0, "rgba(255,110,70,.5)"); gl.addColorStop(1, "rgba(255,110,70,0)");
-    c.fillStyle = gl; c.fillRect(lx - 9, ly - 9, 18, 18);
-    c.fillStyle = "#E5402F"; c.beginPath(); c.ellipse(lx, ly, 2.6, 3, 0, 0, Math.PI * 2); c.fill();
-    LIGHTS.push({ x: lx, y: 0, c: "#FF6A4A", w: 4 });
-  }
-}
-function palm(c: CanvasRenderingContext2D, x: number, base: number, h: number) {
-  c.strokeStyle = "#251B40"; c.lineWidth = 3; c.lineCap = "round";
-  c.beginPath(); c.moveTo(x, base); c.quadraticCurveTo(x - 4, base - h / 2, x + 2, base - h); c.stroke();
-  c.fillStyle = "#251B40";
-  for (let k = 0; k < 6; k++) {
-    c.save(); c.translate(x + 2, base - h); c.rotate(-Math.PI / 2 + (k - 2.5) * 0.55);
-    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(10, -5, 21, 4); c.quadraticCurveTo(10, 1, 0, 0); c.fill();
-    c.restore();
-  }
-}
-function sampan(c: CanvasRenderingContext2D, x: number, y: number) {
-  c.fillStyle = "#140F26";
-  c.beginPath(); c.moveTo(x - 30, y - 6); c.quadraticCurveTo(x, y + 5, x + 30, y - 7); c.lineTo(x + 24, y); c.quadraticCurveTo(x, y + 6, x - 24, y); c.closePath(); c.fill();
-  c.beginPath(); c.moveTo(x - 10, y - 3); c.quadraticCurveTo(x, y - 16, x + 12, y - 3); c.fill();   // the woven hood
-  c.strokeStyle = "rgba(255,210,150,.25)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 10, y - 3); c.quadraticCurveTo(x, y - 16, x + 12, y - 3); c.stroke();
-  c.strokeStyle = "#140F26"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + 22, y - 6); c.lineTo(x + 26, y - 18); c.stroke();
-  const gl = c.createRadialGradient(x + 26, y - 18, 1, x + 26, y - 18, 12);
-  gl.addColorStop(0, "rgba(255,170,90,.6)"); gl.addColorStop(1, "rgba(255,170,90,0)");
-  c.fillStyle = gl; c.fillRect(x + 14, y - 30, 24, 24);
-  c.fillStyle = "#FFB45A"; c.beginPath(); c.arc(x + 26, y - 17, 2.2, 0, Math.PI * 2); c.fill();
-  LIGHTS.push({ x: x + 26, y: y - WATER + 4, c: "#FFB45A", w: 6 });
-}
-function quay(c: CanvasRenderingContext2D, seed: () => number) {
-  const { edge, top, front } = QUAY;
-  // the front wall: big stone blocks, darker and wet toward the water
-  const wall = c.createLinearGradient(0, front, 0, S);
-  wall.addColorStop(0, "#5D5662"); wall.addColorStop(1, "#2E2A36");
-  c.fillStyle = wall; c.beginPath(); c.moveTo(0, front); c.lineTo(edge + 4, front); c.lineTo(edge + 4, S); c.lineTo(0, S); c.fill();
-  c.strokeStyle = "rgba(20,14,24,.55)"; c.lineWidth = 1.2;
-  for (let row = 0, y = front + 4; y < S; row++, y += 20) {
-    c.beginPath(); c.moveTo(0, y); c.lineTo(edge + 4, y); c.stroke();
-    for (let x = (row % 2) * 22 - 6; x < edge; x += 44) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, Math.min(S, y + 20)); c.stroke(); }
-  }
-  for (let i = 0; i < 26; i++) {   // the stone's speckle and moss
-    const x = seed() * edge, y = front + 6 + seed() * (S - front - 6);
-    c.fillStyle = seed() < 0.3 ? "rgba(90,130,80,.35)" : "rgba(255,255,255,.06)";
-    c.beginPath(); c.ellipse(x, y, 3 + seed() * 5, 1.5 + seed() * 2, 0, 0, Math.PI * 2); c.fill();
-  }
-  c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(0, front, edge + 4, 2);
-  // the quay's end, facing the river, with the water lapping at it
-  c.fillStyle = "#3F3946"; c.beginPath(); c.moveTo(edge + 4, front); c.lineTo(edge + 10, top + 2); c.lineTo(edge + 10, S); c.lineTo(edge + 4, S); c.fill();
-  c.fillStyle = "rgba(10,20,40,.5)"; c.fillRect(edge + 4, 330, 6, S - 330);
-  // the pavement
-  const pv = c.createLinearGradient(0, top, 0, front);
-  pv.addColorStop(0, "#6E6672"); pv.addColorStop(1, "#8A8088");
-  c.fillStyle = pv; c.beginPath(); c.moveTo(0, top); c.lineTo(edge + 10, top); c.lineTo(edge + 4, front); c.lineTo(0, front); c.fill();
-  c.strokeStyle = "rgba(30,22,34,.4)"; c.lineWidth = 1;
-  c.beginPath(); c.moveTo(0, top + 9); c.lineTo(edge + 7, top + 9);
-  for (let x = 14; x < edge; x += 26) { c.moveTo(x + 2, top); c.lineTo(x, front); }
-  c.stroke();
-  // the lamp's warm pool of light on the stones
-  const pool = c.createRadialGradient(40, top + 10, 4, 40, top + 10, 90);
-  pool.addColorStop(0, "rgba(255,196,120,.35)"); pool.addColorStop(1, "rgba(255,196,120,0)");
-  c.fillStyle = pool; c.fillRect(0, top - 60, 150, S - top + 60);
-  // the railing along the river: iron posts with brass caps, two rails and rings between
-  const ry = top + 1;
-  c.lineCap = "round";
-  for (const [y, w] of [[ry - 30, 3.2], [ry - 13, 2.2]] as const) {
-    c.strokeStyle = INK; c.lineWidth = w + 1.6; c.beginPath(); c.moveTo(0, y); c.lineTo(edge + 6, y); c.stroke();
-    c.strokeStyle = "#2B2533"; c.lineWidth = w; c.beginPath(); c.moveTo(0, y); c.lineTo(edge + 6, y); c.stroke();
-    c.strokeStyle = "rgba(255,200,130,.35)"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y - w / 2 + 0.5); c.lineTo(edge + 6, y - w / 2 + 0.5); c.stroke();
-  }
-  for (let x = 8; x <= edge + 6; x += 32) {
-    c.fillStyle = INK; c.fillRect(x - 2.6, ry - 34, 5.2, 34);
-    c.fillStyle = "#2B2533"; c.fillRect(x - 1.6, ry - 33, 3.2, 33);
-    c.fillStyle = "#E0B456"; c.strokeStyle = INK; c.lineWidth = 1; c.beginPath(); c.arc(x, ry - 35, 3, 0, Math.PI * 2); c.fill(); c.stroke();
-    if (x + 16 < edge) { c.strokeStyle = "#2B2533"; c.lineWidth = 1.4; c.beginPath(); c.arc(x + 16, ry - 21.5, 5, 0, Math.PI * 2); c.stroke(); }
-  }
-  // the lamp post at the far left
-  c.fillStyle = INK; c.fillRect(8, 196, 7, top - 194);
-  c.fillStyle = "#2B2533"; c.fillRect(9.5, 197, 4, top - 196);
-  c.fillStyle = "#2B2533"; c.strokeStyle = INK; c.lineWidth = 1.2;
-  c.beginPath(); c.roundRect(4, top - 8, 15, 8, 2); c.fill(); c.stroke();
-  c.beginPath(); c.moveTo(3, 182); c.lineTo(20, 182); c.lineTo(17, 176); c.lineTo(6, 176); c.closePath(); c.fill(); c.stroke();
-  c.beginPath(); c.moveTo(5, 198); c.lineTo(18, 198); c.lineTo(20, 194); c.lineTo(3, 194); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#FFE4A0"; c.fillRect(6, 182.5, 11, 11.5);
-  c.strokeStyle = "#2B2533"; c.lineWidth = 1; c.beginPath(); c.moveTo(11.5, 182.5); c.lineTo(11.5, 194); c.stroke();
-  c.fillStyle = "#E0B456"; c.beginPath(); c.arc(11.5, 173.5, 2.5, 0, Math.PI * 2); c.fill();
-  // a pot of yellow mai blossom by the lamp
-  c.fillStyle = "#8A3A26"; c.strokeStyle = INK; c.lineWidth = 1.4;
-  c.beginPath(); c.moveTo(18, top + 4); c.lineTo(40, top + 4); c.lineTo(37, top + 18); c.lineTo(21, top + 18); c.closePath(); c.fill(); c.stroke();
-  c.strokeStyle = "#4A3020"; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(29, top + 4); c.lineTo(27, top - 14); c.lineTo(21, top - 22); c.moveTo(27, top - 14); c.lineTo(34, top - 24); c.moveTo(29, top - 4); c.lineTo(37, top - 10); c.stroke();
-  for (const [bx, by] of [[21, -22], [34, -24], [37, -10], [27, -15], [24, -8], [32, -17], [19, -14], [36, -19]]) {
-    c.fillStyle = "#FFD23F"; petal(c, bx, top + by, bx);
-  }
-}
-function petal(c: CanvasRenderingContext2D, x: number, y: number, a: number) {
-  for (let k = 0; k < 5; k++) { const b = a + (k / 5) * Math.PI * 2; c.beginPath(); c.arc(x + Math.cos(b) * 1.9, y + Math.sin(b) * 1.9, 1.5, 0, Math.PI * 2); c.fill(); }
-  c.fillStyle = "#E0861A"; c.beginPath(); c.arc(x, y, 0.9, 0, Math.PI * 2); c.fill();
-}
-
-// ------------------------------------------------------------------ the moving decor
 function waterLights(c: CanvasRenderingContext2D, t: number) {
-  // each light on the far bank, and the moon, as a column of short shimmering streaks fading toward us
-  for (let k = 0; k < LIGHTS.length; k++) {
-    const L = LIGHTS[k], moon = k === 0, n = moon ? 14 : 8;
-    c.fillStyle = L.c;
+  // each light as a column of short brush strokes, thin at both ends, fading toward us
+  LIGHTS.forEach(([lx, lw], k) => {
+    const long = k === 0, n = long ? 14 : 8;
+    c.fillStyle = "#e8bd88";
     for (let j = 0; j < n; j++) {
-      const y = WATER + 3 + L.y + j * (moon ? 7 : 5) + j * j * (moon ? 0.35 : 0.3);
-      if (y > QUAY.top - 4 && L.x < QUAY.edge + 8) break;
-      const w = L.w * (moon ? 1.2 : 1.4) * (1 - j / (n + 4)) * (0.65 + 0.45 * Math.sin(t * 2.3 + j * 1.9 + k * 1.3));
-      c.globalAlpha = (moon ? 0.42 : 0.45) * (1 - j / n);
-      c.fillRect(L.x - w / 2 + Math.sin(t * 1.7 + j * 1.2 + k) * 2.2, y, w, moon ? 2 : 1.6);
+      const y = WATER + 3 + j * (long ? 7 : 5) + j * j * (long ? 0.35 : 0.3);
+      if (y > QUAY.top - 4 && lx < QUAY.edge + 8) break;
+      const w = lw * (long ? 1.3 : 1.5) * (1 - j / (n + 4)) * (0.65 + 0.45 * Math.sin(t * 2.3 + j * 1.9 + k * 1.3)) / 2;
+      const x = lx + Math.sin(t * 1.7 + j * 1.2 + k) * 2.2, h = long ? 1.1 : 0.85;
+      c.globalAlpha = 0.42 * (1 - j / n);
+      c.beginPath(); c.moveTo(x - w, y + 0.3); c.quadraticCurveTo(x - w * 0.2, y - h, x + w, y); c.quadraticCurveTo(x + w * 0.2, y + h, x - w, y + 0.3); c.fill();
     }
-  }
+  });
   c.globalAlpha = 1;
-  // slow swells across the river
-  c.strokeStyle = "rgba(170,190,255,.07)"; c.lineWidth = 1.3;
+  // slow swells across the river, a dry brush dragged along them
+  c.strokeStyle = "rgba(214,196,206,.13)"; c.lineWidth = 1.1; c.setLineDash([34, 9, 13, 22]);
   for (let k = 0; k < 6; k++) {
     const y = 196 + k * 34 + k * k * 2;
     c.beginPath();
     for (let x = k % 2 ? QUAY.edge + 10 : 0; x <= S; x += 21) c.lineTo(x, y + Math.sin(x * 0.045 + t * 1.2 + k * 1.7) * 2.2);
     c.stroke();
   }
+  c.setLineDash([]);
 }
 function drawLotus(c: CanvasRenderingContext2D, l: Lotus, t: number) {
-  // a floating flower lantern (hoa đăng): petals round a candle, its glow on the water
+  // a floating flower lantern (hoa đăng): paper petals round a candle, its light on the water
   const y = l.y + Math.sin(t * 1.6 + l.ph) * 1.2, x = l.x, s = 0.7 + (l.y - 180) / 200;
   const fade = clamp01((x - 150) / 40);   // they drift out from behind the quay and the angler
   if (fade <= 0) return;
-  c.save(); c.globalAlpha = fade;
-  const gl = c.createRadialGradient(x, y - 2, 1, x, y - 2, 24 * s);
-  gl.addColorStop(0, "rgba(255,190,110,.45)"); gl.addColorStop(1, "rgba(255,190,110,0)");
-  c.fillStyle = gl; c.beginPath(); c.arc(x, y - 2, 24 * s, 0, Math.PI * 2); c.fill();
-  c.fillStyle = "rgba(255,190,110,.3)";
-  for (let j = 0; j < 4; j++) c.fillRect(x - (6 - j) * s + Math.sin(t * 2 + j) * 1.5, y + 4 * s + j * 4, (12 - j * 2) * s, 1.3);
-  c.save(); c.translate(x, y); c.scale(s, s);
-  c.strokeStyle = INK; c.lineWidth = 1;
-  c.fillStyle = l.c;
-  for (const [px, r] of [[-7, -0.9], [7, 0.9], [-3.5, -0.4], [3.5, 0.4], [0, 0]] as const) {
-    c.save(); c.translate(px, 2); c.rotate(r);
-    c.beginPath(); c.moveTo(0, 1); c.quadraticCurveTo(-4.5, -4, 0, -9); c.quadraticCurveTo(4.5, -4, 0, 1); c.fill(); c.stroke();
-    c.restore();
-  }
-  c.fillStyle = "#FFF3C4"; c.beginPath(); c.ellipse(0, -4 + Math.sin(t * 9 + l.ph) * 0.4, 1.4, 2.6, 0, 0, Math.PI * 2); c.fill();
-  c.restore();
+  c.save(); c.globalAlpha = fade; c.translate(x, y); c.scale(s, s);
+  for (let j = 0; j < 4; j++) dab(c, Math.sin(t * 2 + j) * 1.5, 5 + j * 4, 6 - j, 0.7, "rgba(255,196,120,.38)");
+  stamp(c, `lotus${l.c}`, -21, -23, 42, 42, (q) => {
+    const gl = q.createRadialGradient(0, -3, 2, 0, -3, 20);
+    gl.addColorStop(0, "rgba(255,190,110,.42)"); gl.addColorStop(1, "rgba(255,190,110,0)");
+    q.fillStyle = gl; q.fillRect(-21, -23, 42, 42);
+    paint(q, [[-10, 1], [-5, 3.4], [5, 3.4], [10, 1], [5, 0], [-5, 0]], DUSK.leafDk, { w: 0.7, shade: 1, rim: 0.4 });
+    for (const [px, r, h] of [[-5.5, -1, 9], [5.5, 1, 9], [-3, -0.5, 10.5], [3, 0.5, 10.5], [0, 0, 11]] as const) {
+      q.save(); q.translate(px * 0.7, 2); q.rotate(r);
+      paint(q, [[0, 0.5], [0, 0.5], [-3.2, -h * 0.45], [0, -h], [0, -h], [3.2, -h * 0.45]], l.c, { w: 0.75, shade: 1.3, rim: 0.6, sun: -2.55 - r });
+      q.restore();
+    }
+    dab(q, 0, -2, 2.6, 3.4, "rgba(255,226,160,.75)");
+  });
+  dab(c, 0, -5 + Math.sin(t * 9 + l.ph) * 0.4, 1.1, 2.4, "#fbe9b8");
   c.restore();
 }
 function lanterns(c: CanvasRenderingContext2D, t: number) {
-  // a string of red lanterns and bunting across the top, as at the fair
-  const y0 = 16;
-  c.strokeStyle = "rgba(255,214,150,.45)"; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(0, y0 - 10); c.quadraticCurveTo(S / 2, y0 + 16, S, y0 - 10); c.stroke();
-  const COLORS = ["#E23B3B", "#F2C14E", "#3BA5E2", "#5DC46A", "#E25FB0"];
+  // a cord of paper lanterns and cloth pennants across the top, as at the fair
+  const y0 = 6;
+  cord(c, y0, 26, S);
   for (let k = 0; k < 18; k++) {
-    const u = (k + 0.5) / 18, x = u * S, y = y0 - 10 + 4 * u * (1 - u) * 13, sw = Math.sin(t * 2.2 + k * 0.9) * 1.5;
     if (k % 3 === 1) continue;
-    c.fillStyle = COLORS[k % COLORS.length];
-    c.beginPath(); c.moveTo(x - 6, y); c.lineTo(x + 6, y); c.lineTo(x + sw, y + 12); c.closePath(); c.fill();
+    const u = (k + 0.5) / 18;
+    pennant(c, u * S, y0 + 4 * u * (1 - u) * 13, 5.5, 12, Math.sin(t * 2.2 + k * 0.9) * 1.5, k);
   }
-  for (let k = 0; k < 6; k++) {
-    const u = (k * 3 + 1.5) / 18, x = u * S, sag = y0 - 10 + 4 * u * (1 - u) * 13, sw = Math.sin(t * 1.6 + k * 1.3) * 0.12;
-    c.save(); c.translate(x, sag); c.rotate(sw);
-    const gl = c.createRadialGradient(0, 13, 2, 0, 13, 28);
-    gl.addColorStop(0, "rgba(255,120,70,.42)"); gl.addColorStop(1, "rgba(255,120,70,0)");
-    c.fillStyle = gl; c.beginPath(); c.arc(0, 13, 28, 0, Math.PI * 2); c.fill();
-    const body = c.createRadialGradient(-3, 10, 2, 0, 13, 12);
-    body.addColorStop(0, "#FF6A45"); body.addColorStop(1, "#C0241C");
-    c.fillStyle = body; c.beginPath(); c.ellipse(0, 13, 10, 10.5, 0, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "rgba(120,20,10,.55)"; c.lineWidth = 1;
-    for (const r of [4, 8]) { c.beginPath(); c.ellipse(0, 13, r, 10.5, 0, 0, Math.PI * 2); c.stroke(); }
-    c.fillStyle = "#F2C14E"; c.beginPath(); c.roundRect(-5.5, 2, 11, 3, 1.5); c.roundRect(-5.5, 21.5, 11, 3, 1.5); c.fill();
-    c.strokeStyle = "#F2C14E"; c.lineWidth = 1.1; c.beginPath();
-    for (const dx of [-2, 0, 2]) { c.moveTo(dx, 24.5); c.lineTo(dx + Math.sin(t * 2 + k) * 1.5, 31); }
-    c.stroke();
-    c.restore();
-  }
-}
-function lampGlow(c: CanvasRenderingContext2D, t: number) {
-  const f = 0.92 + Math.sin(t * 11) * 0.03 + Math.sin(t * 4.3) * 0.04;
-  const gl = c.createRadialGradient(11.5, 188, 2, 11.5, 188, 70);
-  gl.addColorStop(0, `rgba(255,214,140,${0.5 * f})`); gl.addColorStop(0.3, `rgba(255,190,110,${0.18 * f})`); gl.addColorStop(1, "rgba(255,190,110,0)");
-  c.fillStyle = gl; c.fillRect(0, 118, 82, 140);
+  for (let k = 0; k < 6; k++) { const u = (k * 3 + 1.5) / 18; lantern(c, u * S, y0 + 4 * u * (1 - u) * 13, t, k); }
 }
 
 // ------------------------------------------------------------------ the angler, the rod, the line, the float
+const SHIRT = "#8f6240", SKIN = "#c48d66", CLOTH = "#3c3442";
 function handRaised(p: Pose): Pt { return { x: lerp(p.hx + 8, CX + 36, p.raise), y: lerp(p.hy - 4, CY - 126, p.raise) }; }
+/** The angler, seen from the side: brown áo bà ba, a khăn rằn round the neck, a nón lá, bare feet on the stones. */
 function angler(c: CanvasRenderingContext2D, p: Pose, mood: Mood, t: number, pulling: boolean) {
-  const hip = { x: CX, y: CY - 34 }, cs = Math.cos(p.lean), sn = Math.sin(p.lean);
-  const at = (x: number, y: number): Pt => ({ x: hip.x + x * cs - y * sn, y: hip.y + x * sn + y * cs });
-  const breath = Math.sin(t * 2.2) * 0.6;
-  c.lineJoin = "round"; c.lineCap = "round";
-  // shadow on the stones
-  c.fillStyle = "rgba(20,12,24,.4)"; c.beginPath(); c.ellipse(CX + 2, CY + 1, 20, 4.5, 0, 0, Math.PI * 2); c.fill();
-  // the legs, in dark trousers, and sandals
-  const brace = pulling ? 3 : 0;
-  for (const [fx, col] of [[CX - 9 - brace, "#2E2944"], [CX + 9 + brace, "#3B3552"]] as const) {
-    c.strokeStyle = INK; c.lineWidth = 10; c.beginPath(); c.moveTo(hip.x + (fx - CX) * 0.3, hip.y); c.lineTo(fx, CY - 3); c.stroke();
-    c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); c.moveTo(hip.x + (fx - CX) * 0.3, hip.y); c.lineTo(fx, CY - 3); c.stroke();
-    c.fillStyle = "#7A4A2A"; c.strokeStyle = INK; c.lineWidth = 1.4; c.beginPath(); c.ellipse(fx + 3, CY - 1, 7, 3, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  }
-  // the rod hands: the front hand at the grip, the back one below it on the butt (or up high, holding the catch)
-  const front = p.raise > 0.01 ? handRaised(p) : { x: p.hx, y: p.hy };
-  const back = p.raise > 0.01 ? { x: p.hx, y: p.hy } : { x: p.hx - Math.cos(p.a) * 15, y: p.hy - Math.sin(p.a) * 15 };
-  const shB = at(-5, -26 + breath), shF = at(6, -25 + breath);
-  arm(c, shB, back, "#D99A2E", -1);
-  // the body: a yellow shirt, shaded, with a red scarf for Tết
-  c.save(); c.translate(hip.x, hip.y); c.rotate(p.lean);
-  c.fillStyle = "#F2B33D"; c.strokeStyle = INK; c.lineWidth = 1.8;
-  c.beginPath(); c.roundRect(-12, -33 + breath, 24, 36, 8); c.fill(); c.stroke();
-  c.fillStyle = "rgba(160,80,20,.25)"; c.beginPath(); c.roundRect(-12, -33 + breath, 9, 36, [8, 0, 0, 8]); c.fill();
-  c.fillStyle = "rgba(255,255,255,.22)"; c.beginPath(); c.roundRect(2, -29 + breath, 6, 14, 3); c.fill();
-  c.fillStyle = "#3B3552"; c.fillRect(-12, -2, 24, 5);
-  c.fillStyle = "#D8342A"; c.strokeStyle = INK; c.lineWidth = 1.3;
-  c.beginPath(); c.roundRect(-9, -36 + breath, 18, 6, 3); c.fill(); c.stroke();
-  c.beginPath(); c.moveTo(-6, -32 + breath); c.lineTo(-11 - Math.sin(t * 3) * 1.5, -20 + breath); c.lineTo(-6, -21 + breath); c.closePath(); c.fill(); c.stroke();
-  // the head, a little ahead of the body
-  head(c, 2, -48 + breath, mood, t);
+  const hip = { x: CX, y: CY - 48 }, cs = Math.cos(p.lean), sn = Math.sin(p.lean), breath = Math.sin(t * 2.2) * 0.6;
+  const at = (x: number, y: number): P => [hip.x + x * cs - y * sn, hip.y + x * sn + y * cs];
+  c.save(); c.translate(CX, CY); legs(c, pulling ? 3 : 0); c.restore();
+  // the front hand is at the grip, the back one below it on the butt (or the front one is up high, holding the catch)
+  const front: P = p.raise > 0.01 ? [handRaised(p).x, handRaised(p).y] : [p.hx, p.hy];
+  const back: P = p.raise > 0.01 ? [p.hx, p.hy] : [p.hx - Math.cos(p.a) * 15, p.hy - Math.sin(p.a) * 15];
+  arm(c, at(-3, -34 + breath), back, "#7a5238");
+  c.save(); c.translate(hip.x, hip.y); c.rotate(p.lean); c.translate(0, breath);
+  stamp(c, "anglerBody", -16, -46, 32, 58, (q) => {
+    paint(q, [[-2.4, -44], [3.4, -44], [4, -36], [-3.4, -36]], SKIN, { w: 0.8, shade: 1.6, rim: 0 });
+    paint(q, [[-3, -39], [3, -39.4], [7.6, -35.5], [8.6, -24], [8.4, -10], [10.4, 7], [10.4, 7], [1, 9], [-9.4, 7.4], [-9.4, 7.4], [-8.6, -8], [-9, -24], [-7.4, -36]], SHIRT, { shade: 4, rim: 1.2, inside: (r) => {
+      dry(r, -9, -36, 18, 44, 5, 8, "rgba(222,176,120,.38)", 0.9);
+      for (const f of [[[-5, -12], [-3.5, -2], [-5, 8]], [[1, -16], [2.5, -4], [1.4, 8]], [[-7, -30], [-3, -26], [2, -27]]] as P[][]) pen(r, f, 0.9, "rgba(43,29,26,.45)", f[0][0]);
+    } });
+    pen(q, [[5, -36], [6.4, -22], [6.2, -8], [7.4, 6]], 0.8);   // the front opening and its buttons
+    for (const yy of [-28, -20, -12, -4]) dab(q, 5.2, yy, 0.8, 0.8, DUSK.cream);
+    pen(q, [[-6.6, -4], [-7.4, 6]], 0.8);                       // the slit at the side
+  });
+  // the scarf: a turn round the neck and an end that stirs in the wind
+  c.save(); c.translate(-3.6, -37); c.rotate(Math.sin(t * 3) * 0.1);
+  stamp(c, "scarfEnd", -10, -4, 16, 24, (q) => scarf(q, [[-2.4, -1], [2.4, -1], [1.4, 8], [0.6, 17], [0.6, 17], [-5.6, 15.6], [-5.6, 15.6], [-3.6, 7]]));
   c.restore();
-  arm(c, shF, front, "#F2B33D", 1);
+  stamp(c, "scarf", -9, -45, 20, 14, (q) => scarf(q, [[-5, -40.6], [0, -39.4], [5, -41.4], [6.6, -38], [3, -35], [-3, -34.6], [-6, -37]]));
+  c.save(); c.translate(2, -50); head(c, mood, t); c.restore();
+  c.restore();
+  arm(c, at(4 + p.raise * 3, -35 + breath - p.raise * 3), front, SHIRT);
 }
-function arm(c: CanvasRenderingContext2D, sh: Pt, h: Pt, sleeve: string, side: number) {
-  const mx = (sh.x + h.x) / 2, my = (sh.y + h.y) / 2, dx = h.x - sh.x, dy = h.y - sh.y, d = Math.hypot(dx, dy) || 1;
-  const bend = Math.max(0, 30 - d) * 0.5 + 3;
-  const el = { x: mx + (dy / d) * bend * side * 0.5, y: my + Math.abs(dx / d) * bend };
-  c.strokeStyle = INK; c.lineWidth = 7.5; c.beginPath(); c.moveTo(sh.x, sh.y); c.lineTo(el.x, el.y); c.lineTo(h.x, h.y); c.stroke();
-  c.strokeStyle = sleeve; c.lineWidth = 4.8; c.beginPath(); c.moveTo(sh.x, sh.y); c.lineTo(el.x, el.y); c.stroke();
-  c.strokeStyle = "#F0BF94"; c.beginPath(); c.moveTo(el.x, el.y); c.lineTo(h.x, h.y); c.stroke();
-  c.fillStyle = sleeve; c.beginPath(); c.arc(el.x, el.y, 2.4, 0, Math.PI * 2); c.fill();
-  hand(c, h.x, h.y);
+function scarf(q: C2, pts: P[]) {
+  paint(q, pts, "#d8c8a4", { w: 0.8, shade: 1.6, rim: 0.7, inside: (r) => {
+    r.strokeStyle = "rgba(60,44,52,.62)"; r.lineWidth = 0.7; r.beginPath();
+    for (let k = -50; k < 30; k += 2.6) { r.moveTo(-14, k); r.lineTo(14, k + 3); }
+    for (let k = -12; k < 14; k += 2.6) { r.moveTo(k, -50); r.lineTo(k - 1, 30); }
+    r.stroke();
+  } });
 }
-function hand(c: CanvasRenderingContext2D, x: number, y: number) {
-  c.fillStyle = "#F0BF94"; c.strokeStyle = INK; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, 3.7, 0, Math.PI * 2); c.fill(); c.stroke();
-}
-function head(c: CanvasRenderingContext2D, hx: number, hy: number, mood: Mood, t: number) {
-  const r = 12.5;
-  c.fillStyle = "#F0BF94"; c.strokeStyle = INK; c.lineWidth = 1.8;
-  c.beginPath(); c.arc(hx, hy, r, 0, Math.PI * 2); c.fill(); c.stroke();
-  // short black hair round the back of the head, the ear in it
-  c.fillStyle = "#2A1A12"; c.strokeStyle = INK; c.lineWidth = 1.5;
-  c.beginPath(); c.arc(hx, hy, r + 0.6, Math.PI * 0.62, Math.PI * 1.62);
-  c.quadraticCurveTo(hx + 2, hy - 7, hx - 1, hy - 3); c.quadraticCurveTo(hx - 4, hy + 3, hx - 6, hy + 11); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#F0BF94"; c.lineWidth = 1.3;
-  c.beginPath(); c.ellipse(hx - 4.5, hy + 2.5, 2.6, 3.4, 0.2, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.strokeStyle = "rgba(160,90,60,.7)"; c.lineWidth = 0.9; c.beginPath(); c.arc(hx - 4.3, hy + 2.6, 1.3, Math.PI * 0.6, Math.PI * 1.5); c.stroke();
-  // warm lamplight on the back of the head
-  c.fillStyle = "rgba(255,190,110,.16)"; c.beginPath(); c.arc(hx - 3, hy, r - 1, 0, Math.PI * 2); c.fill();
-  // the face, looking out at the river
-  c.fillStyle = "rgba(240,110,110,.45)"; c.beginPath(); c.arc(hx + 4, hy + 5, 2.6, 0, Math.PI * 2); c.fill();
-  const ex = hx + 6.5, ey = hy + 0.5, blink = (t % 3.7) < 0.12;
-  c.strokeStyle = "#2B1B14"; c.fillStyle = "#2B1B14"; c.lineWidth = 1.6;
-  if (mood === "joy") {
-    c.beginPath(); c.arc(ex, ey + 1.2, 2.4, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
-    c.fillStyle = "#8A2A22"; c.beginPath(); c.moveTo(hx + 4, hy + 6); c.quadraticCurveTo(hx + 8, hy + 12, hx + 12, hy + 5.5); c.closePath(); c.fill();
-  } else if (mood === "sad") {
-    c.beginPath(); c.moveTo(ex - 2, ey - 1); c.lineTo(ex + 2, ey + 0.5); c.stroke();
-    c.beginPath(); c.arc(hx + 8, hy + 10, 3, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
-  } else if (mood === "wow") {
-    c.beginPath(); c.ellipse(ex, ey - 0.5, 2.2, 3, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#fff"; c.beginPath(); c.arc(ex + 0.7, ey - 1.5, 0.8, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#8A2A22"; c.beginPath(); c.ellipse(hx + 8.5, hy + 7.5, 1.8, 2.4, 0, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "#2B1B14"; c.lineWidth = 1.3; c.beginPath(); c.moveTo(ex - 3, ey - 5.5); c.lineTo(ex + 2, ey - 6.5); c.stroke();
-  } else if (mood === "strain") {
-    c.beginPath(); c.moveTo(ex - 2.5, ey - 1.5); c.lineTo(ex + 1.5, ey + 0.5); c.lineTo(ex - 2.5, ey + 2); c.stroke();
-    c.fillStyle = "#fff"; c.strokeStyle = "#2B1B14"; c.lineWidth = 1.2;
-    c.beginPath(); c.roundRect(hx + 4.5, hy + 5, 7, 3.4, 1.5); c.fill(); c.stroke();
-    c.beginPath(); c.moveTo(hx + 8, hy + 5); c.lineTo(hx + 8, hy + 8.4); c.stroke();
-    const k = (t * 1.4) % 1;   // a drop of sweat
-    c.fillStyle = `rgba(170,215,255,${1 - k})`; c.beginPath(); c.ellipse(hx - 4, hy - 9 + k * 8, 1.6, 2.3, 0, 0, Math.PI * 2); c.fill();
-  } else {
-    if (blink && mood === "calm") { c.beginPath(); c.moveTo(ex - 2, ey); c.lineTo(ex + 2, ey); c.stroke(); }
-    else {
-      c.beginPath(); c.ellipse(ex, ey, 1.9, mood === "focus" ? 1.6 : 2.6, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = "#fff"; c.beginPath(); c.arc(ex + 0.7, ey - 1, 0.75, 0, Math.PI * 2); c.fill();
+function legs(c: CanvasRenderingContext2D, brace: number) {
+  stamp(c, `legs${brace}`, -24, -57, 70, 63, (q) => {
+    // the long evening shadow, thrown to the right over the stones
+    paint(q, [[-13, 0], [2, -2.4], [24, -3], [42, -0.6], [26, 2.6], [2, 3]], "rgba(48,36,66,.4)", { w: 0, shade: 0, rim: 0 });
+    for (const [s, fx, col] of [[-1, -7 - brace, "#332c3a"], [1, 8 + brace, CLOTH]] as const) {
+      const hx = s * 4;
+      paint(q, [[fx - 2, -13], [fx + 2.4, -13], [fx + 2.2, -4], [fx - 2.2, -4]], SKIN, { w: 0.7, shade: 1.6, rim: 0.6 });
+      paint(q, [[fx - 3.4, -4], [fx + 1.6, -5.2], [fx + 6, -2.4], [fx + 9, -1.2], [fx + 8.6, 0.4], [fx - 3.6, 0.6]], SKIN, { w: 0.8, shade: 1.3, rim: 0.5 });
+      paint(q, [[hx - 5.6, -50], [hx + 5.2, -50], [(hx + fx) / 2 + 5.8, -30], [fx + 5.4, -9], [fx + 5.4, -9], [fx - 4.8, -8.4], [fx - 4.8, -8.4], [(hx + fx) / 2 - 5, -30]], col, { shade: 3, rim: 0.9, inside: (r) => {
+        dry(r, fx - 7, -48, 14, 40, 9 + s, 5, "rgba(190,150,140,.3)", 1.4);
+        pen(r, [[hx, -44], [(hx + fx) / 2 + 1, -28], [fx + 1, -10]], 0.8, "rgba(20,14,18,.5)");
+      } });
     }
-    c.strokeStyle = "#2B1B14"; c.lineWidth = 1.4;
-    c.beginPath(); c.arc(hx + 7.5, hy + 4.5, 2.6, Math.PI * 0.2, Math.PI * 0.8); c.stroke();
-    if (mood === "focus") { c.beginPath(); c.moveTo(ex - 3, ey - 4); c.lineTo(ex + 2.5, ey - 3); c.stroke(); }
-  }
-  // the nón lá (conical hat), tipped back, its strap under the chin
-  c.save(); c.translate(hx - 1, hy - 8); c.rotate(-0.22);
-  c.strokeStyle = "rgba(58,36,24,.7)"; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-12, 2); c.quadraticCurveTo(0, 22, 12, 2); c.stroke();
-  const g = c.createLinearGradient(-22, 0, 22, 0);
-  g.addColorStop(0, "#C9A85E"); g.addColorStop(0.5, "#F2DA9A"); g.addColorStop(1, "#B8954E");
-  c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 1.6;
-  c.beginPath(); c.moveTo(-23, 1); c.quadraticCurveTo(-8, -10, 0, -19); c.quadraticCurveTo(8, -10, 23, 1); c.quadraticCurveTo(0, 5, -23, 1); c.closePath(); c.fill(); c.stroke();
-  c.strokeStyle = "rgba(120,86,40,.5)"; c.lineWidth = 0.9;
-  for (const k of [0.3, 0.55, 0.78]) { c.beginPath(); c.moveTo(-23 * k, 1 - 19 * (1 - k) + 1); c.quadraticCurveTo(0, 3 - 19 * (1 - k) + 2 * k, 23 * k, 1 - 19 * (1 - k) + 1); c.stroke(); }
-  c.fillStyle = "rgba(255,220,160,.35)"; c.beginPath(); c.moveTo(-14, -2); c.quadraticCurveTo(-6, -9, 0, -17); c.quadraticCurveTo(-4, -8, -8, -1); c.fill();
+  });
+}
+function arm(c: CanvasRenderingContext2D, sh: P, h: P, sleeve: string) {
+  // two equal bones; the elbow hangs under the line from shoulder to hand
+  const dx = h[0] - sh[0], dy = h[1] - sh[1], d = Math.hypot(dx, dy) || 1, bone = Math.max(23, d * 0.505), out = Math.sqrt(bone * bone - d * d / 4);
+  const el: P = [sh[0] + dx / 2 - dy / d * out, sh[1] + dy / 2 + dx / d * out], cuff: P = [lerp(el[0], h[0], 0.78), lerp(el[1], h[1], 0.78)];
+  limb(c, cuff, [(cuff[0] + h[0]) / 2, (cuff[1] + h[1]) / 2], h, [1.9, 1.8, 1.5], SKIN, { w: 0.8 });
+  limb(c, sh, el, cuff, [4.6, 4, 3.5], sleeve);
+  fingers(c, h[0], h[1]);
+}
+function fingers(c: CanvasRenderingContext2D, x: number, y: number) {
+  c.save(); c.translate(x, y);
+  stamp(c, "fingers", -5, -5, 10, 10, (q) => {
+    paint(q, [[-2.4, -2], [0.6, -2.8], [2.8, -1.2], [2.6, 1.6], [0.2, 2.8], [-2.6, 1.6]], SKIN, { w: 0.8, shade: 1.3, rim: 0.6 });
+    for (const k of [-0.7, 0.9]) pen(q, [[0.4, k - 0.4], [2.6, k]], 0.5);
+  });
   c.restore();
+}
+/** The face looks out at the river: a profile, a few short lines for the mood. */
+function head(c: CanvasRenderingContext2D, mood: Mood, t: number) {
+  const look = mood === "calm" && t % 3.7 < 0.12 ? "blink" : mood;
+  stamp(c, `head-${look}`, -21, -21, 42, 32, (q) => {
+    paint(q, [[-6.4, -4], [-2, -8], [3, -7.4], [5.8, -4], [5.9, -1.4], [7.9, 1.5], [7.9, 1.5], [6.1, 2.4], [6.3, 4.2], [5.2, 7], [1.8, 8], [-1.6, 6.2], [-5, 3]], SKIN, { w: 0.9, shade: 2.6, rim: 0.7, seed: 1 });
+    // hair under the hat's brim, the ear
+    paint(q, [[-7.2, -5], [-1, -7.4], [0.2, -3.4], [-1.6, -1.8], [-2.2, 2.4], [-4.4, 5], [-6.8, 2]], "#2b211e", { w: 0.5, shade: 0, rim: 0.6 });
+    paint(q, oval(-1.6, 0.8, 1.4, 2, 6), SKIN, { w: 0.6, shade: 0.6, rim: 0 });
+    const eye = (a: P[], w = 0.9) => pen(q, a, w), mouth = (a: P[], w = 0.8) => pen(q, a, w, "#5e2b26");
+    if (look === "joy") { eye([[2.6, -0.6], [3.8, -1.6], [5, -0.7]]); paint(q, [[3.2, 3.6], [6.2, 3.4], [5.4, 5.6], [4, 5.4]], "#5e2b26", { w: 0.4, shade: 0, rim: 0 }); eye([[2.6, -3.4], [4.8, -3.8]], 0.7); }
+    else if (look === "sad") { eye([[2.8, -0.5], [4.9, 0.2]]); eye([[2.4, -2.4], [4.8, -3.6]], 0.7); mouth([[3.8, 5.4], [5, 4.6], [6.1, 5]]); }
+    else if (look === "wow") { dab(q, 4.1, -0.7, 0.9, 1.3, DUSK.ink); eye([[2.4, -3.8], [4, -4.8], [5.4, -4.2]], 0.8); dab(q, 5.1, 4.8, 0.9, 1.4, "#5e2b26"); }
+    else if (look === "strain") { eye([[2.6, -1.2], [4.8, -0.2], [2.8, 0.5]], 0.8); eye([[2.6, -3.6], [5.4, -2.4]], 0.9); mouth([[3.4, 4.6], [5, 4.2], [6.2, 4.6]], 1.2); }
+    else if (look === "focus") { eye([[2.8, -0.6], [5, -0.4]], 1.1); eye([[2.4, -3.2], [5.4, -2.5]], 0.8); mouth([[4, 4.6], [6, 4.4]]); }
+    else { if (look === "blink") eye([[2.8, -0.2], [4.8, -0.1]], 0.7); else dab(q, 4, -0.6, 0.95, 0.9, DUSK.ink); eye([[2.6, -3], [5.2, -3.1]], 0.6); mouth([[3.8, 4.2], [5, 4.8], [6, 4.2]]); }
+    // the nón lá, tipped a little back; its ribs, and the strap under the chin
+    pen(q, [[-4, -5], [-1.4, 4], [1.8, 8.4]], 0.6, "rgba(116,40,32,.85)");
+    q.translate(-0.6, -6.6); q.rotate(-0.14);
+    paint(q, [[-17.5, 1], [-17.5, 1], [-8, -6], [0, -13.4], [0, -13.4], [8, -6], [17.5, 1], [17.5, 1], [8, 2.8], [-8, 2.8]], "#c9ac74", { w: 1.1, shade: 5, rim: 1.2, inside: (r) => {
+      for (const k of [0.32, 0.58, 0.82]) pen(r, [[-17 * k, 1 - 14 * (1 - k)], [0, 3.4 - 14 * (1 - k)], [17 * k, 1 - 14 * (1 - k)]], 0.7, "rgba(92,60,34,.6)", k * 9);
+      for (const k of [-11, -5, 1, 7, 12]) pen(r, [[0, -13], [k * 0.5, -6], [k, 3]], 0.5, "rgba(92,60,34,.4)", k);
+    } });
+  });
+  if (mood === "strain") { const k = (t * 1.4) % 1; dab(c, -7, -2 + k * 8, 0.9, 1.5, `rgba(214,226,226,${1 - k})`); }   // a drop of sweat
 }
 interface RodPts { butt: Pt; hand: Pt; ctrl: Pt; tip: Pt; dx: number; dy: number }
 function rod(c: CanvasRenderingContext2D, r: RodPts) {
-  // a tapered bamboo rod: thick at the butt, a fine tip, joints along it, a red cord wound at the grip
-  const N = 10, pts: Pt[] = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    pts.push({ x: (1 - u) * (1 - u) * r.hand.x + 2 * (1 - u) * u * r.ctrl.x + u * u * r.tip.x, y: (1 - u) * (1 - u) * r.hand.y + 2 * (1 - u) * u * r.ctrl.y + u * u * r.tip.y });
-  }
-  c.lineCap = "round";
-  const seg = (w: number, color: string) => {
-    c.strokeStyle = color; c.lineWidth = w + 0.01;
-    c.beginPath(); c.moveTo(r.butt.x, r.butt.y); c.lineTo(r.hand.x, r.hand.y); c.stroke();
-    for (let i = 0; i < N; i++) {
-      c.lineWidth = Math.max(0.6, w * (1 - (i / N) * 0.68));
-      c.beginPath(); c.moveTo(pts[i].x, pts[i].y); c.lineTo(pts[i + 1].x, pts[i + 1].y); c.stroke();
-    }
+  // a cut bamboo: thick at the butt, a fine tip, its joints, a red cord wound at the grip; one side in shadow
+  const N = 10, up: P[] = [], low: P[] = [], mid: P[] = [];
+  const put = (x: number, y: number, tx: number, ty: number, w: number) => {
+    const L = Math.hypot(tx, ty) || 1, nx = -ty / L * w, ny = tx / L * w;
+    up.push([x - nx, y - ny]); low.push([x + nx, y + ny]); mid.push([x, y]);
   };
-  seg(6.4, INK);
-  seg(4, "#D9B262");
-  c.strokeStyle = "rgba(255,240,190,.55)"; c.lineWidth = 1;
-  c.beginPath(); c.moveTo(pts[0].x, pts[0].y - 1); for (let i = 1; i <= 6; i++) c.lineTo(pts[i].x, pts[i].y - 1); c.stroke();
-  c.fillStyle = "#7A5522";
-  for (const i of [2, 4, 6, 8]) { c.beginPath(); c.arc(pts[i].x, pts[i].y, Math.max(1, 2.4 - i * 0.18), 0, Math.PI * 2); c.fill(); }
+  put(r.butt.x, r.butt.y, r.dx, r.dy, 2.3);
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, v = 1 - u;
+    put(v * v * r.hand.x + 2 * v * u * r.ctrl.x + u * u * r.tip.x, v * v * r.hand.y + 2 * v * u * r.ctrl.y + u * u * r.tip.y,
+      2 * v * (r.ctrl.x - r.hand.x) + 2 * u * (r.tip.x - r.ctrl.x), 2 * v * (r.ctrl.y - r.hand.y) + 2 * u * (r.tip.y - r.ctrl.y), 2.1 * (1 - u * 0.78));
+  }
+  const side = (a: readonly P[], b: readonly P[], color: string) => { c.fillStyle = color; c.fill(trace([...a, ...[...b].reverse()])); };
+  side(up, low, "#b48f55"); side(mid, low, "rgba(58,44,88,.4)");
+  nib(c, low, 1.15, INK, 1); nib(c, up, 0.65, INK, 4);
+  c.strokeStyle = "rgba(70,44,28,.9)"; c.lineWidth = 0.9; c.beginPath();
+  for (const i of [2, 4, 5, 7, 8, 10]) { c.moveTo(...up[i]); c.lineTo(...low[i]); }
+  c.stroke();
   // the grip cord and a small wooden spool
-  c.strokeStyle = "#C2261E"; c.lineWidth = 5;
   const gx = r.hand.x - r.dx * 12, gy = r.hand.y - r.dy * 12;
-  c.beginPath(); c.moveTo(r.butt.x + r.dx * 2, r.butt.y + r.dy * 2); c.lineTo(gx, gy); c.stroke();
-  c.fillStyle = "#8A5A2B"; c.strokeStyle = INK; c.lineWidth = 1.2;
-  c.beginPath(); c.arc(gx + r.dy * 4, gy - r.dx * 4, 3.4, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = "#EDE6D6"; c.beginPath(); c.arc(gx + r.dy * 4, gy - r.dx * 4, 1.4, 0, Math.PI * 2); c.fill();
+  c.lineCap = "butt";
+  for (const [col, w, d] of [[DUSK.sonDk, 4.8, []], [DUSK.son, 4, [1.5, 0.7]]] as const) { c.strokeStyle = col; c.lineWidth = w; c.setLineDash([...d]); c.beginPath(); c.moveTo(r.butt.x + r.dx * 2, r.butt.y + r.dy * 2); c.lineTo(gx, gy); c.stroke(); }
+  c.setLineDash([]); c.lineCap = "round";
+  c.save(); c.translate(gx + r.dy * 4, gy - r.dx * 4);
+  stamp(c, "spool", -5, -5, 10, 10, (q) => { paint(q, oval(0, 0, 3.2, 3.2, 8), DUSK.wood, { w: 0.8, shade: 1.3, rim: 0.6 }); dab(q, 0, 0, 1.1, 1.1, DUSK.paperDk); });
+  c.restore();
 }
 function line(c: CanvasRenderingContext2D, a: Pt, b: Pt, ctrl: Pt, taut: boolean) {
-  c.strokeStyle = taut ? "rgba(255,246,220,.9)" : "rgba(235,238,250,.7)"; c.lineWidth = taut ? 1.3 : 1;
+  c.strokeStyle = taut ? "rgba(246,234,208,.92)" : "rgba(236,226,206,.72)"; c.lineWidth = taut ? 1.1 : 0.8;
   c.beginPath(); c.moveTo(a.x, a.y); c.quadraticCurveTo(ctrl.x, ctrl.y, b.x, b.y); c.stroke();
 }
-// the night float: a red and white body with a glowing tip, hanging from the line
-function floatHanging(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: number) {
-  floatBody(c, x, y, s, t, 1);
-}
-function floatBody(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: number, glow: number) {
+/** The float: a turned bit of wood, red above and pale below, a straw-coloured tip to watch. */
+function floatBody(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
   c.save(); c.translate(x, y); c.scale(s, s);
-  const gl = c.createRadialGradient(0, -13, 1, 0, -13, 13);
-  gl.addColorStop(0, `rgba(190,255,120,${0.55 * glow})`); gl.addColorStop(1, "rgba(190,255,120,0)");
-  c.fillStyle = gl; c.beginPath(); c.arc(0, -13, 13, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = INK; c.lineWidth = 1.3; c.lineCap = "round";
-  c.beginPath(); c.moveTo(0, 4); c.lineTo(0, 9); c.stroke();
-  c.fillStyle = "#F7F2E4"; c.beginPath(); c.ellipse(0, 0, 4.6, 6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = "#E23B3B"; c.beginPath(); c.ellipse(0, -1.5, 4.6, 4.5, 0, Math.PI, Math.PI * 2); c.lineTo(4.6, -1.5); c.fill();
-  c.beginPath(); c.ellipse(0, 0, 4.6, 6, 0, 0, Math.PI * 2); c.stroke();
-  c.fillStyle = "rgba(255,255,255,.5)"; c.beginPath(); c.ellipse(-1.8, -2.5, 1, 2, 0.2, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = INK; c.lineWidth = 2.6; c.beginPath(); c.moveTo(0, -5.5); c.lineTo(0, -14); c.stroke();
-  c.strokeStyle = glow > 0.3 ? "#D8FF8A" : "#9AC870"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(0, -8); c.lineTo(0, -14 + Math.sin(t * 6) * 0.2); c.stroke();
+  stamp(c, "float", -7, -17, 14, 28, (q) => {
+    pen(q, [[0, 4], [0.2, 9.5]], 1.1);
+    pen(q, [[0, -5], [0.2, -15]], 2.6); pen(q, [[0, -7], [0.2, -14.6]], 1.5, "#ecd98a");
+    paint(q, [[0, -6.4], [3.4, -3.6], [4.3, 0], [2.6, 4], [0, 6], [-2.6, 4], [-4.3, 0], [-3.4, -3.6]], "#e2d2b0", { w: 1, shade: 1.8, rim: 0.8, inside: (r) => { r.fillStyle = DUSK.son; r.fill(trace([[-6, -8], [6, -8], [6, -0.8], [1, -0.2], [-6, -1]])); } });
+  });
   c.restore();
 }
 function drawFloat(c: CanvasRenderingContext2D, x: number, y: number, s: number, dip: number, sunk: number, t: number) {
   // the float riding on the water: only what is above the surface shows, the rest is a dim shape under it
   const yy = y + dip;
-  c.save();
-  c.beginPath(); c.rect(x - 30, y - 60, 60, 60 + 0.5); c.clip();
-  floatBody(c, x, yy, s, t, 1 - sunk * 0.6);
-  c.restore();
-  c.save();
-  c.beginPath(); c.rect(x - 30, y + 0.5, 60, 30); c.clip();
-  c.globalAlpha = 0.35; floatBody(c, x, yy, s, t, 0.3); c.globalAlpha = 1;
-  c.restore();
-  // the water at the float: a bright little ring, and its glow's reflection
-  c.strokeStyle = "rgba(220,240,255,.6)"; c.lineWidth = 1.2;
-  c.beginPath(); c.ellipse(x, y + 0.5, 6.5 * s, 1.9 * s, 0, 0, Math.PI * 2); c.stroke();
-  c.fillStyle = `rgba(190,255,120,${0.28 * (1 - sunk)})`;
-  for (let j = 0; j < 4; j++) c.fillRect(x - (4 - j) * s + Math.sin(t * 3 + j) * 1.2, y + 4 * s + j * 3.5 * s, (8 - j * 2) * s, 1.2);
+  c.save(); c.beginPath(); c.rect(x - 30, y - 60, 60, 60.5); c.clip(); floatBody(c, x, yy, s); c.restore();
+  c.save(); c.beginPath(); c.rect(x - 30, y + 0.5, 60, 30); c.clip(); c.globalAlpha = 0.35; floatBody(c, x, yy, s); c.restore();
+  // the water at the float: a bright little lip on each side, and its broken reflection
+  c.strokeStyle = "rgba(246,230,200,.7)"; c.lineWidth = 0.9;
+  c.beginPath(); c.ellipse(x, y + 0.5, 6.5 * s, 1.9 * s, 0, 0.3, 2.6); c.stroke();
+  c.beginPath(); c.ellipse(x, y + 0.5, 6.5 * s, 1.9 * s, 0, 3.4, 4.4); c.stroke();
+  for (let j = 0; j < 4; j++) dab(c, x + Math.sin(t * 3 + j) * 1.2, y + 4.5 * s + j * 3.5 * s, (4 - j) * s, 0.6, `rgba(214,110,80,${0.42 * (1 - sunk)})`);
 }
 function fishShadow(c: CanvasRenderingContext2D, x: number, y: number, L: number, a: number, alpha: number, t: number) {
   c.save(); c.translate(x, y); c.rotate(a); c.scale(1, 0.45);
-  c.fillStyle = `rgba(4,10,24,${alpha})`;
-  c.beginPath(); c.ellipse(0, 0, L * 0.45, L * 0.16, 0, 0, Math.PI * 2); c.fill();
   const w = Math.sin(t * 14) * L * 0.08;
-  c.beginPath(); c.moveTo(-L * 0.38, 0); c.lineTo(-L * 0.58, -L * 0.14 + w); c.lineTo(-L * 0.58, L * 0.14 + w); c.closePath(); c.fill();
+  c.fillStyle = `rgba(28,24,48,${alpha})`; c.beginPath(); c.moveTo(L * 0.46, 0);
+  c.quadraticCurveTo(L * 0.1, -L * 0.24, -L * 0.36, -L * 0.03); c.lineTo(-L * 0.58, -L * 0.14 + w); c.quadraticCurveTo(-L * 0.48, w, -L * 0.58, L * 0.14 + w); c.lineTo(-L * 0.36, L * 0.03);
+  c.quadraticCurveTo(L * 0.1, L * 0.24, L * 0.46, 0); c.fill();
   c.restore();
 }
 function foam(c: CanvasRenderingContext2D, x: number, y: number, r: number, t: number) {
-  c.fillStyle = "rgba(225,240,255,.5)";
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * Math.PI * 2 + t * 2, rr = r * (0.7 + 0.3 * Math.sin(t * 9 + i * 2));
-    c.beginPath(); c.ellipse(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.3, 2.2, 1.1, 0, 0, Math.PI * 2); c.fill();
+    dab(c, x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.3, 2.4, 0.8, "rgba(246,234,212,.6)");
   }
-  c.strokeStyle = "rgba(225,240,255,.35)"; c.lineWidth = 1;
-  c.beginPath(); c.ellipse(x, y, r * 1.2, r * 0.36, 0, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = "rgba(246,234,212,.4)"; c.lineWidth = 0.9;
+  c.beginPath(); c.ellipse(x, y, r * 1.2, r * 0.36, 0, 0.2, 2.8); c.stroke();
 }
 function basket(c: CanvasRenderingContext2D, caught: Species[], t: number) {
-  // a woven bamboo basket (giỏ) at the angler's feet; the tails of the fish caught stick out of it
-  const x = 116, y = CY + 1;
+  // a woven bamboo creel (giỏ) at the angler's feet; the tails of the fish caught stick out of it
+  c.save(); c.translate(116, CY + 1);
   for (let i = 0; i < Math.min(5, caught.length); i++) {
-    const f = caught[i].look, a = -1.9 + i * 0.32 + Math.sin(t * 3 + i) * 0.05;
-    c.save(); c.translate(x - 8 + i * 4, y - 22); c.rotate(a);
-    c.fillStyle = f.fin; c.strokeStyle = INK; c.lineWidth = 1.2;
-    c.beginPath(); c.moveTo(0, -2); c.lineTo(10, -6); c.quadraticCurveTo(8, 0, 10, 6); c.lineTo(0, 2); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = f.back; c.beginPath(); c.ellipse(-3, 0, 5, 3, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.save(); c.translate(-8 + i * 4, -20); c.rotate(-1.9 + i * 0.32 + Math.sin(t * 3 + i) * 0.05 + Math.PI);
+    tail(c, caught[i], 46);
     c.restore();
   }
-  c.fillStyle = "#3B2A1A"; c.beginPath(); c.ellipse(x, y - 22, 13, 4, 0, 0, Math.PI * 2); c.fill();
-  const g = c.createLinearGradient(x - 14, 0, x + 14, 0);
-  g.addColorStop(0, "#9C7A34"); g.addColorStop(0.5, "#D9B56A"); g.addColorStop(1, "#8A6A2C");
-  c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(x - 13, y - 22); c.bezierCurveTo(x - 17, y - 12, x - 12, y, x, y); c.bezierCurveTo(x + 12, y, x + 17, y - 12, x + 13, y - 22); c.closePath(); c.fill(); c.stroke();
-  c.strokeStyle = "rgba(90,60,25,.55)"; c.lineWidth = 0.9;
-  c.beginPath(); for (const yy of [-17, -11, -5]) { c.moveTo(x - 14, y + yy); c.quadraticCurveTo(x, y + yy + 3, x + 14, y + yy); } c.stroke();
-  c.beginPath(); for (let k = -10; k <= 10; k += 5) { c.moveTo(x + k, y - 22); c.lineTo(x + k * 0.8, y - 1); } c.stroke();
-  c.strokeStyle = INK; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y - 22, 13, 4, 0, 0, Math.PI * 2); c.stroke();
+  stamp(c, "basket", -18, -28, 48, 34, (q) => {
+    paint(q, [[-10, 0], [6, -2], [26, -1], [8, 2.6]], "rgba(48,36,66,.4)", { w: 0, shade: 0, rim: 0 });
+    paint(q, [[-9, -22], [-9, -22], [9, -22], [9, -22], [10, -15], [14, -6], [11, 0], [0, 1.4], [-11, 0], [-14, -6], [-10, -15]], "#a9854f", { shade: 5, rim: 1.2, inside: (r) => {
+      for (let k = 0; k < 7; k++) pen(r, [[-15, -20 + k * 3.2], [0, -18.6 + k * 3.2], [15, -20 + k * 3.2]], 0.8, "rgba(74,46,28,.6)", k);
+      for (let k = -4; k <= 4; k++) pen(r, [[k * 2.2, -22], [k * 2.5, -14], [k * 3.2, 1]], 0.6, "rgba(74,46,28,.5)", k);
+      dry(r, -13, -20, 16, 19, 4, 5, "rgba(255,222,160,.55)", 0.1);
+    } });
+    paint(q, [[-10, -22], [0, -24.6], [10, -22], [0, -19.8]], "#4a3324", { w: 1.1, shade: 0, rim: 0.7 });
+  });
+  c.restore();
 }
 
 // ------------------------------------------------------------------ the fish
-export function drawFish(c: CanvasRenderingContext2D, sp: Species, x: number, y: number, L: number, ang: number, wig: number, light: number) {
-  const k = sp.look;
+/** The size a fish is painted at before it is scaled to L: small ones get a heavier line, so they stay readable. */
+const refOf = (L: number) => (L < 40 ? 30 : 64);
+/** A fish's tail, its root at the origin, reaching back along −x. */
+function tail(c: CanvasRenderingContext2D, sp: Species, L: number) {
+  const k = sp.look, R = refOf(L), kind = k.kind === "fish" ? k.tail : "round", hd = (k.kind === "fish" ? k.depth : 0.18) * R, pH = hd * 0.34;
+  c.save(); c.scale(L / R, L / R);
+  stamp(c, `tail-${sp.id}-${R}`, -0.36 * R, -0.36 * R, 0.42 * R, 0.72 * R, (q) => {
+    const pts: P[] = kind === "fork"
+      ? [[0, -pH], [-0.09 * R, -hd * 0.5], [-0.24 * R, -hd * 1.12], [-0.24 * R, -hd * 1.12], [-0.17 * R, -hd * 0.35], [-0.14 * R, 0], [-0.17 * R, hd * 0.35], [-0.25 * R, hd * 1.05], [-0.25 * R, hd * 1.05], [-0.09 * R, hd * 0.5], [0, pH]]
+      : [[0, -pH], [-0.1 * R, -hd * 0.72], [-0.2 * R, -hd * 0.7], [-0.25 * R, 0], [-0.2 * R, hd * 0.7], [-0.1 * R, hd * 0.72], [0, pH]];
+    paint(q, pts, k.kind === "fish" ? k.fin : k.kind === "boot" ? "#604936" : DUSK.son, { w: lineOf(R), shade: 0.035 * R, rim: 0.012 * R, sun: -1.9, inside: (r) => {
+      for (const f of [-0.75, -0.4, 0, 0.4, 0.75]) pen(r, [[-0.01 * R, f * pH], [-0.12 * R, f * hd * 0.6], [-0.23 * R, f * hd]], lineOf(R) * 0.55, "rgba(43,29,26,.45)", f);
+    } });
+  });
+  c.restore();
+}
+const lineOf = (R: number) => (R < 40 ? 0.95 : 1.2);
+export function drawFish(c: CanvasRenderingContext2D, sp: Species, x: number, y: number, L: number, ang: number, wig: number) {
+  const k = sp.look, R = refOf(L);
   c.save(); c.translate(x, y); c.rotate(ang);
-  c.lineJoin = "round"; c.lineCap = "round";
   if (k.kind === "boot") { boot(c, L, wig); c.restore(); return; }
   if (k.kind === "envelope") { envelope(c, L, wig); c.restore(); return; }
-  const lw = Math.max(1.1, L * 0.028), hd = k.depth * L, nose = 0.5 * L, ped = -0.3 * L, pH = hd * 0.32;
-  c.strokeStyle = INK; c.lineWidth = lw;
-  // the tail, swinging from the narrow stem
-  c.save(); c.translate(ped + 1, 0); c.rotate(wig * 0.55);
-  c.fillStyle = k.fin; c.beginPath();
-  if (k.tail === "fork") {
-    c.moveTo(0, -pH); c.quadraticCurveTo(-0.1 * L, -hd * 0.55, -0.22 * L, -hd * 1.1); c.quadraticCurveTo(-0.13 * L, 0, -0.22 * L, hd * 1.1); c.quadraticCurveTo(-0.1 * L, hd * 0.55, 0, pH);
-  } else {
-    c.moveTo(0, -pH); c.bezierCurveTo(-0.1 * L, -hd * 0.95, -0.24 * L, -hd * 0.85, -0.24 * L, 0); c.bezierCurveTo(-0.24 * L, hd * 0.85, -0.1 * L, hd * 0.95, 0, pH);
-  }
-  c.closePath(); c.fill(); c.stroke();
-  c.strokeStyle = "rgba(58,36,24,.35)"; c.lineWidth = lw * 0.6; c.beginPath();
-  for (const f of [-0.6, -0.2, 0.2, 0.6]) { c.moveTo(-0.02 * L, f * pH); c.lineTo(-0.18 * L, f * hd * 0.9); }
-  c.stroke();
-  c.restore();
-  // the fins on the back and underneath, behind the body
-  c.fillStyle = k.fin; c.strokeStyle = INK; c.lineWidth = lw;
-  c.beginPath();
-  if (k.dorsal === "spiny") {
-    c.moveTo(0.2 * L, -hd * 0.8);
-    for (let i = 0; i <= 8; i++) { const xx = lerp(0.18 * L, -0.24 * L, i / 8); c.lineTo(xx + 0.02 * L, -hd * (0.95 + 0.55 * Math.sin(Math.PI * (0.3 + i / 11)))); c.lineTo(xx, -hd * 0.85); }
-    c.lineTo(-0.25 * L, -pH);
-  } else if (k.dorsal === "long") {
-    c.moveTo(0.12 * L, -hd * 0.85);
-    for (let i = 0; i <= 10; i++) { const xx = lerp(0.1 * L, ped, i / 10); c.lineTo(xx, -hd * (1.35 - i * 0.03) - Math.sin(i * 1.3 + wig * 4) * hd * 0.07 - (i === 10 ? -hd * 0.3 : 0)); }
-    c.lineTo(ped, -pH);
-  } else {
-    c.moveTo(0.14 * L, -hd * 0.9); c.quadraticCurveTo(0.06 * L, -hd * 1.75, -0.04 * L, -hd * 1.6); c.quadraticCurveTo(-0.08 * L, -hd * 1.2, -0.14 * L, -hd * 0.7);
-  }
-  c.closePath(); c.fill(); c.stroke();
-  c.beginPath();
-  if (k.dorsal === "long") { c.moveTo(0.02 * L, hd * 0.85); for (let i = 0; i <= 8; i++) c.lineTo(lerp(0, ped, i / 8), hd * 1.3 + Math.sin(i * 1.4 - wig * 4) * hd * 0.07); c.lineTo(ped, pH); }
-  else { c.moveTo(-0.08 * L, hd * 0.8); c.quadraticCurveTo(-0.16 * L, hd * 1.45, -0.24 * L, hd * 1.15); c.lineTo(-0.24 * L, pH); }
-  c.closePath(); c.fill(); c.stroke();
-  // the body
-  const body = new Path2D();
-  body.moveTo(nose, hd * 0.12);
-  body.bezierCurveTo(nose, -hd * 0.85, 0.2 * L, -hd * 1.08, -0.02 * L, -hd);
-  body.bezierCurveTo(-0.18 * L, -hd * 0.92, ped + 0.05 * L, -pH * 1.5, ped, -pH);
-  body.lineTo(ped, pH);
-  body.bezierCurveTo(ped + 0.05 * L, pH * 1.6, -0.16 * L, hd, 0.02 * L, hd);
-  body.bezierCurveTo(0.24 * L, hd, nose - 0.02 * L, hd * 0.75, nose, hd * 0.12);
-  body.closePath();
-  const g = c.createLinearGradient(0, -hd, 0, hd);
-  g.addColorStop(0, k.back); g.addColorStop(0.55, mix(k.back, k.belly, 0.6)); g.addColorStop(1, k.belly);
-  c.fillStyle = g; c.fill(body);
-  c.save(); c.clip(body);
-  if (k.pattern === "bars") { c.fillStyle = "rgba(30,30,10,.28)"; for (const bx of [0.16, 0.02, -0.12, -0.24]) { c.beginPath(); c.ellipse(bx * L, -hd * 0.25, 0.035 * L, hd * 0.8, 0.1, 0, Math.PI * 2); c.fill(); } }
-  if (k.pattern === "scales") {
-    c.strokeStyle = sp.id === "vang" ? "rgba(255,250,200,.55)" : "rgba(70,36,12,.35)"; c.lineWidth = lw * 0.7;
-    const sc = 0.07 * L;
-    for (let row = -2; row <= 2; row++) for (let i = 0; i < 7; i++) {
-      const sx = 0.2 * L - i * sc + (row % 2 ? sc / 2 : 0), sy = row * sc * 0.75;
-      c.beginPath(); c.arc(sx, sy, sc * 0.55, Math.PI * 0.6, Math.PI * 1.4); c.stroke();
+  c.scale(L / R, L / R);
+  const w = lineOf(R), hd = k.depth * R, nose = 0.5 * R, ped = -0.3 * R, long = k.dorsal === "long";
+  c.save(); c.translate(ped + 1, 0); c.rotate(wig * 0.55); tail(c, sp, R); c.restore();
+  if (long) {   // the long fins ripple as it swims
+    const top: P[] = [[0.12 * R, -hd * 0.8]], low: P[] = [[0.02 * R, hd * 0.8]];
+    for (let i = 0; i <= 8; i++) {
+      top.push([lerp(0.1 * R, ped, i / 8), -hd * (1.42 - i * 0.05) - Math.sin(i * 1.3 + wig * 4) * hd * 0.08]);
+      low.push([lerp(0, ped, i / 8), hd * (1.34 - i * 0.03) + Math.sin(i * 1.4 - wig * 4) * hd * 0.08]);
     }
+    for (const f of [top, low]) { f.push([ped, 0]); c.fillStyle = k.fin; c.fill(trace(f)); nib(c, f, w * 0.85, INK, 2); }
   }
-  if (k.pattern === "blotch") { c.fillStyle = "rgba(20,26,14,.4)"; for (const [bx, by, r] of [[0.14, -0.3, 0.05], [0, 0.1, 0.06], [-0.13, -0.25, 0.05], [-0.22, 0.15, 0.04], [0.07, -0.55, 0.035]]) { c.beginPath(); c.ellipse(bx * L, by * hd * 2, r * L, r * L * 0.7, 0.4, 0, Math.PI * 2); c.fill(); } }
-  if (k.pattern === "line") { c.strokeStyle = "rgba(255,255,255,.45)"; c.lineWidth = lw * 0.8; c.beginPath(); c.moveTo(0.28 * L, -hd * 0.15); c.quadraticCurveTo(0, -hd * 0.05, ped, 0); c.stroke(); }
-  // the shine along the back, and the lanterns' light on it
-  c.fillStyle = "rgba(255,255,255,.22)"; c.beginPath(); c.ellipse(0.08 * L, -hd * 0.55, 0.26 * L, hd * 0.18, -0.05, 0, Math.PI * 2); c.fill();
-  if (light > 0) {
-    const lg = c.createLinearGradient(0, -hd, 0, hd * 0.2);
-    lg.addColorStop(0, `rgba(255,210,140,${0.35 * light})`); lg.addColorStop(1, "rgba(255,210,140,0)");
-    c.fillStyle = lg; c.fillRect(-L, -hd * 1.2, 2 * L, hd * 1.4);
-  }
+  stamp(c, `fish-${sp.id}-${R}`, -0.36 * R, -0.5 * R, 0.92 * R, R, (q) => fishBody(q, sp, R));
+  // the side fin paddles
+  c.save(); c.translate(0.19 * R, hd * 0.36); c.rotate(0.5 + Math.sin(wig * 3) * 0.25);
+  stamp(c, `side-${sp.id}-${R}`, -0.2 * R, -0.12 * R, 0.24 * R, 0.24 * R, (q) => paint(q, [[0, 0], [0, 0], [-0.08 * R, -hd * 0.24], [-0.15 * R, hd * 0.06], [-0.09 * R, hd * 0.24]], k.fin, { w: w * 0.75, shade: 0.02 * R, rim: 0.01 * R }));
   c.restore();
-  c.strokeStyle = INK; c.lineWidth = lw; c.stroke(body);
-  // the gill, the side fin, the eye, the mouth, whiskers
-  c.strokeStyle = "rgba(58,36,24,.6)"; c.lineWidth = lw * 0.8;
-  c.beginPath(); c.arc(0.42 * L, 0, hd * 0.85, Math.PI * 0.72, Math.PI * 1.25); c.stroke();
-  c.save(); c.translate(0.2 * L, hd * 0.35); c.rotate(0.5 + Math.sin(wig * 3) * 0.25);
-  c.fillStyle = k.fin; c.strokeStyle = INK; c.lineWidth = lw * 0.9;
-  c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-0.1 * L, -hd * 0.35, -0.14 * L, hd * 0.12); c.quadraticCurveTo(-0.06 * L, hd * 0.2, 0, 0); c.fill(); c.stroke();
-  c.restore();
-  const er = Math.max(1.6, L * 0.05), ex = 0.36 * L, ey = -hd * 0.28;
-  c.fillStyle = k.eye; c.strokeStyle = INK; c.lineWidth = lw * 0.8;
-  c.beginPath(); c.arc(ex, ey, er, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = "#1A1210"; c.beginPath(); c.arc(ex + er * 0.25, ey, er * 0.58, 0, Math.PI * 2); c.fill();
-  c.fillStyle = "#fff"; c.beginPath(); c.arc(ex + er * 0.45, ey - er * 0.3, er * 0.25, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = INK; c.lineWidth = lw * 0.8; c.beginPath(); c.moveTo(nose - 0.02 * L, hd * 0.15); c.quadraticCurveTo(nose - 0.05 * L, hd * 0.3, nose - 0.08 * L, hd * 0.22); c.stroke();
   if (k.barbels) {
-    c.strokeStyle = INK; c.lineWidth = Math.max(0.8, lw * 0.6);
-    const ww = Math.sin(wig * 5) * 0.04 * L;
-    c.beginPath();
-    c.moveTo(nose - 0.03 * L, hd * 0.22); c.quadraticCurveTo(nose + 0.06 * L, hd * 0.6, nose + 0.02 * L + ww, hd * (k.barbels === 4 ? 1.3 : 0.85));
-    if (k.barbels === 4) {
-      c.moveTo(nose - 0.02 * L, hd * 0.05); c.quadraticCurveTo(nose + 0.14 * L, -hd * 0.1, nose + 0.16 * L - ww, hd * 0.7);
-      c.moveTo(nose - 0.04 * L, -hd * 0.1); c.quadraticCurveTo(nose + 0.1 * L, -hd * 0.6, nose + 0.18 * L + ww, -hd * 0.3);
+    const ww = Math.sin(wig * 5) * 0.04 * R, four = k.barbels === 4;
+    pen(c, [[nose - 0.03 * R, hd * 0.26], [nose + 0.03 * R, hd * 0.6], [nose + 0.02 * R + ww, hd * (four ? 1.35 : 0.95)]], w * 0.7);
+    if (four) {
+      pen(c, [[nose - 0.02 * R, hd * 0.1], [nose + 0.1 * R, hd * 0.1], [nose + 0.16 * R - ww, hd * 0.75]], w * 0.7);
+      pen(c, [[nose - 0.05 * R, -hd * 0.2], [nose + 0.08 * R, -hd * 0.55], [nose + 0.18 * R + ww, -hd * 0.35]], w * 0.7);
     }
-    c.stroke();
   }
   c.restore();
 }
-function tailOnly(c: CanvasRenderingContext2D, sp: Species, L: number) {
-  const k = sp.look;
-  c.fillStyle = k.kind === "fish" ? k.fin : k.kind === "boot" ? "#6B4A2E" : "#D8342A"; c.strokeStyle = INK; c.lineWidth = 1.3;
-  c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-0.08 * L, -0.12 * L, -0.2 * L, -0.2 * L); c.quadraticCurveTo(-0.12 * L, -0.02 * L, -0.2 * L, 0.12 * L); c.quadraticCurveTo(-0.08 * L, 0.06 * L, 0, 0); c.fill(); c.stroke();
+/** A fish's body and still fins, nose to +x; the sun is on its back (and so on its left when it is held up). */
+function fishBody(q: C2, sp: Species, R: number) {
+  const k = sp.look, w = lineOf(R), hd = k.depth * R, nose = 0.5 * R, ped = -0.3 * R, pH = hd * 0.34, flat = k.dorsal === "long";
+  const fin = (pts: P[]) => paint(q, pts, k.fin, { w: w * 0.85, shade: 0, rim: 0.012 * R, sun: -1.7 });
+  if (k.dorsal === "spiny") {   // the perch's comb of spines
+    const comb: P[] = [[0.2 * R, -hd * 0.78]];
+    for (let i = 0; i <= 8; i++) { const xx = lerp(0.18 * R, -0.24 * R, i / 8); comb.push([xx + 0.012 * R, -hd * (0.98 + 0.5 * Math.sin(Math.PI * (0.3 + i / 11)))], [xx - 0.015 * R, -hd * (0.86 + 0.22 * Math.sin(Math.PI * (0.3 + i / 11)))]); }
+    comb.push([-0.25 * R, -pH], [0, -hd * 0.5]);
+    paint(q, comb, k.fin, { raw: true, w: w * 0.8, shade: 0, rim: 0.01 * R, sun: -1.7 });
+  } else if (k.dorsal === "peak") {
+    if (k.pattern === "scales") fin([[0.14 * R, -hd * 0.8], [0.14 * R, -hd * 0.8], [0.09 * R, -hd * 1.62], [0.09 * R, -hd * 1.62], [-0.04 * R, -hd * 1.34], [-0.17 * R, -hd * 1.16], [-0.17 * R, -hd * 1.16], [-0.16 * R, -hd * 0.6]]);   // the carp's long sail
+    else { fin([[0.14 * R, -hd * 0.8], [0.14 * R, -hd * 0.8], [0.07 * R, -hd * 1.7], [0.07 * R, -hd * 1.7], [0.02 * R, -hd * 0.8]]); fin([[-0.16 * R, -hd * 0.6], [-0.22 * R, -hd * 1.02], [-0.2 * R, -hd * 0.4]]); }   // the catfish's small one, and the little fatty fin behind it
+  }
+  if (!flat) { fin([[-0.06 * R, hd * 0.7], [-0.06 * R, hd * 0.7], [-0.16 * R, hd * 1.4], [-0.23 * R, hd * 1.15], [-0.2 * R, hd * 0.3]]); fin([[0.12 * R, hd * 0.8], [0.02 * R, hd * 1.4], [0, hd * 0.8]]); }
+  const head: P[] = flat ? [[0.43 * R, -hd * 0.5], [0.3 * R, -hd * 0.82], [0.12 * R, -hd * 0.95]] : [[0.43 * R, -hd * 0.42], [0.31 * R, -hd * 0.8], [0.13 * R, -hd * 1.04]];
+  const body: P[] = [[nose, hd * 0.12], ...head, [-0.03 * R, -hd], [-0.17 * R, -hd * 0.74], [ped, -pH], [ped, -pH], [ped, pH], [ped, pH], [-0.17 * R, hd * 0.78], [0, hd * 0.98], [0.2 * R, hd * 0.98], [0.37 * R, hd * 0.68], [0.47 * R, hd * 0.36]];
+  paint(q, body, k.back, { w, shade: 0.045 * R, rim: 0.022 * R, sun: -1.8, inside: (r) => {
+    r.fillStyle = k.belly; r.fill(trace(smooth([[nose + 1, hd * 0.1], [0.3 * R, hd * 0.05], [0.1 * R, hd * 0.24], [-0.12 * R, hd * 0.12], [ped - 1, hd * 0.02], [ped - 1, hd * 2], [nose + 1, hd * 2]])));
+    r.fillStyle = mix(k.back, k.belly, 0.45); r.fill(trace(smooth([[0.34 * R, -hd * 0.12], [0.1 * R, -hd * 0.02], [-0.14 * R, -hd * 0.06], [ped, -hd * 0.06], [ped, hd * 0.12], [-0.12 * R, hd * 0.2], [0.1 * R, hd * 0.34], [0.32 * R, hd * 0.16]])));
+    if (k.pattern === "bars") for (const bx of [0.17, 0.08, -0.01, -0.1, -0.19]) pen(r, [[(bx + 0.015) * R, -hd * 1.1], [bx * R, -hd * 0.3], [(bx + 0.012) * R, hd * 0.55]], 0.04 * R, "rgba(34,30,22,.36)", bx * 9);
+    if (k.pattern === "scales") {
+      r.strokeStyle = sp.id === "vang" ? "rgba(255,236,176,.75)" : "rgba(58,32,20,.5)"; r.lineWidth = w * 0.55;
+      const sc = 0.068 * R;
+      for (let row = -3; row <= 3; row++) for (let i = 0; i < 8; i++) { r.beginPath(); r.arc(0.22 * R - i * sc + (row % 2 ? sc / 2 : 0), row * sc * 0.78, sc * 0.56, Math.PI * 0.62, Math.PI * 1.38); r.stroke(); }
+    }
+    if (k.pattern === "blotch") {
+      r.fillStyle = "rgba(20,18,16,.5)";
+      for (const [bx, by, s] of [[0.16, -0.5, 0.045], [0.06, -0.15, 0.055], [-0.04, -0.55, 0.045], [-0.12, -0.1, 0.05], [-0.22, -0.2, 0.04]]) r.fill(trace(smooth([[(bx - s) * R, by * hd], [bx * R, (by - 0.42) * hd], [(bx + s) * R, (by + 0.1) * hd], [(bx - 0.01) * R, (by + 0.55) * hd]])));
+    }
+    if (k.pattern === "line") pen(r, [[0.28 * R, -hd * 0.2], [0, -hd * 0.08], [ped, 0]], w * 0.8, "rgba(246,240,226,.7)");
+    dry(r, -0.26 * R, -hd * 0.8, 0.6 * R, hd * 0.8, k.depth * 90, 4, "rgba(255,226,170,.5)", 0.02);
+  } });
+  // the gill, the eye, the mouth
+  pen(q, [[0.3 * R, -hd * 0.62], [0.24 * R, -hd * 0.05], [0.29 * R, hd * 0.6]], w * 0.9);
+  const ex = 0.38 * R, ey = -hd * 0.22, er = Math.max(1.05, R * 0.026);
+  dab(q, ex, ey, er * 1.5, er * 1.4, k.eye); dab(q, ex + er * 0.2, ey, er * 0.85, er * 0.85, DUSK.ink);
+  pen(q, [[ex - er * 1.6, ey - er], [ex, ey - er * 1.7], [ex + er * 1.6, ey - er * 0.8]], w * 0.55);
+  pen(q, [[nose - 0.005 * R, hd * 0.18], [nose - 0.05 * R, hd * 0.3], [nose - (flat ? 0.12 : 0.08) * R, hd * 0.24]], w * 0.8);
 }
 function boot(c: CanvasRenderingContext2D, L: number, wig: number) {
-  // an old rubber boot, toe forward, with a strand of river weed
+  // an old boot, toe forward, patched, with a strand of river weed
   const u = L / 44;
   c.scale(u, u); c.rotate(-0.15);
-  c.lineWidth = 1.6; c.strokeStyle = INK;
-  const g = c.createLinearGradient(0, -18, 0, 12);
-  g.addColorStop(0, "#7A5A3A"); g.addColorStop(1, "#4A3220");
-  c.fillStyle = g;
-  c.beginPath(); c.moveTo(-16, -20); c.lineTo(-2, -20); c.lineTo(-1, -2); c.quadraticCurveTo(14, -4, 21, 4); c.quadraticCurveTo(23, 9, 18, 10); c.lineTo(-17, 10); c.quadraticCurveTo(-19, -4, -16, -20); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#2E241C"; c.beginPath(); c.roundRect(-18, 8, 40, 5, 2); c.fill(); c.stroke();
-  c.fillStyle = "#3A2A1A"; c.beginPath(); c.ellipse(-9, -20, 7.5, 2.4, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = "#A8784A"; c.beginPath(); c.roundRect(-14, -8, 8, 7, 1.5); c.fill(); c.stroke();   // a patch
-  c.strokeStyle = "#E8DCC0"; c.lineWidth = 1.1; c.beginPath(); c.moveTo(2, -3); c.lineTo(7, -6); c.moveTo(6, -1); c.lineTo(10, -4); c.stroke();
-  c.strokeStyle = "#5AA05A"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-4, -20); c.quadraticCurveTo(0, -10 + wig * 6, -6, -2 + wig * 8); c.stroke();
-  c.fillStyle = "rgba(160,210,255,.8)"; c.beginPath(); c.ellipse(19, 12 + Math.abs(wig) * 4, 1.3, 1.9, 0, 0, Math.PI * 2); c.fill();
+  stamp(c, "boot", -22, -26, 48, 42, (q) => {
+    paint(q, [[-16, -20], [-16, -20], [-2.4, -20.6], [-2.4, -20.6], [-1.6, -10], [0, -3], [10, -2.4], [19, 2], [21, 8], [18, 10], [-16.6, 10], [-17.6, -4]], "#5f4a38", { w: 1.2, shade: 4, rim: 1.2, inside: (r) => {
+      dry(r, -16, -18, 30, 26, 6, 7, "rgba(206,168,124,.42)", 0.3);
+      pen(r, [[-6, -8], [-1, -3], [-2, 4]], 0.9, "rgba(24,16,16,.6)"); pen(r, [[8, -2], [7, 4], [10, 9]], 0.8, "rgba(24,16,16,.5)");
+    } });
+    paint(q, [[-17.6, 9], [2, 9.6], [21, 8.4], [21.6, 11.6], [2, 12.8], [-18, 12.4]], "#33272a", { w: 1, shade: 0, rim: 0.7 });
+    paint(q, [[-16, -20], [-9, -22], [-2.4, -20.4], [-9, -18.6]], "#2c2226", { w: 0.9, shade: 0, rim: 0.4 });
+    paint(q, rough(-14, -8, 7.4, 6.6, 3, 0.7), "#97734f", { raw: true, w: 0.8, shade: 1.2, rim: 0.5 });
+    for (const [x, y] of [[2, -2.6], [6, -1.8]]) pen(q, [[x, y], [x + 2.4, y - 2.6], [x + 4.6, y - 2.8]], 0.8, DUSK.paperDk);
+  });
+  pen(c, [[-4, -20], [-1, -10 + wig * 6], [-6, -2 + wig * 8]], 1.6, "#5d7348");
+  dab(c, 19, 13 + Math.abs(wig) * 4, 0.9, 1.6, "rgba(206,214,214,.8)");
 }
 function envelope(c: CanvasRenderingContext2D, L: number, wig: number) {
-  // a red lì xì envelope, a little bent from the water, gold trim and a gold seal
-  const w = L * 0.62, h = L * 0.9;
-  c.rotate(Math.PI / 2 + wig * 0.15);
-  const g = c.createLinearGradient(-w / 2, 0, w / 2, 0);
-  g.addColorStop(0, "#B81F1A"); g.addColorStop(0.5, "#E5392C"); g.addColorStop(1, "#A81A16");
-  c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 1.5;
-  c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 2.5); c.fill(); c.stroke();
-  c.strokeStyle = "#F2C14E"; c.lineWidth = 1.2; c.beginPath(); c.roundRect(-w / 2 + 2.5, -h / 2 + 2.5, w - 5, h - 5, 1.5); c.stroke();
-  c.beginPath(); c.moveTo(-w / 2 + 2.5, -h / 2 + 3); c.lineTo(0, -h / 2 + h * 0.3); c.lineTo(w / 2 - 2.5, -h / 2 + 3); c.stroke();
-  c.fillStyle = "#F2C14E"; c.strokeStyle = INK; c.lineWidth = 1;
-  c.beginPath(); c.arc(0, h * 0.08, w * 0.26, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.fillStyle = "#B81F1A"; c.font = `800 ${Math.round(w * 0.3)}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Lộc", 0, h * 0.09);
+  // a red lì xì envelope, a little bent from the water, a gold line and a gold seal
+  c.rotate(Math.PI / 2 + wig * 0.15); c.scale(L / 50, L / 50);
+  stamp(c, "envelope", -19, -26, 38, 52, (q) => {
+    paint(q, rough(-15.5, -22.5, 31, 45, 6, 0.9), "#ab3d2e", { raw: true, w: 1.1, shade: 4, rim: 1, inside: (r) => dry(r, -15, -22, 30, 44, 8, 8, "rgba(240,150,100,.3)", 0.4) });
+    pen(q, [[-15, -21], [-6, -14], [0, -9], [0, -9], [7, -14.5], [15, -21]], 0.9, "#e0b05a");
+    paint(q, oval(0, 4, 8, 8, 9), DUSK.gold, { w: 0.8, shade: 2, rim: 0.7 });
+    q.fillStyle = DUSK.sonDk; q.font = `800 9px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText("Lộc", 0, 4.4);
+  });
 }
 
-// ------------------------------------------------------------------ the UI: the power bar, the reel meter, the card, words
+// ------------------------------------------------------------------ the UI: the power gauge, the reel meter, the card, words
 function powerBar(c: CanvasRenderingContext2D, p: number, t: number) {
   const x = CX + 66, y = CY - 98, w = 104, h = 14;
-  plaque(c, x - 10, y - 9, w + 20, h + 18, 9);
-  c.save(); c.beginPath(); c.roundRect(x, y, w, h, h / 2); c.clip();
-  c.fillStyle = "#1E1424"; c.fillRect(x, y, w, h);
-  const g = c.createLinearGradient(x, 0, x + w, 0);
-  g.addColorStop(0, "#E8533B"); g.addColorStop(0.5, "#F2C14E"); g.addColorStop(0.88, "#7EE58C"); g.addColorStop(1, "#B8FFB0");
-  c.fillStyle = g; c.fillRect(x, y, w * p, h);
-  c.fillStyle = "rgba(255,255,255,.28)"; c.fillRect(x, y + 1, w * p, h * 0.35);
-  c.fillStyle = `rgba(255,255,220,${p > 0.9 ? 0.35 + Math.sin(t * 30) * 0.2 : 0.12})`; c.fillRect(x + w * 0.9, y, w * 0.1, h);
+  stamp(c, "powerBoard", x - 14, y - 12, w + 28, h + 24, (q) => { board(q, x - 11, y - 8, w + 22, h + 16, 5); paint(q, rough(x, y, w, h, 2, 0.7), "#2a2028", { raw: true, w: 1.1, shade: 0, rim: 0 }); });
+  // the whole stripe of paint, shown as far as the power has come
+  c.save(); c.beginPath(); c.rect(x, y, w * p, h); c.clip();
+  stamp(c, "powerPaint", x, y, w, h, (q) => {
+    const bands: [number, number, string][] = [[0, 0.36, "#a94a34"], [0.33, 0.68, "#c98a3a"], [0.65, 0.92, "#a59a48"], [0.9, 1, "#7f9447"]];
+    for (const [a, b, col] of bands) { q.fillStyle = col; q.fill(trace(rough(x + 1.5 + a * (w - 3), y + 1.8, (b - a) * (w - 3), h - 3.6, a * 9, 1.3))); }
+    dry(q, x, y + 1, w, h - 2, 3, 6, "rgba(255,232,186,.45)", 0);
+  });
   c.restore();
-  c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.roundRect(x, y, w, h, h / 2); c.stroke();
-  c.strokeStyle = "rgba(58,36,24,.6)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x + w * 0.9, y + 2); c.lineTo(x + w * 0.9, y + h - 2); c.stroke();
-  if (p > 0.9) star(c, x + w + 2, y + h / 2, 5 + Math.sin(t * 20), "#FFF6C8");
+  pen(c, [[x + w * 0.9, y - 1], [x + w * 0.9 + 0.4, y + h + 1]], 1.2, DUSK.cream);
+  if (p > 0.9) { const s = 1 + Math.sin(t * 20) * 0.16; c.save(); c.translate(x + w + 2, y + h / 2); c.scale(s, s); stamp(c, "mai", -8, -8, 16, 16, (q) => blossom(q, 0, 0, 6.5, DUSK.gold)); c.restore(); }
 }
 function meter(c: CanvasRenderingContext2D, r: Reel, sp: Species, k: number, t: number, held: boolean) {
-  const e = easeBack(k), dx = (1 - e) * 90;
+  const e = easeBack(k), dx = (1 - e) * 90, { x, y, w, h } = FRAME, T = TRACK, G = GAUGE;
   c.save();
   c.globalAlpha = clamp01(k * 1.6);
   c.translate(dx, 0);
-  const { x, y, w, h } = FRAME;
-  plaque(c, x, y, w, h, 12);
-  // the cap: an old gold coin with a square hole, on a red tassel knot
-  c.fillStyle = "#C2261E"; c.strokeStyle = INK; c.lineWidth = 1.2;
-  c.beginPath(); c.moveTo(x + w / 2 - 7, y + 6); c.lineTo(x + w / 2 + 7, y + 6); c.lineTo(x + w / 2, y + 13); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#F2C14E"; c.lineWidth = 1.5;
-  c.beginPath(); c.arc(x + w / 2, y + 1, 9.5, 0, Math.PI * 2); c.fill(); c.stroke();
-  c.strokeStyle = "rgba(120,70,20,.6)"; c.lineWidth = 1; c.beginPath(); c.arc(x + w / 2, y + 1, 6.8, 0, Math.PI * 2); c.stroke();
-  c.fillStyle = "#4A2E1A"; c.strokeStyle = INK; c.beginPath(); c.rect(x + w / 2 - 2.6, y - 1.6, 5.2, 5.2); c.fill(); c.stroke();
-  // the track: under the water, weeds at the bottom, bubbles rising
-  const T = TRACK;
-  c.save(); c.beginPath(); c.roundRect(T.x, T.y, T.w, T.h, 6); c.clip();
-  const wg = c.createLinearGradient(0, T.y, 0, T.y + T.h);
-  wg.addColorStop(0, "#2B5C84"); wg.addColorStop(1, "#0E2440");
-  c.fillStyle = wg; c.fillRect(T.x, T.y, T.w, T.h);
-  c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(T.x + 3, T.y, 5, T.h);
-  c.strokeStyle = "#3D7A4A"; c.lineWidth = 2;
-  for (let i = 0; i < 4; i++) {
-    const bx = T.x + 5 + i * 8; c.beginPath(); c.moveTo(bx, T.y + T.h);
+  stamp(c, "reelFrame", x - 4, y - 12, w + 8, h + 18, (q) => {
+    board(q, x, y, w, h, 7);
+    // an old coin on a red cord at the top
+    pen(q, [[x + w / 2 - 3, y + 7], [x + w / 2 - 6, y + 12]], 1.6, DUSK.son); pen(q, [[x + w / 2 + 3, y + 7], [x + w / 2 + 5, y + 12.6]], 1.6, DUSK.son);
+    paint(q, oval(x + w / 2, y + 1, 8.4, 8.4, 10), "#b98a42", { w: 1, shade: 2.4, rim: 0.9 });
+    paint(q, rough(x + w / 2 - 2.4, y - 1.4, 4.8, 4.8, 1, 0.3), "#3a2a22", { raw: true, w: 0.6, shade: 0, rim: 0 });
+    // the river in a cut window, deeper toward the bottom
+    paint(q, rough(T.x, T.y, T.w, T.h, 11, 0.8), "#3f5a6b", { raw: true, w: 1.2, shade: 0, rim: 0, inside: (z) => {
+      z.fillStyle = "rgba(42,39,66,.42)"; for (const u of [0.34, 0.68]) z.fill(trace(smooth([[T.x - 6, T.y + T.h * u], [T.x + T.w * 0.4, T.y + T.h * u + 6], [T.x + T.w + 6, T.y + T.h * u - 4], [T.x + T.w + 6, T.y + T.h + 20], [T.x - 6, T.y + T.h + 20]])));
+      dry(z, T.x, T.y, T.w, T.h, 5, 26, "rgba(214,206,206,.3)", 0.04);
+    } });
+    paint(q, rough(G.x, G.y, G.w, G.h, 13, 0.6), "#2a2028", { raw: true, w: 1, shade: 0, rim: 0 });
+  });
+  c.save(); c.beginPath(); c.rect(T.x + 1, T.y + 1, T.w - 2, T.h - 2); c.clip();
+  c.strokeStyle = "#5d7348";
+  for (let i = 0; i < 4; i++) {   // weeds at the bottom
+    const bx = T.x + 5 + i * 8; c.lineWidth = 1 + (i % 2) * 0.8; c.beginPath(); c.moveTo(bx, T.y + T.h);
     c.quadraticCurveTo(bx + Math.sin(t * 2 + i) * 4, T.y + T.h - 14, bx + Math.sin(t * 2.4 + i) * 3, T.y + T.h - 22 - (i % 2) * 8); c.stroke();
   }
-  for (let i = 0; i < 6; i++) {
+  c.strokeStyle = "rgba(226,220,210,.45)"; c.lineWidth = 0.8;
+  for (let i = 0; i < 6; i++) {   // bubbles rising
     const by = T.y + T.h - ((t * 26 + i * 53) % T.h), bx = T.x + 6 + ((i * 11) % (T.w - 12)) + Math.sin(t * 3 + i) * 2;
-    c.strokeStyle = "rgba(200,230,255,.35)"; c.lineWidth = 1; c.beginPath(); c.arc(bx, by, 1.6 + (i % 3) * 0.6, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(bx, by, 1.4 + (i % 3) * 0.5, 0.4, 4.6); c.stroke();
   }
-  // the catch bar
-  const by = T.y + T.h - r.bar - TUNE.bar;
-  const bgr = c.createLinearGradient(T.x, 0, T.x + T.w, 0);
-  bgr.addColorStop(0, r.inside ? "rgba(110,235,120,.75)" : "rgba(90,190,100,.5)"); bgr.addColorStop(0.5, r.inside ? "rgba(170,255,170,.8)" : "rgba(130,220,140,.55)"); bgr.addColorStop(1, r.inside ? "rgba(90,210,100,.75)" : "rgba(80,170,90,.5)");
-  c.fillStyle = bgr; c.beginPath(); c.roundRect(T.x + 2, by, T.w - 4, TUNE.bar, 5); c.fill();
-  c.strokeStyle = r.inside ? "#E8FFD8" : "rgba(220,255,210,.7)"; c.lineWidth = 2; c.stroke();
-  c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(T.x + 6, by + 3, 3, TUNE.bar - 6);
+  // the catch bar: a wash of leaf green, fuller with the fish in it
+  c.translate(T.x + 2, T.y + T.h - r.bar - TUNE.bar);
+  const B = TUNE.bar, bw = T.w - 4;
+  stamp(c, r.inside ? "barIn" : "barOut", -1, -1, bw + 2, B + 2, (q) => {
+    paint(q, rough(0.6, 0.6, bw - 1.2, B - 1.2, 4, 0.8), r.inside ? "rgba(146,168,82,.86)" : "rgba(110,130,72,.66)", { raw: true, w: 1, shade: 2, rim: 1, inside: (z) => dry(z, 0, 2, bw, B - 4, 7, 12, r.inside ? "rgba(246,234,190,.6)" : "rgba(226,220,180,.35)", 0.05) });
+    for (const yy of [1.6, B - 1.6]) pen(q, [[1, yy], [bw / 2, yy + 0.4], [bw - 1, yy]], 1.6, r.inside ? DUSK.cream : DUSK.paperDk, yy);
+  });
   c.restore();
-  c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.roundRect(T.x, T.y, T.w, T.h, 6); c.stroke();
   // the fish
-  const fyy = T.y + T.h - r.fy, jit = (r.inside ? 0 : Math.sin(t * 40) * 1.2);
-  if (r.inside) { c.fillStyle = "rgba(255,255,200,.25)"; c.beginPath(); c.arc(T.x + T.w / 2, fyy, 15, 0, Math.PI * 2); c.fill(); }
-  drawFish(c, sp, T.x + T.w / 2 + jit, fyy, 30, r.fv > 40 ? -0.35 : r.fv < -40 ? 0.35 : 0, Math.sin(t * 18) * 0.5, 0);
-  // the gauge
-  const G = GAUGE;
-  c.fillStyle = "#1E1424"; c.beginPath(); c.roundRect(G.x, G.y, G.w, G.h, 4); c.fill();
-  const ph = G.h * r.prog, low = r.prog < 0.25;
-  const col = r.prog < 0.33 ? mix("#E8533B", "#F2C14E", r.prog / 0.33) : mix("#F2C14E", "#7EE58C", (r.prog - 0.33) / 0.67);
-  c.fillStyle = low && Math.sin(t * 22) > 0 ? "#FF7A5A" : col;
-  c.beginPath(); c.roundRect(G.x + 1.5, G.y + G.h - ph, G.w - 3, ph, 3); c.fill();
-  c.fillStyle = "rgba(255,255,255,.3)"; c.fillRect(G.x + 2.5, G.y + G.h - ph + 1, 2, Math.max(0, ph - 2));
-  c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.roundRect(G.x, G.y, G.w, G.h, 4); c.stroke();
+  const jit = r.inside ? 0 : Math.sin(t * 40) * 1.2;
+  drawFish(c, sp, T.x + T.w / 2 + jit, T.y + T.h - r.fy, 30, r.fv > 40 ? -0.35 : r.fv < -40 ? 0.35 : 0, Math.sin(t * 18) * 0.5);
+  // the catch gauge beside it
+  const ph = (G.h - 2) * r.prog, low = r.prog < 0.25, top = G.y + G.h - 1 - ph;
+  const col = r.prog < 0.33 ? mix("#b04a34", "#d09a42", r.prog / 0.33) : mix("#d09a42", "#8fa24e", (r.prog - 0.33) / 0.67);
+  if (ph > 0) {
+    c.fillStyle = low && Math.sin(t * 22) > 0 ? "#dd7a58" : col;
+    c.beginPath(); c.moveTo(G.x + 1.4, top + 1); c.lineTo(G.x + G.w * 0.55, top); c.lineTo(G.x + G.w - 1.4, top + 0.8); c.lineTo(G.x + G.w - 1.6, G.y + G.h - 1.4); c.lineTo(G.x + 1.6, G.y + G.h - 1); c.closePath(); c.fill();
+    c.fillStyle = "rgba(58,44,88,.28)"; c.fillRect(G.x + G.w * 0.62, top + 1, G.w * 0.38 - 1.6, Math.max(0, ph - 1));
+  }
   // a hold cue under the meter
-  label(c, held ? "▲" : "△", x + w / 2, y + h + 1, 13, held ? "#8CF29A" : "#FFE08A");
+  words(c, held ? "▲" : "△", x + w / 2, y + h + 1, 13, held ? "#c3cf86" : "#e7c983");
   c.restore();
 }
 function card(c: CanvasRenderingContext2D, sp: Species, cm: number, pts: number, st: number, t: number) {
+  // a sheet of dó paper under a red cloth band: the catch in a little painted river, its names, its size, the points
   const k = clamp01((st - 0.12) / 0.3), out = clamp01((st - 2.15) / 0.25);
   if (k <= 0) return;
-  const cx = 282, cy = 148, w = 236, h = 136, s = easeBack(k) * (1 - out * 0.15);
+  const w = 236, h = 136, s = easeBack(k) * (1 - out * 0.15), mx = -w / 2 + 56, my = 10, mr = 40, tx = 46, rare = sp.rare === true, fish = sp.look.kind === "fish";
   c.save();
   c.globalAlpha = 1 - out;
-  c.translate(cx, cy); c.scale(s, s);
-  plaque(c, -w / 2, -h / 2, w, h, 14);
-  // the ribbon across the top
-  c.fillStyle = "#C2261E"; c.strokeStyle = INK; c.lineWidth = 1.6;
-  c.beginPath(); c.moveTo(-w / 2 + 18, -h / 2 - 12); c.lineTo(w / 2 - 18, -h / 2 - 12); c.lineTo(w / 2 - 8, -h / 2 + 2); c.lineTo(w / 2 - 18, -h / 2 + 14); c.lineTo(-w / 2 + 18, -h / 2 + 14); c.lineTo(-w / 2 + 8, -h / 2 + 2); c.closePath(); c.fill(); c.stroke();
-  c.strokeStyle = "#F2C14E"; c.lineWidth = 1; c.beginPath(); c.moveTo(-w / 2 + 20, -h / 2 - 8); c.lineTo(w / 2 - 20, -h / 2 - 8); c.moveTo(-w / 2 + 20, h * 0 - h / 2 + 10); c.lineTo(w / 2 - 20, -h / 2 + 10); c.stroke();
-  label(c, sp.look.kind === "fish" ? "Bắt được! · Caught!" : "Ơ kìa… · Huh!", 0, -h / 2 + 1, 15, "#FFE08A");
-  // the catch in a round window of river light, rays turning behind it
-  const mx = -w / 2 + 56, my = 10, mr = 40;
-  c.save(); c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.clip();
-  const rg = c.createRadialGradient(mx, my, 4, mx, my, mr);
-  rg.addColorStop(0, sp.rare ? "#5A4A7A" : "#2F5C84"); rg.addColorStop(1, "#13284A");
-  c.fillStyle = rg; c.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
-  c.fillStyle = sp.rare ? "rgba(255,214,110,.28)" : "rgba(255,240,200,.12)";
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + t * 0.6; c.beginPath(); c.moveTo(mx, my); c.arc(mx, my, mr, a, a + 0.22); c.closePath(); c.fill(); }
-  c.restore();
-  c.strokeStyle = "#F2C14E"; c.lineWidth = 2.5; c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.stroke();
-  c.strokeStyle = INK; c.lineWidth = 1.2; c.beginPath(); c.arc(mx, my, mr + 1.8, 0, Math.PI * 2); c.stroke();
-  drawFish(c, sp, mx, my + 2, sp.look.kind === "fish" ? 66 : 50, sp.look.kind === "fish" ? -0.25 : 0, Math.sin(t * 9) * 0.3, 0.6);
-  // the names, the size, the points
-  const tx = 46;
-  fitLabel(c, sp.vi, tx, -28, 21, "#FFE08A", 128);
-  c.font = `600 12px Inter, system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillStyle = "#F3E6C8"; c.fillText(sp.en, tx, -7);
-  const sub = sp.note ?? `${cm} cm`;
-  c.font = `600 ${sp.note ? 10.5 : 13}px Inter, system-ui, sans-serif`;
-  const sw = Math.min(128, c.measureText(sub).width + 16);
-  c.fillStyle = "rgba(20,12,24,.45)"; c.beginPath(); c.roundRect(tx - sw / 2, 6, sw, 18, 9); c.fill();
-  c.fillStyle = "#DDEBFF"; c.fillText(sub, tx, 15.5, 124);
+  c.translate(282, 148); c.scale(s, s);
+  stamp(c, `card-${rare}-${fish}`, -w / 2 - 6, -h / 2 - 18, w + 12, h + 28, (q) => {
+    paint(q, rough(-w / 2, -h / 2, w, h, 9, 2), DUSK.paper, { raw: true, w: 1.2, shade: 4, rim: 0, inside: (r) => {
+      dry(r, -w / 2, -h / 2, w, h, 3, 16, "rgba(168,126,76,.34)", 0.03); dry(r, -w / 2, -h / 2, w, h, 21, 12, "rgba(255,250,232,.6)", -0.04);
+    } });
+    paint(q, [[-w / 2 + 12, -h / 2 - 12], [0, -h / 2 - 13.4], [w / 2 - 12, -h / 2 - 12], [w / 2 - 12, -h / 2 - 12], [w / 2 - 19, -h / 2 + 1], [w / 2 - 19, -h / 2 + 1], [w / 2 - 11, -h / 2 + 14], [w / 2 - 11, -h / 2 + 14], [0, -h / 2 + 12.6], [-w / 2 + 11, -h / 2 + 14], [-w / 2 + 11, -h / 2 + 14], [-w / 2 + 19, -h / 2 + 1], [-w / 2 + 19, -h / 2 + 1], [-w / 2 + 12, -h / 2 - 12]], DUSK.son,
+      { w: 1.1, shade: 3, rim: 1, inside: (r) => dry(r, -w / 2, -h / 2 - 12, w, 26, 6, 7, "rgba(240,150,100,.32)", 0.01) });
+    words(q, fish ? "Bắt được! · Caught!" : "Ơ kìa… · Huh!", 0, -h / 2 + 1, 15, DUSK.cream);
+    paint(q, oval(mx, my, mr, mr * 0.97, 14), rare ? "#6b4f63" : "#48636f", { w: 1.4, shade: 5, rim: 0, inside: (r) => {
+      r.fillStyle = rare ? "rgba(227,174,75,.5)" : "rgba(222,176,126,.42)"; r.fill(trace(smooth([[mx - mr, my - 12], [mx - 8, my - 18], [mx + mr, my - 14], [mx + mr, my - mr - 9], [mx - mr, my - mr - 9]])));
+      dry(r, mx - mr, my - mr * 0.6, mr * 2, mr * 1.5, 12, 14, "rgba(246,226,190,.45)", 0.02);
+    } });
+    pen(q, [[tx - 46, 26], [tx, 27], [tx + 46, 25.6]], 0.9, "rgba(116,40,32,.7)");
+    if (rare) {   // a gold cloth tag under the window
+      q.save(); q.translate(mx, my + mr + 1); q.rotate(-0.06);
+      paint(q, rough(-37, -9, 74, 18, 5, 1), DUSK.gold, { raw: true, w: 1, shade: 1.6, rim: 0.7 });
+      q.font = `800 12px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = "#5a1d18"; q.fillText("Hiếm! · Rare", 0, 1);
+      q.restore();
+    }
+  });
+  drawFish(c, sp, mx, my + 2, fish ? 66 : 50, fish ? -0.25 : 0, Math.sin(t * 9) * 0.3);
+  c.textAlign = "center"; c.textBaseline = "middle";
+  c.font = `800 21px ${DISPLAY}`; c.fillStyle = DUSK.sonDk; c.fillText(sp.vi, tx, -28, 128);
+  c.font = `600 12px ${BODY}`; c.fillStyle = "#553823"; c.fillText(sp.en, tx, -8, 128);
+  c.font = `600 ${sp.note ? 10.5 : 13}px ${BODY}`; c.fillStyle = INK; c.fillText(sp.note ?? `${cm} cm`, tx, 14, 128);
   const pk = clamp01((st - 0.35) / 0.25), ps = 1 + 0.5 * (1 - easeOut(pk));
-  if (pk > 0) { c.save(); c.translate(tx, 44); c.scale(ps, ps); label(c, `+${pts}`, 0, 0, 28, "#8CF29A", pk); c.restore(); }
-  if (sp.rare) {   // a gold tag under the window
-    c.save(); c.translate(mx, my + mr + 2); c.rotate(-0.06);
-    c.fillStyle = "#F2C14E"; c.strokeStyle = INK; c.lineWidth = 1.4;
-    c.beginPath(); c.roundRect(-36, -9, 72, 18, 5); c.fill(); c.stroke();
-    c.font = `800 12px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#A8231B"; c.fillText("Hiếm! · Rare", 0, 1);
-    c.restore();
-  }
+  if (pk > 0) { c.save(); c.translate(tx, 46); c.scale(ps, ps); c.globalAlpha *= pk; c.font = `800 28px ${DISPLAY}`; c.fillStyle = "#3d4d27"; c.fillText(`+${pts}`, 0, 0); c.restore(); }
   c.restore();
 }
 function hint(c: CanvasRenderingContext2D, state: State, t: number, st: number) {
@@ -1305,70 +1021,27 @@ function hint(c: CanvasRenderingContext2D, state: State, t: number, st: number) 
     : state === "reel" ? "Hold to lift the bar · keep the fish in it"
     : state === "show" && st > 0.7 ? "Tap to fish again"
     : "";
-  if (!s) return;
-  c.font = `800 14px ${FONT}`;
-  const w = c.measureText(s).width + 26, x = state === "reel" ? 172 : S / 2, y = 400;
-  const a = state === "bite" ? 1 : 0.92;
-  c.globalAlpha = a;
-  c.fillStyle = "rgba(20,12,24,.62)"; c.beginPath(); c.roundRect(x - w / 2, y - 12, w, 24, 12); c.fill();
-  c.strokeStyle = "rgba(242,193,78,.55)"; c.lineWidth = 1.2; c.stroke();
-  c.globalAlpha = 1;
-  label(c, s, x, y + 1, 14, state === "bite" ? (Math.sin(t * 25) > 0 ? "#FFFFFF" : "#FFE08A") : "#FFE08A");
+  if (s) note(c, s, state === "reel" ? 172 : S / 2, 400, 14, state === "bite" && Math.sin(t * 25) <= 0 ? "#f0c877" : DUSK.cream);
 }
 function exclaim(c: CanvasRenderingContext2D, x: number, y: number, st: number, rare: boolean) {
-  // "!": a gold burst popping up over the float
+  // "!": a loaded brush set down hard over the float
   const k = easeBack(st / 0.18), s = k * (1 + Math.sin(st * 30) * 0.05);
   c.save(); c.translate(x, y - (1 - k) * 8); c.scale(s, s);
-  c.fillStyle = rare ? "#FFF0A0" : "#FFD54A"; c.strokeStyle = INK; c.lineWidth = 2;
-  c.beginPath();
-  for (let i = 0; i < 20; i++) { const a = -Math.PI / 2 + i / 20 * Math.PI * 2, r = i % 2 ? 12 : 17; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-  c.closePath(); c.fill(); c.stroke();
-  c.font = `800 26px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#C2261E"; c.fillText("!", 0, 2);
+  stamp(c, `bang${rare}`, -22, -22, 44, 44, (q) => {
+    paint(q, [[-15, -4], [-10, -13], [1, -16.4], [12, -12], [16.4, -2], [13, 9], [5, 13], [7, 18], [7, 18], [0, 14.6], [-9, 12.6], [-15, 6]], rare ? DUSK.gold : DUSK.son, { w: 1.1, shade: 3.4, rim: 1, inside: (r) => dry(r, -15, -15, 30, 28, 4, 6, "rgba(255,226,170,.42)", 0.2) });
+    q.font = `800 26px ${DISPLAY}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = rare ? "#5a1d18" : DUSK.cream; q.fillText("!", 0, 0);
+  });
   c.restore();
 }
-function plaque(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  c.fillStyle = "rgba(0,0,0,.35)"; c.beginPath(); c.roundRect(x + 2, y + 4, w, h, r); c.fill();
-  const wood = c.createLinearGradient(0, y, 0, y + h);
-  wood.addColorStop(0, "#7A5232"); wood.addColorStop(1, "#4A2E1A");
-  c.fillStyle = wood; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill();
-  c.strokeStyle = "rgba(30,16,8,.25)"; c.lineWidth = 1;
-  c.beginPath(); for (let yy = y + 9; yy < y + h - 4; yy += 11) { c.moveTo(x + 6, yy); c.quadraticCurveTo(x + w / 2, yy + 2, x + w - 6, yy - 1); } c.stroke();
-  c.strokeStyle = "#F2C14E"; c.lineWidth = 2; c.beginPath(); c.roundRect(x, y, w, h, r); c.stroke();
-  c.strokeStyle = INK; c.lineWidth = 1; c.beginPath(); c.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, r + 1.5); c.stroke();
-  c.fillStyle = "#F2C14E"; for (const [nx, ny] of [[x + 6, y + 6], [x + w - 6, y + 6], [x + 6, y + h - 6], [x + w - 6, y + h - 6]]) { c.beginPath(); c.arc(nx, ny, 1.8, 0, Math.PI * 2); c.fill(); }
-}
-function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  c.fillStyle = color; c.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-  c.closePath(); c.fill();
-}
-function sparkle(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+/** A torn scrap of gold paper turning in the air. */
+function fleck(c: CanvasRenderingContext2D, x: number, y: number, r: number, turn: number) {
   if (r <= 0.2) return;
-  c.fillStyle = color; c.beginPath();
-  c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r);
-  c.fill();
-}
-function label(c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, alpha = 1) {
-  c.save();
-  c.globalAlpha = Math.max(0, alpha);
-  c.font = `800 ${size}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.lineJoin = "round"; c.strokeStyle = INK; c.lineWidth = Math.max(3, size * 0.22); c.strokeText(s, x, y);
-  c.fillStyle = color; c.fillText(s, x, y);
-  c.restore();
-}
-function fitLabel(c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, maxW: number) {
-  c.font = `800 ${size}px ${FONT}`;
-  const w = c.measureText(s).width;
-  label(c, s, x, y, w > maxW ? size * maxW / w : size, color);
+  const ax = Math.cos(turn) * r, ay = Math.sin(turn) * r;
+  c.fillStyle = DUSK.gold; c.beginPath(); c.moveTo(x - ax, y - ay); c.lineTo(x + ay * 0.5, y - ax * 0.5); c.lineTo(x + ax, y + ay); c.lineTo(x - ay * 0.4, y + ax * 0.4); c.closePath(); c.fill();
 }
 function mix(a: string, b: string, k: number) {
   k = clamp01(k);
   const p = (s: string, i: number) => parseInt(s.slice(1 + i * 2, 3 + i * 2), 16);
   const ch = (i: number) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, "0");
   return `#${ch(0)}${ch(1)}${ch(2)}`;
-}
-/** A small seeded random (mulberry32), so the still decor comes out the same every time. */
-function mulberry(seed: number) {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 }

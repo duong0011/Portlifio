@@ -5,6 +5,7 @@
 // whole field (a modal dialog: the pointer lock lets go as for any dialog); Esc, M, a tap or ✕ closes it.
 // Canvas 2D only: the field is drawn once into an image; the pins are redrawn at most 15 times a second.
 import { CANAL, HILL, HUB, GATE, PIER, POND, type XZ } from "./layout.ts";
+import { DISPLAY, DUSK } from "../game/dusk.ts";
 import { edgeClamp, toMap, type MapSpot, type SpotKind } from "./mapSpots.ts";
 
 /** The field drawn: x from X0 to X1, z from Z0 (across the river) to Z1 (behind the gate), K px per metre. */
@@ -14,13 +15,12 @@ export const MAP_VIEW = 60;
 const HZ = 15;
 
 export const KIND_COLOR: Record<SpotKind, string> = {
-  game: "#f2a33a", rest: "#aab3dd", food: "#ffd23f", craft: "#8fd16a", lantern: "#e0554a", fair: "#f28fb0",
+  game: DUSK.orange, rest: "#a79fc4", food: DUSK.gold, craft: "#9fae62", lantern: DUSK.son, fair: "#d99a94",
 };
 const KIND_NAME: Record<SpotKind, string> = {
   game: "Trò chơi", rest: "Nghỉ chân", food: "Ẩm thực", craft: "Làm Tết", lantern: "Hoa đăng", fair: "Gian hội chợ",
 };
-const WOOD = "#2e1709";
-const FONT = "'Baloo 2', ui-rounded, system-ui, sans-serif";
+const DONE = "#6f6559";
 
 export interface MinimapOpts {
   bankZ(x: number): number;
@@ -42,28 +42,28 @@ function drawBase(o: MinimapOpts) {
   const g = c.getContext("2d")!;
   const X = (x: number) => (x - X0) * K, Y = (z: number) => (z - Z0) * K;
   // grass, a little lighter in a few soft patches
-  g.fillStyle = "#3f5a34"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = DUSK.leafDk; g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 40; i++) {
     const x = ((i * 977) % 186) + X0, z = ((i * 613) % 80) + Z0 + 3, r = 5 + ((i * 37) % 9);
-    g.fillStyle = "rgba(120,160,90,.10)"; g.beginPath(); g.arc(X(x), Y(z), r * K, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(150,150,86,.12)"; g.beginPath(); g.arc(X(x), Y(z), r * K, 0, Math.PI * 2); g.fill();
   }
   const water = (path: () => void) => {
-    g.fillStyle = "#2c5b80"; g.beginPath(); path(); g.fill();
-    g.strokeStyle = "rgba(170,210,240,.55)"; g.lineWidth = 2; g.stroke();
+    g.fillStyle = DUSK.water; g.beginPath(); path(); g.fill();
+    g.strokeStyle = "rgba(43,29,26,.6)"; g.lineWidth = 2; g.stroke();
   };
   // the promenade along the bank, then the river beyond it
-  g.fillStyle = "#9c8566"; g.beginPath();
+  g.fillStyle = "#a08a6a"; g.beginPath();
   for (let x = X0; x <= X1; x += 2) g.lineTo(X(x), Y(o.bankZ(x) + 5));
   for (let x = X1; x >= X0; x -= 2) g.lineTo(X(x), Y(o.bankZ(x)));
   g.closePath(); g.fill();
   water(() => { g.moveTo(X(X0), 0); for (let x = X0; x <= X1; x += 2) g.lineTo(X(x), Y(o.bankZ(x))); g.lineTo(X(X1), 0); g.closePath(); });
   // ripples
-  g.strokeStyle = "rgba(170,210,240,.22)"; g.lineWidth = 1.5;
+  g.strokeStyle = "rgba(246,234,208,.2)"; g.lineWidth = 1.5;
   for (let z = Z0 + 4; z < -58; z += 5) for (let x = X0 + ((z * 7) % 13); x < X1; x += 26) { g.beginPath(); g.moveTo(X(x), Y(z)); g.lineTo(X(x + 6), Y(z)); g.stroke(); }
   // the canal into the market, the promenade's bridge over its mouth and the footbridge across it
   water(() => g.rect(X(CANAL.x0), Y(o.bankZ((CANAL.x0 + CANAL.x1) / 2)), (CANAL.x1 - CANAL.x0) * K, (CANAL.south - o.bankZ((CANAL.x0 + CANAL.x1) / 2)) * K));
-  g.fillStyle = "#9c8566"; g.fillRect(X(CANAL.x0 - 1), Y(o.bankZ(CANAL.x0) + 1), (CANAL.x1 - CANAL.x0 + 2) * K, 4 * K);
-  g.fillStyle = "#8a5a2c"; g.strokeStyle = WOOD; g.lineWidth = 2;
+  g.fillStyle = "#a08a6a"; g.fillRect(X(CANAL.x0 - 1), Y(o.bankZ(CANAL.x0) + 1), (CANAL.x1 - CANAL.x0 + 2) * K, 4 * K);
+  g.fillStyle = DUSK.wood; g.strokeStyle = DUSK.ink; g.lineWidth = 2;
   g.fillRect(X(CANAL.x0 - 1), Y(CANAL.bridgeZ - CANAL.bridgeHalf), (CANAL.x1 - CANAL.x0 + 2) * K, CANAL.bridgeHalf * 2 * K);
   g.strokeRect(X(CANAL.x0 - 1), Y(CANAL.bridgeZ - CANAL.bridgeHalf), (CANAL.x1 - CANAL.x0 + 2) * K, CANAL.bridgeHalf * 2 * K);
   // the pier into the river
@@ -72,12 +72,12 @@ function drawBase(o: MinimapOpts) {
   g.strokeRect(X(-PIER.half), Y(b0 - PIER.length), PIER.half * 2 * K, PIER.length * K);
   // the pond and the hill
   water(() => g.arc(X(POND.c[0]), Y(POND.c[1]), POND.r * K, 0, Math.PI * 2));
-  g.fillStyle = "#56784a"; g.beginPath(); g.arc(X(HILL.c[0]), Y(HILL.c[1]), HILL.r * K, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = "rgba(30,50,20,.45)"; g.lineWidth = 2;
+  g.fillStyle = DUSK.leaf; g.beginPath(); g.arc(X(HILL.c[0]), Y(HILL.c[1]), HILL.r * K, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = DUSK.inkSoft; g.lineWidth = 2;
   for (const r of [HILL.r, HILL.r * 0.6]) { g.beginPath(); g.arc(X(HILL.c[0]), Y(HILL.c[1]), r * K, 0, Math.PI * 2); g.stroke(); }
   // the dirt paths: a darker edge under, the path over (round ends join them)
   g.lineCap = "round";
-  for (const [pass, col, pad] of [[0, "#6e4a28", 1.4], [1, "#b98a55", 0]] as const) {
+  for (const [pass, col, pad] of [[0, DUSK.woodDk, 1.4], [1, DUSK.woodHi, 0]] as const) {
     g.strokeStyle = col; g.fillStyle = col;
     for (const [ax, az, bx, bz, w] of o.paths) {
       if (ax === bx && az === bz) { if (w > 2 * HUB.r - 0.1) continue; g.beginPath(); g.arc(X(ax), Y(az), (w / 2) * K + pad, 0, Math.PI * 2); g.fill(); continue; }
@@ -86,15 +86,15 @@ function drawBase(o: MinimapOpts) {
     void pass;
   }
   // Sân Đình: the brick courtyard, its stone circle, Cây Nêu
-  g.fillStyle = "#c98f5e"; g.strokeStyle = WOOD; g.lineWidth = 3;
+  g.fillStyle = DUSK.paperDk; g.strokeStyle = DUSK.ink; g.lineWidth = 2;
   g.beginPath(); g.arc(X(HUB.c[0]), Y(HUB.c[1]), HUB.r * K, 0, Math.PI * 2); g.fill(); g.stroke();
-  g.strokeStyle = "rgba(240,220,180,.55)"; g.lineWidth = 2;
+  g.strokeStyle = DUSK.inkSoft; g.lineWidth = 2;
   g.beginPath(); g.arc(X(HUB.c[0]), Y(HUB.c[1]), (HUB.r - 1.5) * K, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = "#ffd23f"; g.beginPath(); g.arc(X(HUB.c[0]), Y(HUB.c[1]), 0.9 * K, 0, Math.PI * 2); g.fill();
+  g.fillStyle = DUSK.son; g.beginPath(); g.arc(X(HUB.c[0]), Y(HUB.c[1]), 0.9 * K, 0, Math.PI * 2); g.fill();
   // the gate
-  g.strokeStyle = "#c8322b"; g.lineWidth = 1.2 * K; g.beginPath(); g.moveTo(X(-GATE.half), Y(GATE.z)); g.lineTo(X(GATE.half), Y(GATE.z)); g.stroke();
+  g.strokeStyle = DUSK.son; g.lineWidth = 1.2 * K; g.beginPath(); g.moveTo(X(-GATE.half), Y(GATE.z)); g.lineTo(X(GATE.half), Y(GATE.z)); g.stroke();
   // stalls and other big things in the way, as small wooden blocks
-  g.fillStyle = "#6b3f1f"; g.strokeStyle = WOOD; g.lineWidth = 1.5;
+  g.fillStyle = DUSK.woodDk; g.strokeStyle = DUSK.ink; g.lineWidth = 1.2;
   for (const ob of o.obstacles) {
     if (ob.r < 0.45 || ob.z < o.bankZ(ob.x) + 2) continue;
     const r = ob.r * K;
@@ -138,29 +138,26 @@ export function createMinimap(o: MinimapOpts) {
     if (s.state === "now") {
       // a gentle pulse: a gold ring swelling out and fading
       const u = (t * 0.7) % 1;
-      g.strokeStyle = `rgba(255,210,63,${0.85 * (1 - u)})`; g.lineWidth = r * 0.45;
+      g.strokeStyle = `rgba(246,234,208,${0.85 * (1 - u)})`; g.lineWidth = r * 0.35;
       g.beginPath(); g.arc(px, py, r * (1.2 + u * 1.3), 0, Math.PI * 2); g.stroke();
     }
     if (s.state === "later") g.globalAlpha = 0.6;
-    g.fillStyle = s.state === "done" ? "#8b857a" : KIND_COLOR[s.kind];
-    g.strokeStyle = WOOD; g.lineWidth = Math.max(1.5, r * 0.32);
+    g.fillStyle = s.state === "done" ? DONE : KIND_COLOR[s.kind];
+    g.strokeStyle = DUSK.ink; g.lineWidth = Math.max(1.2, r * 0.2);
     if (s.state === "later") g.setLineDash([r * 0.45, r * 0.35]);
     g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2); g.fill(); g.stroke();
     g.setLineDash([]);
     if (s.state === "done") {
-      g.strokeStyle = "#fff3d6"; g.lineWidth = r * 0.34; g.lineCap = "round"; g.lineJoin = "round";
+      g.strokeStyle = DUSK.cream; g.lineWidth = r * 0.3; g.lineCap = "round"; g.lineJoin = "round";
       g.beginPath(); g.moveTo(px - r * 0.45, py); g.lineTo(px - r * 0.1, py + r * 0.38); g.lineTo(px + r * 0.5, py - r * 0.4); g.stroke();
-    } else {
-      // a highlight, as on the HUD's buttons
-      g.fillStyle = "rgba(255,255,255,.45)"; g.beginPath(); g.arc(px - r * 0.3, py - r * 0.32, r * 0.3, 0, Math.PI * 2); g.fill();
     }
     g.restore();
   }
   function arrow(g: CanvasRenderingContext2D, px: number, py: number, yaw: number, r: number) {
-    // the player: a cream arrowhead with a wooden outline, the way they face ((sin yaw, cos yaw) on x and z; z is down here)
+    // the player: a cream arrowhead with an ink line, the way they face ((sin yaw, cos yaw) on x and z; z is down here)
     const a = Math.atan2(Math.cos(yaw), Math.sin(yaw));
     g.save(); g.translate(px, py); g.rotate(a);
-    g.fillStyle = "#fff3d6"; g.strokeStyle = WOOD; g.lineWidth = r * 0.28; g.lineJoin = "round";
+    g.fillStyle = DUSK.cream; g.strokeStyle = DUSK.ink; g.lineWidth = r * 0.2; g.lineJoin = "round";
     g.beginPath(); g.moveTo(r * 1.15, 0); g.lineTo(-r * 0.75, r * 0.78); g.lineTo(-r * 0.35, 0); g.lineTo(-r * 0.75, -r * 0.78); g.closePath();
     g.fill(); g.stroke();
     g.restore();
@@ -169,7 +166,7 @@ export function createMinimap(o: MinimapOpts) {
     const css = mini.clientWidth || 1, d = dpr(), W = Math.round(css * d);
     if (mini.width !== W) { mini.width = W; mini.height = W; }
     const g = mini.getContext("2d")!, p = o.player(), s = W / MAP_VIEW, c: XZ = [p.x, p.z];
-    g.fillStyle = "#26301f"; g.fillRect(0, 0, W, W);
+    g.fillStyle = DUSK.leafDk; g.fillRect(0, 0, W, W);
     const sw = MAP_VIEW * K;
     g.drawImage(base!, (p.x - X0) * K - sw / 2, (p.z - Z0) * K - sw / 2, sw, sw, 0, 0, W, W);
     pinsMini = [];
@@ -182,9 +179,9 @@ export function createMinimap(o: MinimapOpts) {
       if (sp.state === "done") continue;
       // off the view: a small pointer on the edge, the way to it
       g.save(); g.translate(e.x, e.y); g.rotate(e.a);
-      if (sp.state === "now") { g.fillStyle = `rgba(255,210,63,${0.5 + 0.5 * Math.sin(t * 4.4)})`; g.beginPath(); g.arc(0, 0, r * 1.25, 0, Math.PI * 2); g.fill(); }
+      if (sp.state === "now") { g.fillStyle = `rgba(246,234,208,${0.5 + 0.5 * Math.sin(t * 4.4)})`; g.beginPath(); g.arc(0, 0, r * 1.25, 0, Math.PI * 2); g.fill(); }
       g.globalAlpha = sp.state === "later" ? 0.6 : 1;
-      g.fillStyle = KIND_COLOR[sp.kind]; g.strokeStyle = WOOD; g.lineWidth = 1.6 * d; g.lineJoin = "round";
+      g.fillStyle = KIND_COLOR[sp.kind]; g.strokeStyle = DUSK.ink; g.lineWidth = 1.3 * d; g.lineJoin = "round";
       g.beginPath(); g.moveTo(r * 0.95, 0); g.lineTo(-r * 0.6, r * 0.7); g.lineTo(-r * 0.6, -r * 0.7); g.closePath(); g.fill(); g.stroke();
       g.restore();
       pinsMini.push({ s: sp, x: e.x / d, y: e.y / d, edge: true });
@@ -201,7 +198,7 @@ export function createMinimap(o: MinimapOpts) {
     pinsBig = [];
     for (const sp of spots) { const [px, py] = P(sp.at); pin(g, sp, px, py, r, t); pinsBig.push({ s: sp, x: px / d, y: py / d }); }
     // labels: beside each pin, the first free place of right, left, above, below (none over another label or a pin)
-    g.font = `800 ${11.5 * d}px ${FONT}`; g.textBaseline = "middle";
+    g.font = `800 ${13.5 * d}px ${DISPLAY}`; g.textBaseline = "middle";
     const taken: [number, number, number, number][] = pinsBig.map((q) => [q.x * d - r, q.y * d - r, q.x * d + r, q.y * d + r]);
     const hit = (b: [number, number, number, number]) => b[0] < 0 || b[2] > W || b[1] < 0 || b[3] > H || taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
     const order = [...pinsBig].sort((a, b) => (a.s.state === "done" ? 1 : 0) - (b.s.state === "done" ? 1 : 0));
@@ -211,9 +208,9 @@ export function createMinimap(o: MinimapOpts) {
       const at = tries.map(([lx, ly]) => [lx, ly, lx + tw, ly + th] as [number, number, number, number]).find((b) => !hit(b));
       if (!at) continue;
       taken.push(at);
-      g.fillStyle = q.s.state === "done" ? "rgba(46,23,9,.62)" : "rgba(46,23,9,.86)";
-      g.beginPath(); g.roundRect(at[0], at[1], tw, th, 5 * d); g.fill();
-      g.fillStyle = q.s.state === "done" ? "#d9cbb0" : q.s.state === "now" ? "#ffd23f" : "#fff3d6";
+      g.fillStyle = q.s.state === "done" ? "rgba(43,29,26,.78)" : "rgba(43,29,26,.86)";
+      g.beginPath(); g.roundRect(at[0], at[1], tw, th, 2 * d); g.fill();
+      g.fillStyle = q.s.state === "done" ? DUSK.paperDk : q.s.state === "now" ? DUSK.gold : DUSK.cream;
       g.fillText(text, at[0] + 4 * d, at[1] + th / 2 + 0.5 * d);
     }
     const p = o.player(), [ax, ay] = P([p.x, p.z]);

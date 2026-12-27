@@ -3,6 +3,7 @@
 // the drum; coins on the rim are bonus points. Any score completes, goldAt or more gives the star frame's gold trim.
 // The dialog blocks the player's keys (player.ts skips input while a dialog is open). Esc or ✕ before the run ends
 // cancels it.
+import { DUSK, note, varnish } from "../game/dusk.ts";
 import { createDartBoard } from "./dartBoard.ts";
 import { sfx } from "../game/sound.js";
 
@@ -56,12 +57,10 @@ export function openDarts(hooks: DartsHooks, opts: { assist?: boolean; best?: nu
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
     game.update(dt);
     game.draw(g);
+    varnish(g, S, S);
     if (finished) {
-      g.fillStyle = "rgba(10,10,14,.6)"; g.fillRect(0, S / 2 - 40, S, 80);
-      g.fillStyle = "#ffd86b"; g.font = "800 32px 'Baloo 2',system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic";
-      g.fillText(`${score} điểm`, S / 2, S / 2 + 4);
-      g.font = "600 13px Inter,sans-serif"; g.fillStyle = "#f4ead2";
-      g.fillText(score >= opts.goldAt ? "Viền vàng cho khung Ngôi sao!" : "Được khung Ngôi sao cho hoa đăng.", S / 2, S / 2 + 26);
+      note(g, `${score} điểm`, S / 2, S / 2 - 16, 34, DUSK.gold);
+      note(g, score >= opts.goldAt ? "Viền vàng cho khung Ngôi sao!" : "Được khung Ngôi sao cho hoa đăng.", S / 2, S / 2 + 32, 15);
     }
     $(".score").textContent = `Điểm: ${score}`;
     $(".left").textContent = info;

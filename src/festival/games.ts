@@ -7,10 +7,13 @@
 // and the 14/14 postcard. Rules live in rules.ts and kits.ts.
 import { dragKit, throwKit, type P2 } from "./kits.ts";
 import { sfx } from "../game/sound.js";
+import { DISPLAY, DUSK, backdrop, blossom, bottle, gauge, hoop, note, plate, varnish, words } from "../game/dusk.ts";
+import { paint, pen, smooth, typeReady } from "../game/inkwork.ts";
+import { branch, bud, chalkGuide, drawLantern2D, flowerBasket, inkstone, letterSlip, strokes, vase, wrapFolds, wrapLayer, wrapMat, wrapParcel, writingBrush, writtenWord } from "./crafts.ts";
 import {
   BRANCH_SPOTS, FLOWERS, LOTO, RING_PEGS, RINGS, WORDS, WRAP_NAME, WRAP_ORDER, WRAP_SQUARE, WRAP_TIES, brushGuide,
   ARROWS, DRUM, comboScore, danceDone, danceKey, danceRow, danceState, danceStrike, danceUpdate, drumBeat, drumMeasureLen,
-  DANCE_WINDOW, lotoCall, lotoKinh, lotoMark, lotoRound, lotoScore, lotoState, partName, placeBlossom, ringLanding, ringScoreAt,
+  DANCE_WINDOW, lotoCall, lotoKinh, lotoMark, lotoRound, lotoScore, lotoState, placeBlossom, ringLanding, ringScoreAt,
   ringWobble, wrapAdd, wrapNext, wrapState, type Arrow, type DanceJudge, type WrapItem,
 } from "./rules.ts";
 import type { LanternState } from "./save.ts";
@@ -34,7 +37,7 @@ dialog.fest-game{width:min(480px,94vw)}
 .fest-game canvas{display:block;width:100%;height:auto;touch-action:none;outline:none;background:#2b2f40}
 .fest-game .bar{display:flex;justify-content:space-between;gap:8px;min-height:18px}
 .fest-game .row{display:flex;flex-wrap:wrap;justify-content:center}
-.fest-game .row[hidden]{display:none}
+.fest-game .row[hidden],.fest-game .bar[hidden]{display:none}
 .fest-game .card{display:grid;grid-template-columns:repeat(5,1fr)}
 .fest-game .card button.shake{animation:festShake .25s}
 @keyframes festShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
@@ -45,7 +48,7 @@ dialog.fest-game{width:min(480px,94vw)}
 let styleRefs = 0, styleEl: HTMLStyleElement | null = null;
 
 /** The shell every game sits in. */
-function shell(id: string, title: string, help: string, hooks: GameHooks, canvas: { w: number; h: number } | null) {
+function shell(id: string, title: string, help: string, hooks: GameHooks, canvas: { w: number; h: number } | null, still = false) {
   if (!styleRefs++) { styleEl = document.createElement("style"); styleEl.textContent = css; document.head.appendChild(styleEl); }
   const dlg = document.createElement("dialog"); dlg.id = id; dlg.className = "fest-game";
   const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.setAttribute("aria-label", "Đóng"); x.textContent = "✕";
@@ -54,7 +57,7 @@ function shell(id: string, title: string, help: string, hooks: GameHooks, canvas
   const body = document.createElement("div");
   dlg.append(x, h, p, body);
   let cv: HTMLCanvasElement | null = null;
-  if (canvas) { cv = document.createElement("canvas"); cv.width = canvas.w; cv.height = canvas.h; cv.tabIndex = 0; cv.style.aspectRatio = `${canvas.w}/${canvas.h}`; body.appendChild(cv); }
+  if (canvas) { cv = document.createElement("canvas"); const dpr = Math.min(devicePixelRatio || 1, 2); cv.width = canvas.w * dpr; cv.height = canvas.h * dpr; cv.getContext("2d")!.scale(dpr, dpr); cv.tabIndex = 0; cv.style.aspectRatio = `${canvas.w}/${canvas.h}`; body.appendChild(cv); }
   const bar = document.createElement("div"); bar.className = "bar";
   const status = [0, 1, 2].map(() => bar.appendChild(document.createElement("span")));
   const end = document.createElement("div"); end.className = "row"; end.hidden = true;
@@ -70,7 +73,7 @@ function shell(id: string, title: string, help: string, hooks: GameHooks, canvas
     cancelAnimationFrame(raf); hooks.onClose(finished); dlg.remove();
     if (!--styleRefs) styleEl?.remove();
   });
-  const loop = () => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; frame?.(dt); raf = requestAnimationFrame(loop); };
+  const loop = () => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; frame?.(dt); bar.hidden = status.every((s) => !s.textContent); if (canvas && !still) varnish(cv!.getContext("2d")!, canvas.w, canvas.h); raf = requestAnimationFrame(loop); };
   return {
     dlg, body, cv, g: cv?.getContext("2d") ?? null, status, button,
     get finished() { return finished; },
@@ -90,15 +93,7 @@ function shell(id: string, title: string, help: string, hooks: GameHooks, canvas
 }
 type Shell = ReturnType<typeof shell>;
 
-const GOLD = "#ffd86b", CREAM = "#f4ead2", MUTED = "#cbbf9f", RED = "#b5352b";
-const text = (g: CanvasRenderingContext2D, s: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = "center") => {
-  g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = "middle"; g.fillText(s, x, y);
-};
-const dashed = (g: CanvasRenderingContext2D, pts: P2[], W: number, H: number, color = "rgba(255,216,107,.55)", width = 3) => {
-  g.save(); g.setLineDash([8, 8]); g.strokeStyle = color; g.lineWidth = width; g.lineCap = "round";
-  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); g.stroke(); g.restore();
-};
-
+const GOLD = DUSK.gold, CREAM = DUSK.cream;
 /**
  * A drag (trace) step on a canvas: pointer strokes feed the kit; holding Space traces along the guide by itself.
  * Returns the kit and the ink (stroke points) to draw.
@@ -131,11 +126,6 @@ function traceInput(sh: Shell, guide: () => P2[], opts: { tol: number; assist?: 
     traceAll() { const gd = guide(); kit.start(gd[0]); for (let i = 1; i < gd.length; i++) for (let s = 1; s <= 12; s++) { const u = s / 12; kit.move([gd[i - 1][0] + (gd[i][0] - gd[i - 1][0]) * u, gd[i - 1][1] + (gd[i][1] - gd[i - 1][1]) * u]); } kit.end(); check(); },
   };
 }
-const drawInk = (g: CanvasRenderingContext2D, ink: P2[][], W: number, H: number, color: string, width: number) => {
-  g.save(); g.strokeStyle = color; g.lineWidth = width; g.lineCap = "round"; g.lineJoin = "round";
-  for (const s of ink) { if (s.length < 2) continue; g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); g.stroke(); }
-  g.restore();
-};
 
 // ============================================================ A04 Ném vòng
 export function openRings(hooks: GameHooks, opts: GameOpts) {
@@ -165,37 +155,31 @@ export function openRings(hooks: GameHooks, opts: GameOpts) {
   sh.onReplay(() => { kit = throwKit({ period: RINGS.period, assist: opts.assist }); throws = []; });
   sh.start((dt) => {
     t += dt; kit.update(dt);
-    g.fillStyle = "#1d1a24"; g.fillRect(0, 0, W, H);
-    // the table
-    const a = proj(-1.15, 0), b = proj(1.15, 0), c = proj(1.15, 1.05), d = proj(-1.15, 1.05);
-    g.fillStyle = "#5a3a22"; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.lineTo(d.x, d.y); g.fill();
-    g.strokeStyle = "#e8b64a"; g.lineWidth = 2; g.stroke();
-    // bottles, back to front
+    backdrop(g, "rings_table", W, H);
+    // bottles, back to front; a ring over one goes behind its neck and round in front
     for (const [i, p] of [...RING_PEGS.entries()].sort((u, v) => v[1].d - u[1].d)) {
-      const q = proj(p.x, p.d), s = q.k;
-      g.fillStyle = ["#2f8a5c", "#2f6f86", "#8e2820"][Math.round((p.pts - 10) / 10)];
-      g.fillRect(q.x - 9 * s, q.y - 46 * s, 18 * s, 40 * s); g.fillRect(q.x - 3.5 * s, q.y - 62 * s, 7 * s, 18 * s);
-      text(g, String(p.pts), q.x, q.y - 26 * s, `700 ${Math.round(11 * s + 2)}px Inter`, CREAM);
-      for (const r of throws) if (r.ringer && ringScoreAt(r, opts.assist).peg === i && t - r.t0 > 0.45) {
-        g.strokeStyle = GOLD; g.lineWidth = 4 * s; g.beginPath(); g.ellipse(q.x, q.y - 14 * s, 16 * s, 6 * s, 0, 0, Math.PI * 2); g.stroke();
-      }
+      const q = proj(p.x, p.d), s = q.k, on = throws.some((r) => r.ringer && ringScoreAt(r, opts.assist).peg === i && t - r.t0 > 0.45);
+      if (on) hoop(g, q.x, q.y - 20 * s, 18 * s, 7 * s, 4 * s, DUSK.ochre, "back");
+      bottle(g, q.x, q.y - 4 * s, s * 1.08, [DUSK.leaf, DUSK.indigo, DUSK.son][Math.round((p.pts - 10) / 10)]);
+      if (on) hoop(g, q.x, q.y - 20 * s, 18 * s, 7 * s, 4 * s, DUSK.ochre, "front");
+      words(g, String(p.pts), q.x, q.y - 25 * s, Math.round(12 * s + 2), CREAM);
     }
     // rings on the table (and the one in the air)
     for (const r of throws) {
-      const u = Math.min(1, (t - r.t0) / 0.45), q = proj(r.x * u + aimX * 0 * (1 - u), r.d * u), lift = Math.sin(Math.PI * u) * 70;
+      const u = Math.min(1, (t - r.t0) / 0.45), q = proj(r.x * u, r.d * u), lift = Math.sin(Math.PI * u) * 70;
       if (r.ringer && u >= 1) continue;
-      g.strokeStyle = r.pts ? GOLD : "#e88fa0"; g.lineWidth = 4 * q.k; g.beginPath(); g.ellipse(q.x, q.y - lift - 4, 16 * q.k, 6 * q.k, 0, 0, Math.PI * 2); g.stroke();
+      hoop(g, q.x, q.y - lift - 4, 16 * q.k, 6 * q.k, 3.6 * q.k, r.pts || u < 1 ? DUSK.ochre : DUSK.woodHi);
     }
     if (!sh.finished && throws.length < RINGS.count) {
-      // aim: a dotted line from the hand
+      // aim: a chalk line from the hand
       const from = proj(aimX * 0.3, -0.12), to = proj(aimX, 0.9);
-      g.save(); g.setLineDash([4, 6]); g.strokeStyle = "rgba(90,209,255,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(from.x, from.y); g.lineTo(to.x, to.y); g.stroke(); g.restore();
-      const p = kit.power; g.fillStyle = "#3a2f22"; g.fillRect(60, H - 26, W - 120, 10); g.fillStyle = GOLD; g.fillRect(60, H - 26, (W - 120) * p, 10);
-      text(g, kit.charging ? "Thả để ném: lực càng mạnh vòng bay càng xa" : "Giữ để nạp lực", W / 2, H - 38, "600 12px Inter", MUTED);
+      for (let i = 0; i < 17; i++) { const u = i / 17, v = u + 0.028, x = (k: number) => from.x + (to.x - from.x) * k, y = (k: number) => from.y + (to.y - from.y) * k; pen(g, [[x(u), y(u)], [x((u + v) / 2) + 0.4, y((u + v) / 2)], [x(v), y(v)]], 3.4 * (1 - u * 0.45), CREAM, i); }
+      paint(g, smooth([[from.x, from.y - 3], [from.x + 5, from.y + 3], [from.x, from.y + 7], [from.x - 5, from.y + 3]]), CREAM, { raw: true, w: 1, shade: 1.4, rim: 0 });
+      note(g, kit.charging ? "Thả để ném: lực càng mạnh vòng bay càng xa" : "Giữ để nạp lực", W / 2, H - 42, 13);
+      gauge(g, 60, H - 25, W - 120, 13, kit.power, kit.power > 0.8 ? DUSK.son : GOLD);
     } else if (sh.finished) {
-      g.fillStyle = "rgba(10,10,14,.6)"; g.fillRect(0, H / 2 - 36, W, 72);
-      text(g, `${total()} điểm`, W / 2, H / 2 - 6, "800 30px 'Baloo 2',system-ui,sans-serif", GOLD);
-      text(g, total() >= (opts.goldAt ?? 90) ? "Viền vàng cho khung Cá chép!" : "Được khung Cá chép cho hoa đăng.", W / 2, H / 2 + 22, "600 13px Inter", CREAM);
+      note(g, `${total()} điểm`, W / 2, H / 2 - 16, 32, GOLD);
+      note(g, total() >= (opts.goldAt ?? 90) ? "Viền vàng cho khung Cá chép!" : "Được khung Cá chép cho hoa đăng.", W / 2, H / 2 + 28, 15);
     }
     sh.status[0].textContent = `Điểm: ${total()}`; sh.status[1].textContent = `Vòng: ${RINGS.count - throws.length}`;
     sh.status[2].textContent = opts.best != null ? `Kỷ lục: ${Math.max(opts.best, sh.finished ? total() : 0)}` : "";
@@ -205,7 +189,8 @@ export function openRings(hooks: GameHooks, opts: GameOpts) {
 }
 
 // ============================================================ A11 Trống múa lân
-const ARROW_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.6 21.4 12.2h-5.7v9.2H8.3v-9.2H2.6z"/></svg>`;
+// a brushed arrow (up; the CSS turns it): the ink, a little heavier here and there, the fill, a dry stroke of light
+const ARROW_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="k" d="M12.1.9C15 4 18.9 8.1 23 12.6 20.9 13.9 18.4 13.3 16.9 13.5 16.6 16.2 17.2 19.2 16.5 22.4 13.4 23 10.3 22.1 7.2 22.7 6.9 19.3 7.6 16.3 7.3 13.4 5.2 13.2 3.2 13.8.9 12.5 4.3 8.8 8.5 5.2 12.1.9Z"/><path class="f" d="M12.3 2.7C14.6 5.2 17.9 8.6 21.1 12.1 19.4 12.7 17.3 12.1 15.7 12.4 15.4 15.3 16 18.3 15.4 21.1 13.1 21.7 10.7 21 8.4 21.5 8.1 18.5 8.8 15.4 8.4 12.3 6.5 12 4.5 12.6 2.8 11.9 5.9 8.9 9.3 6.1 12.3 2.7Z"/><path class="d" d="M6.6 10.3C8.3 8.5 10 7 11.8 5.2M10.2 13.5C10.4 15.5 10 17.3 10.2 19.2"/></svg>`;
 const ARROW_NAME: Record<Arrow, string> = { left: "trái", up: "lên", right: "phải", down: "xuống" };
 const KEY_ARROW: Record<string, Arrow> = { ArrowLeft: "left", ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", KeyA: "left", KeyW: "up", KeyD: "right", KeyS: "down" };
 const JUDGE_TEXT: Record<DanceJudge, string> = { perfect: "Perfect", great: "Great", cool: "Cool", bad: "Bad", miss: "Miss" };
@@ -420,24 +405,23 @@ export function openWrap(hooks: GameHooks, opts: GameOpts) {
   refresh();
   sh.start((dt) => {
     tr.update(dt); shake = Math.max(0, shake - dt);
-    g.fillStyle = "#1d1a24"; g.fillRect(0, 0, W, H);
-    const ox = Math.sin(shake * 60) * shake * 12;
-    // the leaves (a green square) and what is on them, layer by layer
-    g.fillStyle = "#2f7a3c"; g.fillRect(W * 0.12 + ox, H * 0.12, W * 0.76, H * 0.76);
-    const layers = WRAP_ORDER.slice(0, s.filled), col: Record<WrapItem, string> = { la: "#3f9a4c", gao: "#f2efe2", dau: "#e8c34a", thit: "#c46a5a" };
-    layers.forEach((it, i) => { const inset = 0.16 + i * 0.035; g.fillStyle = col[it]; g.fillRect(W * inset + ox, H * inset, W * (1 - 2 * inset), H * (1 - 2 * inset)); });
+    backdrop(g, "table", W, H);
+    // the ties, the dong leaves and what is on them, layer by layer; then the folded parcel
+    g.save(); g.translate(Math.sin(shake * 60) * shake * 12, 0);
+    const filling = s.stage === "fill" || s.stage === "fold";
+    if (filling) { wrapMat(g); WRAP_ORDER.slice(0, s.filled).forEach((it, i) => wrapLayer(g, it, i)); if (s.stage === "fold") wrapFolds(g, tr.kit.coverage / 0.85); }
+    else wrapParcel(g, s.stage === "done" ? 2 : Math.min(1, s.tie));
+    g.restore();
     if (s.stage === "fill") {
       const next = WRAP_ORDER[s.filled];
-      text(g, `Tiếp theo: ${WRAP_NAME[next]} (${s.filled + 1}/${WRAP_ORDER.length})`, W / 2, 22, "700 14px Inter", GOLD);
+      note(g, `Tiếp theo: ${WRAP_NAME[next]} (${s.filled + 1}/${WRAP_ORDER.length})`, W / 2, 22, 15, GOLD);
     } else if (s.stage !== "done") {
-      dashed(g, guide(), W, H, "rgba(255,216,107,.8)", 4);
-      drawInk(g, tr.ink, W, H, "#e9d9a8", 6);
-      text(g, s.stage === "fold" ? "Gấp lá: vẽ theo khung vuông" : `Buộc lạt ${s.tie + 1}/2: vẽ theo đường kẻ`, W / 2, 22, "700 14px Inter", GOLD);
-      g.fillStyle = "#3a2f22"; g.fillRect(40, H - 16, W - 80, 6); g.fillStyle = GOLD; g.fillRect(40, H - 16, (W - 80) * tr.kit.coverage / 0.85, 6);
+      chalkGuide(g, guide(), W, H, DUSK.ink, 8); chalkGuide(g, guide(), W, H, CREAM, 5);
+      strokes(g, tr.ink, W, H, DUSK.ink, 9.5); strokes(g, tr.ink, W, H, "#d9c58c", 6.5);
+      note(g, s.stage === "fold" ? "Gấp lá: vẽ theo khung vuông" : `Buộc lạt ${s.tie + 1}/2: vẽ theo đường kẻ`, W / 2, 22, 15, GOLD);
+      gauge(g, 40, H - 20, W - 80, 11, tr.kit.coverage / 0.85);
     } else {
-      g.strokeStyle = "#e9d9a8"; g.lineWidth = 5; g.strokeRect(W * 0.2, H * 0.2, W * 0.6, H * 0.6);
-      g.beginPath(); g.moveTo(W / 2, H * 0.08); g.lineTo(W / 2, H * 0.92); g.moveTo(W * 0.08, H / 2); g.lineTo(W * 0.92, H / 2); g.stroke();
-      text(g, "Bánh đã vào nồi! Chín sau 30 phút.", W / 2, 22, "700 14px Inter", GOLD);
+      note(g, "Bánh đã vào nồi! Chín sau 30 phút.", W / 2, 22, 15, GOLD);
     }
     sh.status[0].textContent = s.stage === "fill" ? "Xếp đồ" : s.stage === "fold" ? "Gấp lá" : s.stage === "tie" ? "Buộc lạt" : "Xong";
     sh.status[1].textContent = s.mistakes ? `Bà Tư nhắc: ${s.mistakes} lần` : "";
@@ -464,14 +448,17 @@ export function openWord(hooks: GameHooks, opts: GameOpts) {
   sh.start((dt) => {
     if (word) tr.update(dt);
     reveal += ((word ? 1 : 0) - reveal) * Math.min(1, dt * 3);
-    g.fillStyle = "#c9302c"; g.fillRect(0, 0, W, H);                 // red paper
-    g.strokeStyle = GOLD; g.lineWidth = 3; g.strokeRect(10, 10, W - 20, H - 20);
-    if (!word) { text(g, "Chọn một chữ ở trên", W / 2, H / 2, "600 16px Inter", "#ffe9b0"); }
+    backdrop(g, "word_paper", W, H, "#b8432f");   // red paper
+    inkstone(g, W - 42, 34);
+    if (!word) words(g, "Chọn một chữ ở trên", W / 2, H / 2, 20, CREAM);
     else {
-      g.globalAlpha = reveal; text(g, word.text, W / 2, H * 0.36, "italic 700 92px 'Brush Script MT','Segoe Script',Georgia,serif", "#141414"); g.globalAlpha = 1;
-      dashed(g, brushGuide(word.part), W, H, "rgba(255,233,176,.85)", 3);
-      drawInk(g, tr.ink, W, H, "#141414", 9);
-      g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(40, H - 22, W - 80, 6); g.fillStyle = GOLD; g.fillRect(40, H - 22, (W - 80) * Math.min(1, tr.kit.coverage / 0.85), 6);
+      g.save(); g.globalAlpha = reveal; writtenWord(g, word.text, W / 2, H * 0.36); g.restore();
+      chalkGuide(g, brushGuide(word.part), W, H, CREAM, 4);
+      strokes(g, tr.ink, W, H, "rgba(28,20,19,.4)", 16); strokes(g, tr.ink, W, H, "#1c1413", 12);
+      gauge(g, 40, H - 26, W - 80, 11, tr.kit.coverage / 0.85);
+      // the brush: at the end of the last stroke, or waiting where the first begins
+      const last = tr.ink[tr.ink.length - 1], [bx, by] = last?.[last.length - 1] ?? brushGuide(word.part)[0];
+      if (!sh.finished) writingBrush(g, bx * W, by * H, last ? Math.sin(bx * 9) * 0.08 : 0);
     }
     sh.status[0].textContent = word ? `Chữ ${word.text}` : "";
     sh.status[1].textContent = sh.finished ? `Nét bút: ${tr.kit.score()} điểm` : "";
@@ -486,10 +473,16 @@ const LOTO_LINES = ["Cờ ra con mấy, con mấy gì ra…", "Lô tô đây, b�
 export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
   const sh = shell("fest-loto", "Lô tô", "Người hô gọi số. Số nào có trên vé thì bấm ngay, trước khi số tiếp theo được gọi. Đủ một hàng là kinh!", hooks, null);
   const caller = document.createElement("div"); caller.className = "caller";
-  const num = document.createElement("b"); const line = document.createElement("span"); line.className = "line"; caller.append(num, line);
+  const num = document.createElement("b"); const line = document.createElement("span"); line.className = "line";
+  // the look (game/dusk-loto.css): a timber table, the caller's bag, the printed ticket round the card and the winner's seal on it
+  const deco = (cls: string, text = "") => { const e = document.createElement("span"); e.className = cls; e.setAttribute("aria-hidden", "true"); e.textContent = text; return e; };
+  caller.append(deco("bag"), num, line);
   const timer = document.createElement("div"); timer.className = "timer"; const ti = document.createElement("i"); timer.appendChild(ti);
   const card = document.createElement("div"); card.className = "card";
-  sh.body.append(caller, timer, card);
+  const ticket = document.createElement("div"); ticket.className = "ticket";
+  const head = deco("tk-head"), seal = deco("tk-seal"), kinh = document.createElement("i"); kinh.textContent = "Kinh!"; seal.append(kinh);
+  head.append(deco("tk-band", "Vé lô tô"), seal); ticket.append(head, card);
+  sh.body.className = "loto-table"; sh.body.append(caller, timer, ticket);
   const gap = opts.assist ? LOTO.assistGap : LOTO.gap;
   let st = lotoState(lotoRound(opts.seed)), wait = 1.2, current: number | null = null, kinhShown = false;
   const cells = new Map<number, HTMLButtonElement>();
@@ -497,9 +490,19 @@ export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
     card.replaceChildren(); cells.clear();
     for (const row of st.round.card) for (const n of row) {
       const b = document.createElement("button"); b.type = "button"; b.textContent = String(n);
-      b.onclick = () => { if (sh.finished) return; const r = lotoMark(st, n); if (r === "ok") b.classList.add("on"); else { b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); } };
+      b.onclick = () => { if (sh.finished) return; const r = lotoMark(st, n); if (r === "ok") { b.classList.add("on"); rows(); } else { b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); } };
       card.appendChild(b); cells.set(n, b);
     }
+    card.append(...st.round.card.map(() => deco("rowmark"))); rows();
+  }
+  /** Shows the full rows, and the seal once there is one. */
+  function rows() {
+    st.round.card.forEach((row, i) => {
+      const full = row.every((n) => st.marked.has(n));
+      card.querySelectorAll(".rowmark")[i].classList.toggle("full", full);
+      for (const n of row) cells.get(n)!.classList.toggle("full", full);
+    });
+    ticket.classList.toggle("kinh", lotoKinh(st));
   }
   build();
   sh.dlg.addEventListener("keydown", (e) => { if ((e.code === "Space" || e.code === "Enter") && current !== null && cells.has(current) && document.activeElement === sh.dlg) { e.preventDefault(); cells.get(current)!.click(); } });
@@ -509,8 +512,9 @@ export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
     wait -= dt;
     if (wait <= 0) {
       const n = lotoCall(st);
-      if (n === null) { sh.finish({ score: lotoScore(st) }); num.textContent = "Hết"; line.textContent = lotoKinh(st) ? "Bạn đã kinh!" : "Hết suất. Cảm ơn bà con!"; ti.style.width = "0"; return; }
+      if (n === null) { sh.finish({ score: lotoScore(st) }); num.textContent = "Hết"; caller.classList.add("over"); line.textContent = lotoKinh(st) ? "Bạn đã kinh!" : "Hết suất. Cảm ơn bà con!"; ti.style.width = "0"; return; }
       current = n; num.textContent = String(n); line.textContent = LOTO_LINES[st.called % LOTO_LINES.length]; wait = gap;
+      caller.classList.remove("over", "drawn"); void num.offsetWidth; caller.classList.add("drawn");
     }
     ti.style.width = `${Math.max(0, (wait / gap) * 100)}%`;
     if (!kinhShown && lotoKinh(st)) { kinhShown = true; line.textContent = "KINH! Cả hàng đã đủ."; }
@@ -521,6 +525,7 @@ export function openLoto(hooks: GameHooks, opts: GameOpts & { seed: number }) {
 }
 
 // ============================================================ A15 Chợ hoa
+const BLOOM: Record<keyof typeof FLOWERS, string> = { mai: "#e2b13f", dao: "#d98a94" };   // the dusk paint of the two
 export function openFlowers(hooks: GameHooks, opts: GameOpts) {
   const W = 420, H = 340;
   const sh = shell("fest-flowers", "Chợ hoa", "Chọn mai hay đào, rồi kéo từng bông từ giỏ lên các nụ trên cành (Space: gắn bông tiếp theo).", hooks, { w: W, h: H });
@@ -534,25 +539,15 @@ export function openFlowers(hooks: GameHooks, opts: GameOpts) {
   cv.addEventListener("pointermove", (e) => { if (drag) drag = sh.unit(e); });
   cv.addEventListener("pointerup", () => { if (drag) { placeBlossom(filled, drag, opts.assist); drag = null; done(); } });
   sh.dlg.addEventListener("keydown", (e) => { if (e.code === "Space" && kind && !sh.finished) { e.preventDefault(); const i = filled.indexOf(false); if (i >= 0) placeBlossom(filled, BRANCH_SPOTS[i], opts.assist); done(); } });
-  const blossom = (x: number, y: number, r: number, color: string) => {
-    g.fillStyle = color; for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; g.beginPath(); g.arc(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.55, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = "#b5352b"; g.beginPath(); g.arc(x, y, r * 0.3, 0, Math.PI * 2); g.fill();
-  };
   sh.start(() => {
-    g.fillStyle = "#1d1a24"; g.fillRect(0, 0, W, H);
-    // the vase and the branch
-    g.fillStyle = "#2f6f86"; g.fillRect(W * 0.12, H * 0.7, W * 0.16, H * 0.26);
-    g.strokeStyle = "#5a3a22"; g.lineWidth = 7; g.lineCap = "round";
-    g.beginPath(); g.moveTo(W * 0.2, H * 0.72); g.quadraticCurveTo(W * 0.3, H * 0.45, W * 0.47, H * 0.36); g.quadraticCurveTo(W * 0.62, H * 0.3, W * 0.78, H * 0.38); g.stroke();
-    g.lineWidth = 4; g.beginPath(); g.moveTo(W * 0.47, H * 0.36); g.lineTo(W * 0.56, H * 0.48); g.moveTo(W * 0.6, H * 0.33); g.lineTo(W * 0.66, H * 0.3); g.stroke();
-    const col = kind ? FLOWERS[kind].color : "#888";
-    BRANCH_SPOTS.forEach(([x, y], i) => { if (filled[i]) blossom(x * W, y * H, 13, col); else { g.fillStyle = "#7be07b"; g.beginPath(); g.arc(x * W, y * H, 4, 0, Math.PI * 2); g.fill(); } });
-    // the basket
-    g.fillStyle = "#a8835c"; g.beginPath(); g.ellipse(basket[0] * W, basket[1] * H, 46, 22, 0, 0, Math.PI * 2); g.fill();
-    if (kind) for (let k = 0; k < 4; k++) blossom(basket[0] * W - 24 + k * 16, basket[1] * H - 10, 8, col);
-    if (drag) blossom(drag[0] * W, drag[1] * H, 13, col);
-    if (!kind) text(g, "Chọn cành mai hoặc cành đào", W / 2, 24, "600 14px Inter", GOLD);
-    else if (sh.finished) text(g, `${FLOWERS[kind].name} đã sẵn sàng làm lễ vật`, W / 2, 24, "700 14px Inter", GOLD);
+    backdrop(g, "flowers", W, H);
+    branch(g); vase(g);
+    const col = kind ? BLOOM[kind] : DUSK.paperDk;
+    BRANCH_SPOTS.forEach(([x, y], i) => { if (filled[i]) blossom(g, x * W, y * H, 17, col, i % 4); else bud(g, x * W, y * H); });
+    flowerBasket(g, basket[0] * W, basket[1] * H, kind ? [col] : [BLOOM.mai, BLOOM.dao]);
+    if (drag) blossom(g, drag[0] * W, drag[1] * H, 17, col, 0);
+    if (!kind) note(g, "Chọn cành mai hoặc cành đào", W / 2, 24, 15);
+    else if (sh.finished) note(g, `${FLOWERS[kind].name} đã sẵn sàng làm lễ vật`, W / 2, 24, 15, GOLD);
     sh.status[0].textContent = kind ? FLOWERS[kind].name : ""; sh.status[1].textContent = kind ? `${filled.filter(Boolean).length}/${BRANCH_SPOTS.length} bông` : ""; sh.status[2].textContent = "";
   });
   return { dialog: sh.dlg, close: sh.close,
@@ -560,50 +555,29 @@ export function openFlowers(hooks: GameHooks, opts: GameOpts) {
 }
 
 // ============================================================ the postcard (14/14): the lantern, the wish, the night
-const LIGHT_COLOR: Record<string, string> = { "light.candle": "#ffc860", "light.firefly": "#b6ff7a", "light.star": "#cfe3ff" };
-/** Draws a lantern (2D) from its parts, centred at (x, y), about 2r wide. */
-export function drawLantern2D(g: CanvasRenderingContext2D, l: LanternState, x: number, y: number, r: number, gold: string[] = []) {
-  const flame = LIGHT_COLOR[l.light] ?? "#ffc860";
-  const glow = g.createRadialGradient(x, y - r * 0.2, 2, x, y - r * 0.2, r * 1.6); glow.addColorStop(0, flame); glow.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = glow; g.globalAlpha = 0.55; g.beginPath(); g.arc(x, y - r * 0.2, r * 1.6, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
-  const edge = gold.includes(l.frame) ? GOLD : "#7a2a22";
-  g.lineWidth = 3; g.strokeStyle = edge;
-  const f = l.frame;
-  if (f === "frame.star") { g.fillStyle = "#e9d27a"; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.9); } g.closePath(); g.fill(); g.stroke(); }
-  else if (f === "frame.carp") { g.fillStyle = "#f08a3c"; g.beginPath(); g.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x + r * 0.9, y); g.lineTo(x + r * 1.4, y - r * 0.4); g.lineTo(x + r * 1.4, y + r * 0.4); g.closePath(); g.fill(); g.stroke(); }
-  else if (f === "frame.boat") { g.fillStyle = "#c98a4a"; g.beginPath(); g.moveTo(x - r * 1.1, y); g.lineTo(x + r * 1.1, y); g.lineTo(x + r * 0.7, y + r * 0.5); g.lineTo(x - r * 0.7, y + r * 0.5); g.closePath(); g.fill(); g.stroke(); g.fillStyle = "#f4ead2"; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x, y - r * 0.05); g.lineTo(x + r * 0.6, y - r * 0.05); g.closePath(); g.fill(); }
-  else if (f === "frame.lion") { g.fillStyle = "#c0392b"; g.beginPath(); g.ellipse(x, y, r, r * 0.75, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = GOLD; g.fillRect(x - r * 0.8, y - r * 0.85, r * 1.6, r * 0.25); g.fillStyle = "#fff"; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * r * 0.35, y - r * 0.15, r * 0.15, 0, Math.PI * 2); g.fill(); } }
-  else { g.fillStyle = "#f2a7b8"; for (let k = 0; k < 7; k++) { const a = Math.PI + (k / 6) * Math.PI; g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.3, r * 0.32, r * 0.62, a + Math.PI / 2, 0, Math.PI * 2); g.fill(); g.stroke(); } }
-  // the flame
-  g.fillStyle = flame; g.beginPath(); g.ellipse(x, y - r * 0.25, r * 0.12, r * 0.22, 0, 0, Math.PI * 2); g.fill();
-  if (l.word) text(g, partName(l.word) ?? "", x, y + r * 0.95, `italic 700 ${Math.round(r * 0.42)}px Georgia,serif`, "#ffe9b0");
-  if (l.offering) text(g, partName(l.offering) ?? "", x, y + r * 1.35, `600 ${Math.round(r * 0.22)}px Inter`, MUTED);
-}
 export function openPostcard(hooks: GameHooks, p: { lantern: LanternState; wish: string | null; night: number; gold: string[]; stamps: number }) {
   const W = 600, H = 380;
-  const sh = shell("fest-postcard", "Bưu thiếp Tết Bên Sông", "Bưu thiếp của bạn, với chiếc hoa đăng gần nhất. Bấm Tải về để lưu ảnh.", hooks, { w: W, h: H });
+  const sh = shell("fest-postcard", "Bưu thiếp Tết Bên Sông", "Bưu thiếp của bạn, với chiếc hoa đăng gần nhất. Bấm Tải về để lưu ảnh.", hooks, { w: W, h: H }, true);
   const g = sh.g!;
   const draw = () => {
-    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#101633"); sky.addColorStop(0.6, "#2b1d3a"); sky.addColorStop(1, "#0d2430"); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    const r = rngStars(); for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.6})`; g.fillRect(r() * W, r() * H * 0.55, 1.6, 1.6); }
-    g.fillStyle = "#0d2430"; g.fillRect(0, H * 0.68, W, H * 0.32);
-    for (let k = 0; k < 8; k++) { g.fillStyle = "rgba(255,200,96,.18)"; g.fillRect(W * 0.38 + k * 4 - 16, H * 0.7 + k * 9, 64 - k * 6, 3); }
-    drawLantern2D(g, p.lantern, W * 0.42, H * 0.6, 58, p.gold);
-    text(g, "Chúc mừng năm mới", W * 0.42, 52, "800 36px 'Baloo 2',system-ui,sans-serif", GOLD);
-    g.strokeStyle = "rgba(232,182,74,.6)"; g.lineWidth = 2; g.strokeRect(12, 12, W - 24, H - 24);
-    g.fillStyle = "rgba(251,246,232,.92)"; g.fillRect(W * 0.7, 80, W * 0.26, H - 130);
-    text(g, `Đêm giao thừa thứ ${p.night}`, W * 0.83, 104, "700 13px Inter", "#1c1d22");
-    text(g, `${p.stamps}/14 dấu Sổ Tết`, W * 0.83, 126, "600 12px Inter", "#6e1c18");
-    const words = (p.wish ?? "Năm mới bình an.").split(/\s+/), lines: string[] = []; let cur = "";
-    g.font = "italic 13px Georgia,serif";
-    for (const w of words) { const t = cur ? `${cur} ${w}` : w; if (g.measureText(t).width > W * 0.22) { lines.push(cur); cur = w; } else cur = t; }
+    backdrop(g, "postcard", W, H);
+    drawLantern2D(g, p.lantern, W * 0.36, H * 0.56, 86, p.gold);
+    words(g, "Chúc mừng năm mới", W * 0.36, 50, 40, GOLD);
+    // the letter: a slip of dó paper
+    letterSlip(g, W * 0.7, 66, W * 0.265, H - 104);
+    const line = (s: string, y: number, size: number, color: string, italic = false) => { g.font = `${italic ? "italic " : ""}${italic ? 600 : 800} ${size}px ${DISPLAY}`; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(s, W * 0.832, y); };
+    line(`Đêm giao thừa thứ ${p.night}`, 100, 16, DUSK.ink);
+    line(`${p.stamps}/14 dấu Sổ Tết`, 122, 14, DUSK.sonDk);
+    const wish = (p.wish ?? "Năm mới bình an.").split(/\s+/), lines: string[] = []; let cur = "";
+    g.font = `italic 600 16px ${DISPLAY}`;
+    for (const w of wish) { const t = cur ? `${cur} ${w}` : w; if (g.measureText(t).width > W * 0.22) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur);
-    lines.slice(0, 9).forEach((ln, i) => text(g, ln, W * 0.83, 162 + i * 19, "italic 13px Georgia,serif", "#1c1d22"));
+    const slip = lines.slice(0, 9), step = slip.length > 7 ? 17 : 20;   // in the middle of the slip's lower part
+    slip.forEach((ln, i) => line(ln, Math.max(152, 219 - (slip.length - 1) * step / 2) + i * step, 16, DUSK.ink, true));
   };
   const row = document.createElement("div"); row.className = "row"; sh.body.appendChild(row);
   sh.button(row, "Tải về", () => { const a = document.createElement("a"); a.download = `tet-ben-song-dem-${p.night}.png`; a.href = sh.cv!.toDataURL("image/png"); a.click(); });
-  sh.start(() => {});
-  draw();
+  let shown = "";   // drawn again once the plate and the type have loaded
+  sh.start(() => { const now = `${!!plate("postcard")}${typeReady()}`; if (now !== shown) { shown = now; draw(); varnish(g, W, H); } });
   return { dialog: sh.dlg, close: sh.close };
 }
-const rngStars = () => { let a = 12345; return () => ((a = (a * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); };

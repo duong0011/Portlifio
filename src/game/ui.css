@@ -1,229 +1,192 @@
 /* ==========================================================================================================
-   Game UI kit: the field game's look (Tết Bên Sông). Hand-made "carved plaque" primitives and the skins of every
-   in-game screen built on them. Linked after game.css (index.html); the festival's, the games' and the darts'
-   modules inject only their layout. The studio and portfolio screens (top bar, Menu/Inspector panel, intro, the
-   arcade player, profile.html) keep game.css's own look.
+   Game UI kit: the field game's look (Tết Bên Sông), the painted dusk village: dó paper on rough timber, dyed cloth,
+   dark brush strokes behind the text over the scene, thin ink lines. Linked after game.css (index.html), before the
+   drum's and the lô tô's own skins (dusk-drum.css, dusk-loto.css); the festival's, the games' and the darts' modules
+   inject only their layout. The studio and portfolio screens (top bar, Menu/Inspector panel, intro, the arcade player,
+   profile.html) keep game.css's own look.
+
+   The pictures are public/assets/ui/dusk/*.webp, nine-sliced with border-image. The picture's edge is the border, the
+   text's own room is the padding: change one without the other and the text runs into the frame.
+     --skin-panel   dó paper in a timber frame (ink on it)     --skin-orange  orange cloth: the main action (ink)
+     --skin-tab     a light wooden plate (ink)                 --skin-indigo  indigo cloth: the second action (cream)
+     --skin-brush   a dark brush stroke (cream)                --skin-red     red cloth: danger, close (cream)
 
    Primitives
-     .plaque           orange painted signboard: vertical gradient, thick dark-brown outline, light bevel on the top
-                       edge, hard drop shadow, chipped corners (two clipped layers under the content)
-     .name-tab         a name plate (a .plaque) for a box's top-left edge, chunky display type in red-brown
-     .dialog-box       dark slate board, dark outline, hard shadow; .framed adds an orange wooden rim
-     .btn-chunky       a .plaque button that presses down; .secondary (slate), .danger (Tết red), .sm
-     .btn-x            round red close button for a box's corner
-     .choice           a dialogue choice: gold ▶ and chunky yellow text; .secondary is muted lavender
-     .icon-btn         illustrated icon (inline SVG) over an orange label plaque, with an optional .badge
+     .plaque           orange cloth
+     .name-tab         a wooden name plate for a box's top-left edge
+     .dialog-box       dó paper in a timber frame (.framed: the same)
+     .btn-chunky       a cloth button; .secondary (indigo), .danger (red), .sm
+     .btn-x            red cloth close button for a box's corner
+     .choice           a dialogue choice over a dark brush: gold ▶ and gold text; .secondary is muted
+     .icon-btn         a painted icon over a wooden label plate, with an optional .badge
      .badge            red notification count
-     .bar / .bar.seg   chunky progress bar (an <i> fill) / segmented (one <i> per segment, .on lit)
-     .keycap           a keyboard key
-     .ui-display       display type: chunky, light, dark outline and drop shadow
+     .bar / .bar.seg   progress bar (an <i> fill) / segmented (one <i> per segment, .on lit)
+     .keycap           a keyboard key: a scrap of paper with an ink line
+     .ui-display       display type over the scene: cream with a soft ink shade
    ========================================================================================================== */
 
-/* Display font: Baloo 2 ExtraBold, self-hosted in public/fonts (its Vietnamese and Latin subsets, as Google Fonts splits
-   them). Until the files are there the stack falls back to the system's heaviest sans. Body text is Inter (index.html
-   loads it with its Vietnamese subset). */
-@font-face { font-family: "Baloo 2"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/baloo2-800-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
-@font-face { font-family: "Baloo 2"; font-style: normal; font-weight: 800; font-display: swap; src: url("/fonts/baloo2-800-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-
+/* Display font: Alegreya (index.html, Google Fonts with its Vietnamese subset). Body text is Inter. */
 :root {
-  --ui-orange-hi: #f8bd55;
-  --ui-orange: #f2a33a;
-  --ui-orange-lo: #dc7722;
-  --ui-wood: #5a3418;
-  --ui-wood-dk: #2e1709;      /* hard shadows, outlines on dark */
-  --ui-cream: #fff3d6;
-  --ui-cream-2: #f3dfb2;
-  --ui-gold: #ffd23f;
-  --ui-red: #c8322b;
-  --ui-slate: #343a4d;
-  --ui-slate-hi: #3f4661;
-  --ui-ink: #3f1606;          /* red-brown type on orange (≥ 4.8:1 on the plaque's deepest orange) */
-  --ui-muted: #e2d3b0;        /* secondary body text on slate */
-  --ui-lav: #aab3dd;          /* secondary choices */
-  --ui-font-display: "Baloo 2", ui-rounded, "Segoe UI", system-ui, sans-serif;
-  --ui-font-body: Inter, ui-rounded, "Segoe UI", system-ui, sans-serif;
+  --ui-orange: #d59451;
+  --ui-wood: #583b2e;
+  --ui-wood-dk: #281e1b;      /* the ink line on dark things */
+  --ui-paper: #ecdbb6;
+  --ui-cream: #fff3dc;
+  --ui-cream-2: #ecdbb6;
+  --ui-gold: #d9af62;         /* on dark only */
+  --ui-red: #762e2b;
+  --ui-slate: #202b39;
+  --ui-indigo: #273e50;
+  --ui-ink: #281e1b;
+  --ui-muted: #dccba8;        /* secondary text; on dark here, the paper surfaces below set the dark one */
+  --ui-lav: #c4bccb;          /* secondary choices, on dark */
+  --ui-focus: #d9af62;        /* the focus ring; ink on the paper surfaces */
+  --ui-font-display: "Alegreya", Georgia, serif;
+  --ui-font-body: Inter, "Segoe UI", system-ui, sans-serif;
   /* hand-cut corners: no two alike */
-  --ui-r: 15px 10px 17px 9px / 11px 15px 10px 14px;
-  --ui-r-sm: 9px 6px 10px 5px / 6px 9px 5px 8px;
-  /* chipped outline (outer layer) of a plaque; the fill layer uses the same shape 3 px in */
-  --ui-chip: polygon(7px 0, 36% 0, calc(36% + 4px) 2px, calc(36% + 9px) 0, calc(100% - 9px) 0, 100% 6px, 100% calc(100% - 8px), calc(100% - 6px) 100%, 64% 100%, calc(64% - 4px) calc(100% - 2px), calc(64% - 9px) 100%, 9px 100%, 0 calc(100% - 6px), 0 8px);
-  --ui-plaque-fill:
-    repeating-linear-gradient(177deg, transparent 0 8px, rgba(150, 70, 15, .07) 8px 10px),
-    linear-gradient(var(--ui-orange-hi), var(--ui-orange) 48%, var(--ui-orange-lo));
-  --ui-slate-fill:
-    repeating-linear-gradient(177deg, transparent 0 8px, rgba(0, 0, 0, .06) 8px 10px),
-    linear-gradient(#5d6488, #474e6e 55%, #3b4260);
-  --ui-red-fill:
-    repeating-linear-gradient(177deg, transparent 0 8px, rgba(80, 0, 0, .08) 8px 10px),
-    linear-gradient(#c23a32, #b02a24 55%, #95211b);   /* cream on its lightest stop: 4.8:1 */
-  --ui-outline-text:
-    2px 0 0 var(--ui-wood-dk), -2px 0 0 var(--ui-wood-dk), 0 2px 0 var(--ui-wood-dk), 0 -2px 0 var(--ui-wood-dk),
-    1.4px 1.4px 0 var(--ui-wood-dk), -1.4px 1.4px 0 var(--ui-wood-dk), 1.4px -1.4px 0 var(--ui-wood-dk), -1.4px -1.4px 0 var(--ui-wood-dk),
-    0 3.5px 0 var(--ui-wood-dk);
+  --ui-r: 5px 3px 6px 4px / 3px 6px 4px 5px;
+  --ui-r-sm: 4px 2px 5px 3px / 2px 4px 3px 5px;
+  /* type straight on the scene: a soft shade of ink all round, no outline */
+  --ui-outline-text: 0 0 3px rgba(40, 30, 27, .95), 0 0 8px rgba(40, 30, 27, .75), 0 1px 18px rgba(32, 43, 57, .7);
+  --skin-panel: url("/assets/ui/dusk/panel9.webp") 120 fill;
+  --skin-orange: url("/assets/ui/dusk/btn_orange9.webp") 27 50 27 50 fill;
+  --skin-indigo: url("/assets/ui/dusk/btn_indigo9.webp") 27 50 27 50 fill;
+  --skin-red: url("/assets/ui/dusk/btn_red9.webp") 27 50 27 50 fill;
+  --skin-tab: url("/assets/ui/dusk/tab9.webp") 21 50 21 50 fill;
+  --skin-brush: url("/assets/ui/dusk/brush_dark9.webp") 27 62 27 62 fill;
+  --ui-frame: 20px;           /* the timber frame's width */
 }
+@media (max-width: 720px) { :root { --ui-frame: 16px; } }
 
-/* ---------------------------------------------------------------------------------------------- .plaque */
-/* zero specificity: a component's own position (fixed, absolute) always wins */
-:where(.plaque, .name-tab, .btn-chunky, .fest-game > h3, #fest-darts > h3, #minigame .mg-head h3, .fest-panel h4, body[data-room="field"] #bubble > b:first-child, .fest-game button.b, #fest-darts .end button, #minigame .mg-actions .btn, .fest-panel .row button, .fest-panel .opts button) { position: relative; }
-.plaque, .name-tab, .btn-chunky,
-.fest-act, .talk-prompt, .fest-game > h3, #fest-darts > h3, #minigame .mg-head h3, .fest-panel h4, body[data-room="field"] #bubble > b:first-child, .fest-game button.b, #fest-darts .end button, #minigame .mg-actions .btn, .fest-panel .row button, .fest-panel .opts button {
-  isolation: isolate;
-  color: var(--ui-ink);
-  background: none;
-  border: 0;
-  filter: drop-shadow(0 3.5px 0 var(--ui-wood-dk));
+/* ---------------------------------------------------------------------------------------------- .plaque, .btn-chunky */
+.plaque, .btn-chunky, .fest-act, .talk-prompt,
+.fest-game button.b, #fest-darts .end button, #minigame .mg-actions .btn, .fest-panel .row button, .fest-panel .opts button, body .fest-stargaze button {
+  color: var(--ui-ink); background: none; border-radius: 0; box-shadow: none; text-shadow: none;
+  border: solid transparent; border-width: 7px 13px; border-image: var(--skin-orange);
 }
-.plaque::before, .name-tab::before, .btn-chunky::before, .fest-act::before, .talk-prompt::before, .fest-game > h3::before, #fest-darts > h3::before, #minigame .mg-head h3::before, .fest-panel h4::before, body[data-room="field"] #bubble > b:first-child::before, .fest-game button.b::before, #fest-darts .end button::before, #minigame .mg-actions .btn::before, .fest-panel .row button::before, .fest-panel .opts button::before,
-.plaque::after, .name-tab::after, .btn-chunky::after, .fest-act::after, .talk-prompt::after, .fest-game > h3::after, #fest-darts > h3::after, #minigame .mg-head h3::after, .fest-panel h4::after, body[data-room="field"] #bubble > b:first-child::after, .fest-game button.b::after, #fest-darts .end button::after, #minigame .mg-actions .btn::after, .fest-panel .row button::after, .fest-panel .opts button::after {
-  content: ""; position: absolute; z-index: -1; pointer-events: none;
+.btn-chunky, .fest-game button.b, #fest-darts .end button, #minigame .mg-actions .btn, .fest-panel .row button, .fest-panel .opts button, body .fest-stargaze button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 1px 6px 2px; cursor: pointer; text-align: center;
+  font: 800 16px/1.15 var(--ui-font-display); font-variant-numeric: lining-nums;
+  transition: transform .09s ease-out, filter .09s ease-out;
 }
-/* the outline */
-.plaque::before, .name-tab::before, .btn-chunky::before, .fest-act::before, .talk-prompt::before, .fest-game > h3::before, #fest-darts > h3::before, #minigame .mg-head h3::before, .fest-panel h4::before, body[data-room="field"] #bubble > b:first-child::before, .fest-game button.b::before, #fest-darts .end button::before, #minigame .mg-actions .btn::before, .fest-panel .row button::before, .fest-panel .opts button::before { inset: 0; background: var(--ui-wood); clip-path: var(--ui-chip); }
-/* the fill, with the bevel on its top edge */
-.plaque::after, .name-tab::after, .btn-chunky::after, .fest-act::after, .talk-prompt::after, .fest-game > h3::after, #fest-darts > h3::after, #minigame .mg-head h3::after, .fest-panel h4::after, body[data-room="field"] #bubble > b:first-child::after, .fest-game button.b::after, #fest-darts .end button::after, #minigame .mg-actions .btn::after, .fest-panel .row button::after, .fest-panel .opts button::after {
-  inset: 3px; clip-path: var(--ui-chip);
-  background: var(--ui-plaque-fill);
-  box-shadow: inset 0 2px 0 rgba(255, 238, 196, .8), inset 0 -2px 0 rgba(140, 60, 10, .3);
-}
+/* the second action, and the picks until one is chosen: indigo cloth */
+.btn-chunky.secondary,
+.fest-game .row > button.b.alt:not(.on), .fest-game .row > button.b:not(.alt):not([hidden]) + button.b:not(.alt),
+#fest-darts .end .done, #minigame .mg-actions .mg-done,
+.fest-panel .opts button:not(.on), .fest-panel .row button:not(:last-child) { color: var(--ui-cream); border-image: var(--skin-indigo); }
+.btn-chunky.danger { color: var(--ui-cream); border-image: var(--skin-red); }
+.btn-chunky.sm, .fest-panel .opts button { min-height: 32px; padding: 0 3px 1px; border-width: 6px 11px; font-size: 14px; }
+.btn-chunky:hover, .fest-act:hover, .talk-prompt:hover, .fest-game button.b:hover, #fest-darts .end button:hover, #minigame .mg-actions .btn:hover, .fest-panel .row button:hover, .fest-panel .opts button:hover, body .fest-stargaze button:hover { filter: brightness(1.08); }
+.btn-chunky:active, .fest-game button.b:active, #fest-darts .end button:active, #minigame .mg-actions .btn:active, .fest-panel .row button:active, .fest-panel .opts button:active, body .fest-stargaze button:active { transform: translateY(1px); filter: brightness(.95); }
+.fest-act:active, .talk-prompt:active { filter: brightness(.95); }
+.btn-chunky:focus-visible, .fest-act:focus-visible, .talk-prompt:focus-visible, .fest-game button.b:focus-visible, #fest-darts .end button:focus-visible, #minigame .mg-actions .btn:focus-visible, .fest-panel .row button:focus-visible, .fest-panel .opts button:focus-visible, body .fest-stargaze button:focus-visible { outline: 2.5px solid var(--ui-focus); outline-offset: 1px; }
+.btn-chunky:disabled, .btn-chunky[aria-disabled="true"], .fest-game button.b:disabled, #fest-darts .end button:disabled, #minigame .mg-actions .btn:disabled, .fest-panel .row button:disabled, .fest-panel .opts button:disabled { opacity: .55; cursor: not-allowed; transform: none; filter: grayscale(.6); }
 
 /* ---------------------------------------------------------------------------------------------- .name-tab */
-.name-tab, .fest-game > h3, #fest-darts > h3, #minigame .mg-head h3, .fest-panel h4, body[data-room="field"] #bubble > b:first-child {
-  display: inline-block; margin: 0; padding: 3px 16px 5px;
-  font: 800 17px/1.25 var(--ui-font-display); letter-spacing: .01em; color: var(--ui-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 rgba(255, 230, 170, .55);
-  transform: rotate(-1.5deg);
-}
-/* two nail heads */
-.name-tab::after, .fest-game > h3::after, #fest-darts > h3::after, #minigame .mg-head h3::after, .fest-panel h4::after, body[data-room="field"] #bubble > b:first-child::after {
-  background:
-    radial-gradient(circle at 7px 55%, #6b3a18 0 2.2px, rgba(255, 220, 160, .7) 2.6px 3.2px, transparent 3.4px),
-    radial-gradient(circle at calc(100% - 7px) 45%, #6b3a18 0 2.2px, rgba(255, 220, 160, .7) 2.6px 3.2px, transparent 3.4px),
-    var(--ui-plaque-fill);
+/* zero specificity: a component's own position (fixed, absolute) always wins */
+:where(.name-tab, .fest-panel h4) { position: relative; }
+.name-tab, .fest-game > h3, #fest-darts > h3, #minigame .mg-head h3, .fest-panel h4, dialog.fest-bigmap > h3 {
+  display: inline-block; margin: 0; padding: 1px 4px 2px; max-width: 100%;
+  border: solid transparent; border-width: 6px 13px; border-image: var(--skin-tab); background: none;
+  font: 800 18px/1.2 var(--ui-font-display); font-variant-numeric: lining-nums; letter-spacing: 0; color: var(--ui-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transform: rotate(-.8deg);
 }
 
 /* ---------------------------------------------------------------------------------------------- .dialog-box */
 .dialog-box, dialog.fest-game, dialog#fest-darts, dialog#minigame, .fest-panel {
-  color: var(--ui-cream);
-  font-family: var(--ui-font-body);
-  background:
-    repeating-linear-gradient(177deg, transparent 0 9px, rgba(255, 255, 255, .018) 9px 11px),
-    linear-gradient(rgba(64, 70, 96, .95), rgba(48, 53, 74, .95));
-  border: 3px solid var(--ui-wood-dk);
-  border-radius: var(--ui-r);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .12), 0 5px 0 var(--ui-wood-dk);
+  --ui-muted: #5c4a3e; --ui-focus: var(--ui-ink);
+  color: var(--ui-ink); font-family: var(--ui-font-body);
+  background: none; border-radius: 0; box-shadow: none;
+  border: var(--ui-frame) solid transparent; border-image: var(--skin-panel);
 }
-.dialog-box.framed, dialog.fest-game, dialog#fest-darts, dialog#minigame, .fest-panel {
-  box-shadow:
-    inset 0 0 0 3px var(--ui-orange-lo), inset 0 5px 0 rgba(255, 214, 140, .55), inset 0 0 0 5px var(--ui-wood),
-    0 6px 0 var(--ui-wood-dk);
-}
-
-/* ---------------------------------------------------------------------------------------------- .btn-chunky */
-.btn-chunky, .fest-game button.b, #fest-darts .end button, #minigame .mg-actions .btn, .fest-panel .row button, .fest-panel .opts button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 38px; padding: 5px 18px 7px; cursor: pointer;
-  font: 800 15px/1.15 var(--ui-font-display); color: var(--ui-ink); text-shadow: 0 1px 0 rgba(255, 230, 170, .55);
-  transition: transform .09s ease-out, filter .09s ease-out;
-}
-.btn-chunky:hover, .fest-game button.b:hover, #fest-darts .end button:hover, #minigame .mg-actions .btn:hover, .fest-panel .row button:hover, .fest-panel .opts button:hover { transform: translateY(-1px); filter: drop-shadow(0 4.5px 0 var(--ui-wood-dk)) brightness(1.07); }
-.btn-chunky:active, .fest-game button.b:active, #fest-darts .end button:active, #minigame .mg-actions .btn:active, .fest-panel .row button:active, .fest-panel .opts button:active { transform: translateY(2px); filter: drop-shadow(0 1.5px 0 var(--ui-wood-dk)); }
-.btn-chunky:focus-visible, .fest-game button.b:focus-visible, #fest-darts .end button:focus-visible, #minigame .mg-actions .btn:focus-visible, .fest-panel .row button:focus-visible, .fest-panel .opts button:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 3px; }
-.btn-chunky:disabled, .btn-chunky[aria-disabled="true"], .fest-game button.b:disabled, #fest-darts .end button:disabled, #minigame .mg-actions .btn:disabled, .fest-panel .row button:disabled, .fest-panel .opts button:disabled { opacity: .45; cursor: not-allowed; transform: none; filter: drop-shadow(0 3.5px 0 var(--ui-wood-dk)) grayscale(.5); }
-.btn-chunky.secondary { color: var(--ui-cream); text-shadow: 0 1.5px 0 var(--ui-wood-dk); }
-.btn-chunky.secondary::after { background: var(--ui-slate-fill); box-shadow: inset 0 2px 0 rgba(220, 226, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .25); }
-.btn-chunky.danger { color: var(--ui-cream); text-shadow: 0 1.5px 0 #4a0c08; }
-.btn-chunky.danger::after { background: var(--ui-red-fill); box-shadow: inset 0 2px 0 rgba(255, 200, 180, .5); }
-.btn-chunky.sm { min-height: 30px; padding: 3px 11px 5px; font-size: 13px; }
 
 /* ---------------------------------------------------------------------------------------------- .btn-x */
 .btn-x, .fest-game .x, #fest-darts .x, #minigame .close {
-  display: grid; place-items: center; width: 38px; height: 38px; padding: 0 0 2px;
-  border: 3px solid var(--ui-wood-dk); border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%;
-  background: radial-gradient(circle at 40% 30%, #ea5d50, var(--ui-red) 58%, #9f221c);
-  color: var(--ui-cream); font: 800 17px/1 var(--ui-font-display); text-shadow: 0 2px 0 #4a0c08;
-  box-shadow: inset 0 2px 0 rgba(255, 210, 190, .55), 0 3.5px 0 var(--ui-wood-dk);
-  cursor: pointer; transition: transform .09s ease-out, box-shadow .09s ease-out;
+  display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+  border: solid transparent; border-width: 9px 10px; border-radius: 0; border-image: var(--skin-red); background: none; box-shadow: none;
+  color: var(--ui-cream); font: 700 17px/1 var(--ui-font-body);
+  cursor: pointer; transition: transform .09s ease-out, filter .09s ease-out;
 }
-.btn-x:hover, .fest-game .x:hover, #fest-darts .x:hover, #minigame .close:hover { transform: translateY(-1px) rotate(6deg); filter: brightness(1.08); }
-.btn-x:active, .fest-game .x:active, #fest-darts .x:active, #minigame .close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 210, 190, .55), 0 1px 0 var(--ui-wood-dk); }
-.btn-x:focus-visible, .fest-game .x:focus-visible, #fest-darts .x:focus-visible, #minigame .close:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+.btn-x:hover, .fest-game .x:hover, #fest-darts .x:hover, #minigame .close:hover { filter: brightness(1.18); }
+.btn-x:active, .fest-game .x:active, #fest-darts .x:active, #minigame .close:active { transform: translateY(1px); filter: brightness(.95); }
+/* half over the paper, half over the scene: gold with an ink line round it shows on both */
+.btn-x:focus-visible, .fest-game .x:focus-visible, #fest-darts .x:focus-visible, #minigame .close:focus-visible { outline: 2.5px solid var(--ui-gold); outline-offset: 0; box-shadow: 0 0 0 4px var(--ui-ink); }
 
 /* ---------------------------------------------------------------------------------------------- .choice */
 .choice {
-  display: inline-flex; align-items: center; gap: 7px; padding: 2px 4px; margin: 0; border: 0; background: none;
-  font: 800 16px/1.2 var(--ui-font-display); color: var(--ui-gold); text-shadow: 0 2px 0 var(--ui-wood-dk);
-  cursor: pointer; border-radius: 6px; transition: transform .1s ease-out;
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px; margin: 0; border: 0; background: none;
+  font: 800 17px/1.2 var(--ui-font-display); color: var(--ui-gold); cursor: pointer;
 }
-.choice::before {
-  content: ""; width: 0; height: 0; border-style: solid; border-width: 7px 0 7px 11px;
-  border-color: transparent transparent transparent var(--ui-gold);
-  filter: drop-shadow(0 2px 0 var(--ui-wood-dk)); transition: transform .1s ease-out;
-}
-.choice:hover { transform: translateX(2px); filter: brightness(1.1); }
-.choice:hover::before { transform: translateX(2px); }
-.choice:active { transform: translate(2px, 2px); }
-.choice:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+.choice::before { content: "▶"; font-size: 12px; }
+.choice:hover { filter: brightness(1.15); text-decoration: underline; text-underline-offset: 3px; }
+.choice:focus-visible { outline: 2.5px solid var(--ui-gold); outline-offset: 2px; }
 .choice.secondary { color: var(--ui-lav); }
-.choice.secondary::before { border-left-color: transparent; width: 11px; }
+.choice.secondary::before { visibility: hidden; }
 
 /* ---------------------------------------------------------------------------------------------- .icon-btn */
 .icon-btn {
-  position: relative; display: flex; flex-direction: column; align-items: center; width: 92px;
+  position: relative; display: flex; flex-direction: column; align-items: center; width: 104px;
   padding: 0; margin: 0; border: 0; background: none; color: var(--ui-ink); font: inherit; cursor: pointer;
-  transition: transform .1s ease-out, filter .1s ease-out;
+  transition: filter .1s ease-out;
 }
-.icon-btn .ico { display: block; width: 58px; height: 58px; filter: drop-shadow(0 3.5px 0 var(--ui-wood-dk)); transition: transform .12s ease-out; }
-.icon-btn .ico svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.icon-btn .ico { display: block; width: 54px; height: 54px; filter: drop-shadow(0 0 5px rgba(32, 43, 57, .7)); transition: transform .12s ease-out; }
+.icon-btn .ico :is(img, svg) { display: block; width: 100%; height: 100%; }
 .icon-btn .label {
-  margin-top: -9px; max-width: 92px; padding: 2px 9px 4px; text-align: center;
-  font: 800 12.5px/1.12 var(--ui-font-display); color: var(--ui-ink); text-shadow: 0 1px 0 rgba(255, 230, 170, .55);
+  margin-top: -5px; max-width: 104px; padding: 2px 1px 1px; text-align: center;
+  border-width: 5px 10px; border-image: var(--skin-tab);
+  font: 800 13.5px/1.15 var(--ui-font-display); font-variant-numeric: lining-nums;
 }
 .icon-btn:hover { filter: brightness(1.08); }
-.icon-btn:hover .ico { transform: translateY(-3px) rotate(-4deg); }
-.icon-btn:active .ico { transform: translateY(2px); filter: drop-shadow(0 1px 0 var(--ui-wood-dk)); }
-.icon-btn:active .label { transform: translateY(2px); filter: drop-shadow(0 1px 0 var(--ui-wood-dk)); }
-.icon-btn:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 3px; border-radius: 14px; }
-.icon-btn .badge { position: absolute; top: -5px; right: 14px; }
+.icon-btn:hover .ico { transform: translateY(-2px); }
+.icon-btn:active .ico { transform: translateY(1px); }
+.icon-btn:focus-visible { outline: 2.5px solid var(--ui-gold); outline-offset: 2px; }
+.icon-btn .badge { position: absolute; top: -3px; right: 18px; }
 
 /* ---------------------------------------------------------------------------------------------- .badge */
 .badge {
-  display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px 1px;
-  border: 2.5px solid var(--ui-wood-dk); border-radius: 12px 11px 12px 10px;
-  background: radial-gradient(circle at 40% 22%, #d9473d 0 18%, #c22f28 50%, #a8231c);
-  color: #fff; font: 800 13px/1 var(--ui-font-display); text-shadow: 0 1.5px 0 #4a0c08;
-  box-shadow: inset 0 1.5px 0 rgba(255, 210, 190, .6), 0 2.5px 0 var(--ui-wood-dk);
-  animation: ui-pop .35s cubic-bezier(.3, 1.6, .5, 1);
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px;
+  border: 1.5px solid var(--ui-ink); border-radius: 11px 10px 12px 10px / 10px 12px 10px 11px;
+  background: var(--ui-red); color: var(--ui-cream);
+  font: 800 14px/1 var(--ui-font-display); font-variant-numeric: lining-nums;
+  animation: ui-pop .3s ease-out;
 }
 .badge[hidden] { display: none; }
 
 /* ---------------------------------------------------------------------------------------------- .bar */
 .bar, .fest-act .bar, .fest-game .timer {
-  display: block; height: 14px; padding: 2px; overflow: hidden;
-  border: 2.5px solid var(--ui-wood-dk); border-radius: 8px 6px 8px 5px;
-  background: #2a211b; box-shadow: inset 0 2px 0 rgba(0, 0, 0, .35), 0 2px 0 rgba(20, 10, 4, .5);
+  display: block; height: 12px; padding: 2px; overflow: hidden;
+  border: 1.5px solid var(--ui-ink); border-radius: var(--ui-r-sm); background: #3b2c26;
 }
-.bar > i, .fest-act .bar > i, .fest-game .timer > i {
-  display: block; height: 100%; width: 0; border-radius: 4px 3px 4px 3px;
-  background: linear-gradient(#ffe68a, var(--ui-gold) 55%, #e9a514); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .6);
-}
+.bar > i, .fest-act .bar > i, .fest-game .timer > i { display: block; height: 100%; width: 0; border-radius: 2px 1px 2px 1px; background: var(--ui-gold); }
 .bar.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
-.bar.seg > i { width: auto; background: #4a3d33; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .08); }
-.bar.seg > i.on { background: linear-gradient(#ffe68a, var(--ui-gold) 55%, #e9a514); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .6); }
+.bar.seg > i { width: auto; background: #6a584c; }
+.bar.seg > i.on { background: var(--ui-gold); }
 
 /* ---------------------------------------------------------------------------------------------- .keycap */
-.keycap {
-  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px 2px;
-  border: 2.5px solid var(--ui-wood-dk); border-radius: 6px 5px 6px 4px;
-  background: linear-gradient(#fffaf0, var(--ui-cream-2)); color: var(--ui-ink);
-  font: 800 12.5px/1 var(--ui-font-display); box-shadow: inset 0 -2px 0 rgba(160, 110, 50, .35), 0 2.5px 0 var(--ui-wood-dk);
+.keycap, .fest-act kbd, .talk-prompt kbd, .walk-help b, body .look-hint b {
+  display: inline-grid; place-items: center; min-width: 23px; height: 23px; padding: 0 5px;
+  border: 1.5px solid var(--ui-ink); border-radius: var(--ui-r-sm); background: var(--ui-paper); color: var(--ui-ink);
+  font: 700 12.5px/1 var(--ui-font-body);
 }
 
 /* ---------------------------------------------------------------------------------------------- .ui-display */
 .ui-display { font-family: var(--ui-font-display); font-weight: 800; color: var(--ui-cream); text-shadow: var(--ui-outline-text); }
 
-@keyframes ui-pop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
-@keyframes ui-bounce-in { 0% { transform: scale(.82); opacity: 0; } 55% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
-@keyframes ui-drop-in { 0% { transform: translateY(-10px) scale(.9); opacity: 0; } 60% { transform: translateY(2px) scale(1.03); opacity: 1; } 100% { transform: none; } }
+@keyframes ui-pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes ui-bounce-in { 0% { transform: translateY(6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes ui-drop-in { 0% { transform: translateY(-8px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+/* a finger needs 44 px */
+@media (pointer: coarse) {
+  .btn-chunky, .btn-chunky.sm, .fest-act, .talk-prompt, .fest-game button.b, #fest-darts .end button, #minigame .mg-actions .btn, .fest-panel .row button, .fest-panel .opts button, body .fest-stargaze button,
+  .choice, body[data-room="field"] #bubble .bubble-btn { min-height: 44px; }
+  .fest-panel .opts button { min-width: 44px; }
+  .btn-x, .fest-game .x, #fest-darts .x, #minigame .close { width: 44px; height: 44px; }
+  .fest-panel .set label { min-height: 44px; }
+  body .fest-drumhud .dh-x { width: 44px; height: 44px; }
+}
 
 
 /* ==========================================================================================================
@@ -231,34 +194,31 @@
    ========================================================================================================== */
 
 /* ---------------------------------------------------------------- the festival HUD (festival.ts) */
-/* the player's card, top-left: the lantern as the portrait, the clock on the name plate, the phase, the lantern's
-   four parts as a segmented bar */
+/* the player's card, top-left: the lantern as the portrait on a framed sheet, then a dark brush stroke with the clock on
+   its name plate, the phase, the lantern's four parts as a segmented bar */
 .fest-hud {
   position: fixed; left: 16px; top: 64px; z-index: 8;
   display: flex; align-items: flex-start; pointer-events: none;
   animation: ui-drop-in .35s ease-out both;
 }
 .fest-hud > * { pointer-events: auto; }
-.fest-hud .portrait { z-index: 1; display: block; width: 74px; height: 74px; padding: 8px; flex: none; transform: rotate(-2deg); }
-.fest-hud .portrait svg {
-  display: block; width: 100%; height: 100%; padding: 3px;
-  border: 2.5px solid var(--ui-wood); border-radius: 7px 5px 8px 4px;
-  background: radial-gradient(circle at 50% 38%, #5b628a, #333a55 75%);
-  box-shadow: inset 0 2px 0 rgba(0, 0, 0, .3);
-}
+.fest-hud .portrait { position: relative; z-index: 1; display: block; width: 78px; height: 78px; padding: 0; flex: none; border: 13px solid transparent; border-image: var(--skin-panel); }
+.fest-hud .portrait :is(img, svg) { display: block; width: 100%; height: 100%; }
 .fest-hud .card {
-  position: relative; margin: 12px 0 0 -8px; padding: 19px 14px 9px 18px; min-width: 214px; max-width: 300px;
-  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px;
+  --ui-muted: #dccba8; --ui-focus: var(--ui-gold);
+  position: relative; margin: 13px 0 0 -14px; padding: 13px 0 3px 10px; min-width: 226px; max-width: 320px;
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 9px;
+  color: var(--ui-cream); border-width: 8px 18px; border-image: var(--skin-brush);
 }
-.fest-hud .clock { position: absolute; left: 14px; top: -17px; font-size: 19px; font-variant-numeric: tabular-nums; padding: 1px 16px 3px; }
-.fest-hud .phase { grid-column: 1 / -1; font: 700 13px/1.3 var(--ui-font-body); color: var(--ui-cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fest-hud .lv { font: 800 12px/1 var(--ui-font-display); color: var(--ui-gold); text-shadow: 0 1.5px 0 var(--ui-wood-dk); white-space: nowrap; }
-.fest-hud .pips { height: 15px; min-width: 96px; }
+.fest-hud .clock { position: absolute; left: 6px; top: -24px; font-size: 20px; font-variant-numeric: lining-nums tabular-nums; }
+.fest-hud .phase { grid-column: 1 / -1; font: 600 13px/1.3 var(--ui-font-body); color: var(--ui-cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fest-hud .lv { font: 800 14px/1.1 var(--ui-font-display); font-variant-numeric: lining-nums; color: var(--ui-gold); white-space: nowrap; }
+.fest-hud .pips { height: 13px; min-width: 96px; }
 
 /* the dock: icon buttons down the right edge */
 .fest-dock {
   position: fixed; right: 10px; top: 62px; z-index: 8;
-  display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none;
 }
 .fest-dock > * { pointer-events: auto; animation: ui-bounce-in .3s ease-out both; }
 /* A13's sky has the screen to itself (festival.ts hides the rest of the HUD with body.fest-sky) */
@@ -267,113 +227,104 @@ body.fest-sky .fest-dock { visibility: hidden; }
 /* the action prompt by the bottom edge (fest-act), the player's Talk button and the fair's Play button over
    people and booths (game.css places them) */
 .fest-act {
-  position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px); transform: translateX(-50%); z-index: 8;
-  display: none; align-items: center; gap: 9px; padding: 7px 18px 9px 10px; cursor: pointer;
-  font: 800 15px/1.15 var(--ui-font-display); white-space: nowrap;
+  position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px); translate: -50% 0; z-index: 8;
+  display: none; align-items: center; gap: 9px; padding: 2px 5px 3px 0; cursor: pointer;
+  width: max-content; max-width: calc(100vw - 24px); text-align: left;
+  font: 800 17px/1.15 var(--ui-font-display); font-variant-numeric: lining-nums;
 }
 .fest-act.on { display: inline-flex; animation: ui-bounce-in .25s ease-out; }
-.fest-act:hover, .talk-prompt:hover { filter: drop-shadow(0 3.5px 0 var(--ui-wood-dk)) brightness(1.08); }
-.fest-act:active, .talk-prompt:active { filter: drop-shadow(0 1px 0 var(--ui-wood-dk)); }
-.fest-act:focus-visible, .talk-prompt:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 3px; }
-.fest-act kbd, .talk-prompt kbd { /* = .keycap */
-  display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px 2px;
-  border: 2.5px solid var(--ui-wood-dk); border-radius: 6px 5px 6px 4px;
-  background: linear-gradient(#fffaf0, var(--ui-cream-2)); color: var(--ui-ink);
-  font: 800 13px/1 var(--ui-font-display); box-shadow: inset 0 -2px 0 rgba(160, 110, 50, .35), 0 2.5px 0 var(--ui-wood-dk);
-}
-.fest-act .bar { width: 86px; height: 14px; }
-.talk-prompt { gap: 8px; padding: 6px 15px 8px 8px; font: 800 14px/1.15 var(--ui-font-display); color: var(--ui-ink); }
+.fest-act kbd, .talk-prompt kbd { flex: none; min-width: 26px; height: 26px; font-size: 13.5px; }
+.fest-act .bar { flex: none; width: 86px; }
+.talk-prompt { gap: 8px; padding: 1px 3px 2px 0; font: 800 16px/1.15 var(--ui-font-display); }
 
-/* toasts: parchment slips that bounce in */
-.fest-toast { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 9; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+/* toasts: cream on a dark brush stroke */
+.fest-toast { position: fixed; left: 50%; top: 84px; translate: -50% 0; z-index: 9; width: max-content; max-width: min(540px, calc(100vw - 640px)); display: flex; flex-direction: column; gap: 5px; align-items: center; pointer-events: none; }
 .fest-toast div {
-  max-width: min(86vw, 520px); padding: 6px 16px 8px; text-align: center; white-space: normal;
-  border: 3px solid var(--ui-wood); border-radius: var(--ui-r-sm);
-  background: linear-gradient(#fffaf0, var(--ui-cream) 45%, var(--ui-cream-2));
-  box-shadow: inset 0 2px 0 #fff, inset 0 -2px 0 rgba(180, 120, 50, .25), 0 3.5px 0 var(--ui-wood-dk);
-  color: var(--ui-ink); font: 800 14px/1.3 var(--ui-font-body);
-  animation: ui-drop-in .3s ease-out;
+  max-width: 100%; padding: 3px 7px 4px; text-align: center; white-space: normal; overflow-wrap: anywhere;
+  border: solid transparent; border-width: 8px 17px; border-image: var(--skin-brush); color: var(--ui-cream);
+  font: 600 14px/1.35 var(--ui-font-body); animation: ui-drop-in .3s ease-out;
 }
 
-/* the midnight countdown */
+/* the midnight countdown: gold over the scene, a shade of ink behind it */
 .fest-count {
   position: fixed; inset: 0; z-index: 9; display: none; place-items: center; pointer-events: none;
-  font: 800 min(30vw, 180px)/1 var(--ui-font-display); color: var(--ui-gold);
-  text-shadow:
-    6px 0 0 var(--ui-wood-dk), -6px 0 0 var(--ui-wood-dk), 0 6px 0 var(--ui-wood-dk), 0 -6px 0 var(--ui-wood-dk),
-    4.2px 4.2px 0 var(--ui-wood-dk), -4.2px 4.2px 0 var(--ui-wood-dk), 4.2px -4.2px 0 var(--ui-wood-dk), -4.2px -4.2px 0 var(--ui-wood-dk),
-    0 14px 0 var(--ui-wood-dk);
+  background: radial-gradient(closest-side, rgba(32, 43, 57, .72), rgba(32, 43, 57, .5) 45%, transparent) center / min(92vw, 560px) min(60vw, 360px) no-repeat;
+  font: 800 min(34vw, 200px)/1 var(--ui-font-display); font-variant-numeric: lining-nums; color: var(--ui-gold); text-shadow: var(--ui-outline-text);
 }
-.fest-count.on { display: grid; animation: ui-pop .45s cubic-bezier(.3, 1.6, .5, 1); }
+.fest-count.on { display: grid; animation: ui-pop .4s ease-out; }
 
 /* the side panel: the journal (Sổ Tết), the lantern table, the wish tree */
 .fest-panel {
-  position: fixed; right: 112px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 60px); z-index: 9;
-  width: min(340px, 92vw); max-height: 70vh; overflow: auto; padding: 12px 16px 14px; display: none;
-  font: 600 13.5px/1.4 var(--ui-font-body); scrollbar-color: var(--ui-orange-lo) transparent;
+  position: fixed; right: 122px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 60px); z-index: 9;
+  width: min(384px, 92vw); max-height: 78vh; overflow: auto; padding: 4px 8px 6px; display: none;
+  font: 500 14px/1.42 var(--ui-font-body); scrollbar-color: var(--ui-wood) transparent; scrollbar-width: thin;
 }
 .fest-panel.on { display: block; animation: ui-bounce-in .28s ease-out; }
-.fest-panel h4 { display: inline-block; margin: 0 0 10px -4px; font-size: 18px; }
-.fest-panel h5 { margin: 14px 0 6px; font: 800 14px/1.2 var(--ui-font-display); color: var(--ui-gold); text-shadow: 0 1.5px 0 var(--ui-wood-dk); }
+.fest-panel h4 { margin: 0 0 10px -4px; font-size: 19px; transform: none; }
+.fest-panel h5 { margin: 14px 0 6px; font: 800 16px/1.2 var(--ui-font-display); color: var(--ui-red); }
 .fest-panel .slot { margin: 10px 0; }
-.fest-panel .slot > span { display: block; margin-bottom: 4px; font: 800 13px/1.2 var(--ui-font-display); color: var(--ui-muted); }
-.fest-panel .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; }
-.fest-panel .opts > span { font: 800 13px var(--ui-font-display); color: var(--ui-muted); }
+.fest-panel .slot > span { display: block; margin-bottom: 4px; font: 800 15px/1.2 var(--ui-font-display); color: var(--ui-muted); }
+.fest-panel .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fest-panel .opts > span { font: 800 15px var(--ui-font-display); color: var(--ui-muted); }
 .fest-panel .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-.fest-panel .preview { margin-top: 8px; color: var(--ui-gold); font-weight: 700; font-size: 13px; }
-.fest-panel .count { color: var(--ui-muted); font-size: 12.5px; text-align: right; }
+/* the closing row stays in sight while a long list scrolls under it */
+.fest-panel > .row:last-child { position: sticky; bottom: -6px; padding: 12px 0 8px; margin-top: 4px; background: linear-gradient(transparent, #f3d8a8 35%); }
+.fest-panel .preview { margin-top: 8px; color: var(--ui-red); font-weight: 600; font-size: 13.5px; }
+.fest-panel .count { color: var(--ui-muted); font-size: 13px; text-align: right; }
 .fest-panel textarea {
-  width: 100%; min-height: 76px; margin: 6px 0 2px; padding: 8px 10px; resize: vertical;
-  border: 3px solid var(--ui-wood-dk); border-radius: var(--ui-r-sm);
-  background: linear-gradient(#fffaf0, var(--ui-cream)); color: var(--ui-ink);
-  font: 700 14px/1.4 var(--ui-font-body); box-shadow: inset 0 3px 0 rgba(160, 110, 50, .18);
+  display: block; width: 100%; min-height: 76px; margin: 6px 0 4px; padding: 8px 10px; resize: vertical;
+  border: 1.5px solid var(--ui-wood); border-radius: var(--ui-r-sm); background: #f8ecd0; color: var(--ui-ink);
+  font: 500 16px/1.4 var(--ui-font-body);
 }
-.fest-panel textarea::placeholder { color: #7a5a3a; }
-.fest-panel textarea:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 1px; }
+.fest-panel textarea::placeholder { color: #6b5848; opacity: 1; }
+.fest-panel textarea:focus-visible { outline: 2.5px solid var(--ui-ink); outline-offset: 1px; }
 .fest-panel ol { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
-.fest-panel li { display: flex; gap: 9px; align-items: center; font-weight: 700; }
-.fest-panel li.planned { opacity: .68; }
+.fest-panel li { display: flex; gap: 9px; align-items: center; font-weight: 600; }
+.fest-panel li > span:last-child { min-width: 0; font-variant-numeric: lining-nums tabular-nums; }
+.fest-panel li.planned { color: var(--ui-muted); }
 /* the journal's stamps: a red seal once done */
 .fest-panel li .st {
-  flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50% 46% 52% 48%;
-  border: 2px dashed rgba(226, 211, 176, .5); color: transparent; font: 800 12px/1 var(--ui-font-display);
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50% 46% 52% 48%;
+  border: 1.5px dashed rgba(88, 59, 46, .6); color: transparent; font: 700 12px/1 var(--ui-font-body);
 }
-.fest-panel li .st.done { border: 2.5px solid var(--ui-wood-dk); background: radial-gradient(circle at 40% 35%, #e65a4e, var(--ui-red)); color: var(--ui-gold); text-shadow: 0 1px 0 #4a0c08; transform: rotate(-8deg); }
-.fest-panel .set { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 6px 0; font-size: 13px; }
-.fest-panel .set label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
-.fest-panel input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--ui-orange-lo); }
+.fest-panel li .st.done { border: 0; border-radius: 0; background: url("/assets/ui/dusk/seal.webp") center / 100% 100% no-repeat; color: var(--ui-cream); transform: rotate(-6deg); }
+.fest-panel .set { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; font-size: 14px; }
+.fest-panel .set label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.fest-panel input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ui-red); }
+.fest-panel input[type="checkbox"]:focus-visible { outline: 2.5px solid var(--ui-ink); outline-offset: 2px; }
 
 /* the end-of-night white-gold flash keeps festival.ts's own .fest-fade */
 
 /* ---------------------------------------------------------------- the activity dialogs (games.ts, darts.ts) and the
-   fair's mini games (minigames.js): a framed slate board, the title on a name plate at its top-left edge, a round
-   red close button at its top-right corner */
+   fair's mini games (minigames.js): dó paper in a timber frame, the title on a name plate over its top-left edge, a red
+   cloth close button on its top-right corner. Positions are from inside the frame (the padding box). */
 dialog.fest-game, dialog#fest-darts, dialog#minigame {
-  overflow: visible; padding: 28px 16px 16px;
+  overflow: visible; padding: 12px 6px 6px;
   animation: ui-bounce-in .3s ease-out;
 }
+/* wide enough for the canvas inside the frame (over the modules' own width) */
+body dialog.fest-game, body dialog#minigame { width: min(496px, 96vw); max-width: none; }
+body dialog#fest-darts { width: min(480px, 96vw); max-width: none; }
+#minigame .mg-stage { width: min(100%, calc(96vh - 220px)); }
 /* the box itself takes focus only so its keys work (games.ts focuses it when it has no canvas): no ring round the board */
 dialog.fest-game:focus, dialog#fest-darts:focus, dialog#minigame:focus { outline: none; }
-dialog.fest-game::backdrop, dialog#fest-darts::backdrop, dialog#minigame::backdrop { background: rgba(14, 10, 20, .5); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.fest-game > h3, #fest-darts > h3, #minigame .mg-head h3 {
-  position: absolute; left: 16px; top: -19px; max-width: calc(100% - 72px); margin: 0;
+dialog.fest-game::backdrop, dialog#fest-darts::backdrop, dialog#minigame::backdrop { background: rgba(32, 27, 38, .55); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.fest-game > h3, #fest-darts > h3, #minigame .mg-head h3, dialog.fest-bigmap > h3 {
+  position: absolute; left: 0; top: calc(-12px - var(--ui-frame)); max-width: calc(100% - 34px);
 }
 .fest-game h3 { font-family: var(--ui-font-display); font-weight: 800; }
-.fest-game p.help, #fest-darts > p, #minigame .mg-how { margin: 0 0 10px; font: 600 13.5px/1.42 var(--ui-font-body); color: var(--ui-muted); }
-.fest-game .x, #fest-darts .x, #minigame .close { position: absolute; top: -15px; right: -13px; z-index: 2; }
-.fest-game canvas, #fest-darts canvas, #minigame canvas {
-  border-radius: 11px 8px 12px 7px; box-shadow: 0 0 0 3px var(--ui-wood-dk), 0 0 0 5px rgba(242, 163, 58, .35);
-}
-.fest-game canvas:focus-visible, #fest-darts canvas:focus-visible, #minigame canvas:focus-visible {
-  box-shadow: 0 0 0 3px var(--ui-wood-dk), 0 0 0 6px var(--ui-gold);
-}
-/* the status line: chunky numbers */
+.fest-game p.help, #fest-darts > p, #minigame .mg-how { margin: 0 0 10px; font: 500 14px/1.42 var(--ui-font-body); color: var(--ui-muted); }
+.fest-game .x, #fest-darts .x, #minigame .close, dialog.fest-bigmap > .btn-x { position: absolute; top: calc(-14px - var(--ui-frame)); right: calc(-7px - var(--ui-frame)); z-index: 2; }
+.fest-game canvas, #fest-darts canvas, #minigame canvas { border-radius: var(--ui-r); box-shadow: 0 0 0 1.5px var(--ui-ink); }
+.fest-game canvas:focus-visible, #fest-darts canvas:focus-visible, #minigame canvas:focus-visible { box-shadow: 0 0 0 1.5px var(--ui-ink), 0 0 0 4px var(--ui-red); }
+/* the status line */
 .fest-game .bar, #fest-darts .bar, #minigame .mg-bar {
-  height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible;
-  margin-top: 12px; font: 800 15px/1.3 var(--ui-font-display); color: var(--ui-cream); text-shadow: 0 2px 0 var(--ui-wood-dk);
+  height: auto; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible;
+  margin-top: 10px; font: 800 17px/1.25 var(--ui-font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--ui-ink);
 }
-#minigame .mg-score, .fest-game .bar span:first-child, #fest-darts .bar .score { color: var(--ui-gold); }
-.fest-game .row { gap: 8px; margin-top: 12px; }
+#minigame .mg-score, .fest-game .bar span:first-child, #fest-darts .bar .score { color: var(--ui-red); }
+.fest-game .row { gap: 8px; margin-top: 10px; }
+.fest-game .timer { height: 13px; }   /* + .bar */
 /* a lô tô ticket: cream tiles, the marked ones red with gold numbers */
 .fest-game .card { gap: 6px; margin-top: 10px; }
 .fest-game .card button {
@@ -393,24 +344,14 @@ dialog.fest-game::backdrop, dialog#fest-darts::backdrop, dialog#minigame::backdr
 }
 .fest-game .caller b { font: 800 46px/1 var(--ui-font-display); color: var(--ui-gold); text-shadow: var(--ui-outline-text); }
 .fest-game .caller .line { color: var(--ui-muted); font: italic 700 14px/1.35 var(--ui-font-body); }
-.fest-game .timer { height: 13px; }   /* + .bar */
 
 /* A13's see-through sky (stargaze.ts, its layout its own): the type and the buttons of the kit */
-body .fest-stargaze h3 { font: 800 23px/1.2 var(--ui-font-display); color: var(--ui-gold); text-shadow: var(--ui-outline-text); }
-body .fest-stargaze p { font: 700 14px/1.4 var(--ui-font-body); }
-body .fest-stargaze p.reward { font: 800 15px var(--ui-font-display); color: var(--ui-gold); text-shadow: 0 2px 0 var(--ui-wood-dk); }
-body .fest-stargaze .bar { font: 800 15px/1.3 var(--ui-font-display); color: var(--ui-cream); text-shadow: 0 2px 0 var(--ui-wood-dk), 0 0 8px rgba(0, 0, 0, .8); }
-body .fest-stargaze .num { font: 800 15px var(--ui-font-display); text-shadow: 0 2px 0 var(--ui-wood-dk), 0 0 6px rgba(0, 0, 0, .9); }
-body .fest-stargaze .num.next { font-size: 18px; }
-body .fest-stargaze button {
-  min-height: 36px; padding: 4px 16px 6px; border: 3px solid var(--ui-wood); border-radius: var(--ui-r-sm);
-  background: linear-gradient(var(--ui-orange-hi), var(--ui-orange) 48%, var(--ui-orange-lo)); color: var(--ui-ink);
-  font: 800 15px/1.15 var(--ui-font-display); box-shadow: inset 0 2px 0 rgba(255, 238, 196, .8), 0 3.5px 0 var(--ui-wood-dk);
-  transition: transform .09s ease-out, box-shadow .09s ease-out;
-}
-body .fest-stargaze button:hover { transform: translateY(-1px); filter: brightness(1.07); }
-body .fest-stargaze button:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 238, 196, .8), 0 1px 0 var(--ui-wood-dk); }
-body .fest-stargaze button:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 3px; }
+body .fest-stargaze h3 { font: 800 25px/1.2 var(--ui-font-display); color: var(--ui-gold); text-shadow: var(--ui-outline-text); }
+body .fest-stargaze p { font: 600 14.5px/1.42 var(--ui-font-body); color: var(--ui-cream); text-shadow: var(--ui-outline-text); }
+body .fest-stargaze p.reward { font: 800 17px/1.3 var(--ui-font-display); color: var(--ui-gold); }
+body .fest-stargaze .bar { font: 800 17px/1.3 var(--ui-font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--ui-cream); text-shadow: var(--ui-outline-text); }
+body .fest-stargaze .num { font: 800 17px var(--ui-font-display); font-variant-numeric: lining-nums; text-shadow: var(--ui-outline-text); }
+body .fest-stargaze .num.next { font-size: 20px; }
 
 /* A11 the lion drum (games.ts openDrum): the row of arrows to type, the metronome's wooden track with its gold hit zone,
    the judgement popping over the stage, the touch pad (arrows and the drum) */
@@ -503,202 +444,185 @@ body .fest-stargaze button:focus-visible { outline: 3px solid var(--ui-gold); ou
   .dance-pop { font-size: 34px; top: 10px; }
 }
 
-/* the fair's mini games' result card */
+/* the fair's mini games' result card: cream on a wash of ink over the picture */
 #minigame .mg-stage { margin-top: 2px; }
-#minigame .mg-over { border-radius: 11px 8px 12px 7px; background: rgba(36, 30, 44, .82); }
-#minigame .mg-card { padding: 16px; text-align: center; animation: ui-bounce-in .35s ease-out; }
-#minigame .mg-final { margin: 0 0 10px; font: 800 52px/1 var(--ui-font-display); color: var(--ui-gold); text-shadow: var(--ui-outline-text); }
-#minigame .mg-final small { font: 800 15px var(--ui-font-display); color: var(--ui-cream); text-shadow: 0 2px 0 var(--ui-wood-dk); }
+#minigame .mg-over { --ui-focus: var(--ui-gold); border-radius: var(--ui-r); background: rgba(32, 27, 38, .84); }
+#minigame .mg-card { padding: 12px; text-align: center; animation: ui-bounce-in .35s ease-out; }
+#minigame .mg-final { margin: 0 0 10px; font: 800 56px/1 var(--ui-font-display); font-variant-numeric: lining-nums; color: var(--ui-gold); }
+#minigame .mg-final small { font: 800 17px var(--ui-font-display); color: var(--ui-cream); }
 #minigame .mg-lixi {
-  display: grid; gap: 4px; width: 200px; margin: 0 auto 16px; padding: 18px 12px 14px;
-  border: 3px solid var(--ui-wood-dk); border-radius: var(--ui-r-sm);
-  background: radial-gradient(circle at 50% 0, #ffd23f 0 14px, transparent 15px), var(--ui-red-fill);
-  box-shadow: inset 0 0 0 3px rgba(255, 210, 63, .7), inset 0 5px 0 rgba(255, 220, 190, .35), 0 4px 0 var(--ui-wood-dk);
-  color: var(--ui-cream); font: 700 13px/1.35 var(--ui-font-body); animation: ui-pop .5s cubic-bezier(.3, 1.5, .5, 1);
+  display: grid; gap: 4px; width: 210px; margin: 0 auto 16px; padding: 20px 16px 18px;
+  border: 1.5px solid var(--ui-ink); border-radius: var(--ui-r-sm);
+  background: var(--ui-red); outline: 1px solid rgba(217, 175, 98, .75); outline-offset: -8px;
+  color: var(--ui-cream); font: 500 14px/1.35 var(--ui-font-body); animation: ui-pop .4s ease-out;
 }
-#minigame .mg-lixi b { font: 800 20px var(--ui-font-display); color: var(--ui-gold); text-shadow: 0 2px 0 #4a0c08; }
-#minigame .mg-lixi .vi { font: 800 16px var(--ui-font-display); }
-#minigame .mg-miss { margin: 0 0 14px; color: var(--ui-muted); font: 700 14px var(--ui-font-body); }
+#minigame .mg-lixi b { font: 800 22px/1.2 var(--ui-font-display); font-variant-numeric: lining-nums; color: var(--ui-gold); }
+#minigame .mg-lixi .vi { font: 800 17px/1.2 var(--ui-font-display); }
+#minigame .mg-miss { margin: 0 0 14px; color: var(--ui-cream); font: 600 14.5px/1.4 var(--ui-font-body); }
 #minigame .mg-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-
-/* the dialogs' buttons are .btn-chunky; picks are slate until chosen; the end row's second button is slate */
-.fest-game .row > button.b.alt:not(.on), .fest-game .row > button.b:not(.alt):not([hidden]) + button.b:not(.alt),
-#fest-darts .end .done, #minigame .mg-actions .mg-done { color: var(--ui-cream); text-shadow: 0 1.5px 0 var(--ui-wood-dk); }
-.fest-game .row > button.b.alt:not(.on)::after, .fest-game .row > button.b:not(.alt):not([hidden]) + button.b:not(.alt)::after,
-#fest-darts .end .done::after, #minigame .mg-actions .mg-done::after { background: var(--ui-slate-fill); box-shadow: inset 0 2px 0 rgba(220, 226, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .25); }
-.fest-panel .opts button:not(.on), .fest-panel .row button:not(:last-child) { color: var(--ui-cream); text-shadow: 0 1.5px 0 var(--ui-wood-dk); }
-.fest-panel .opts button:not(.on)::after, .fest-panel .row button:not(:last-child)::after { background: var(--ui-slate-fill); box-shadow: inset 0 2px 0 rgba(220, 226, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .25); }
-.fest-panel .opts button { min-height: 30px; padding: 3px 11px 5px; font-size: 13px; }
 
 /* ---------------------------------------------------------------- the player on the field (player.ts, fair.ts):
    the walking help, the Talk / Play button, the speech bubble over people, the touch stick */
 .walk-help, body .look-hint {
-  padding: 5px 14px 6px; border: 2.5px solid var(--ui-wood-dk); border-radius: var(--ui-r-sm);
-  background: linear-gradient(rgba(64, 70, 96, .92), rgba(48, 53, 74, .92));
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .12), 0 3px 0 rgba(20, 10, 4, .75);
-  color: var(--ui-cream); font: 700 13px/1.35 var(--ui-font-body);
+  width: max-content; max-width: calc(100vw - 20px); padding: 0 4px; text-align: center;
+  border: solid transparent; border-width: 6px 16px; border-radius: 0; border-image: var(--skin-brush); background: none;
+  color: var(--ui-cream); font: 600 13px/21px var(--ui-font-body);
 }
-.walk-help b, body .look-hint b {
-  display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin: 0 2px; padding: 0 6px 2px;
-  border: 2.5px solid var(--ui-wood-dk); border-radius: 6px 5px 6px 4px;
-  background: linear-gradient(#fffaf0, var(--ui-cream-2)); color: var(--ui-ink);
-  font: 800 12.5px/1 var(--ui-font-display); box-shadow: inset 0 -2px 0 rgba(160, 110, 50, .35), 0 2px 0 var(--ui-wood-dk);
-}
-body .look-hint { font-size: 12.5px; padding: 4px 12px 5px; }
-body .look-hint.locked { opacity: .78; }
+.walk-help b, body .look-hint b { margin: 0 2px; font-size: 12px; height: 21px; }
+body .look-hint { font-size: 12.5px; }
+body .look-hint.locked { opacity: .85; }
 
+/* a slip of paper with an ink line */
 .talk-bubble {
-  max-width: min(290px, 72vw); padding: 8px 14px 10px; border: 3px solid var(--ui-wood); border-radius: var(--ui-r);
-  background: linear-gradient(#fffaf0, var(--ui-cream) 55%, #f8e6bd); color: var(--ui-ink);
-  font: 700 14px/1.38 var(--ui-font-body); box-shadow: inset 0 2px 0 #fff;
-  filter: drop-shadow(0 3.5px 0 var(--ui-wood-dk));
+  max-width: min(290px, 72vw); padding: 9px 14px 10px; border: 1.5px solid var(--ui-ink); border-radius: 9px 6px 11px 7px / 7px 10px 6px 9px;
+  background: var(--ui-paper) url("/assets/ui/dusk/paper_tile.webp"); color: var(--ui-ink); font: 600 14px/1.4 var(--ui-font-body);
 }
-.talk-bubble::before { content: ""; position: absolute; left: 50%; bottom: -13px; margin-left: -11px; border: 11px solid transparent; border-bottom: 0; border-top-color: var(--ui-wood); }
-.talk-bubble::after { left: 50%; bottom: -7px; margin-left: -7px; border-width: 7px; border-top-color: #f8e6bd; }
-.talk-bubble.on { animation: ui-bounce-in .22s ease-out; }
+.talk-bubble::before { content: ""; position: absolute; left: 50%; bottom: -11px; margin-left: -9px; border: 9px solid transparent; border-width: 10px 9px 0; border-top-color: var(--ui-ink); }
+.talk-bubble::after { left: 50%; bottom: -8px; margin-left: -7px; border-width: 8px 7px 0; border-top-color: var(--ui-paper); }
+.talk-bubble.on { animation: talk-in .2s ease-out; }
+@keyframes talk-in { 0% { opacity: 0; } 100% { opacity: 1; } }   /* player.ts places it with transform */
 
-.walk-stick {
-  border: 3px solid var(--ui-wood-dk);
-  background: radial-gradient(circle, rgba(52, 58, 77, .35) 52%, rgba(52, 58, 77, .7) 53% 100%);
-  box-shadow: inset 0 0 0 3px rgba(242, 163, 58, .7), inset 0 3px 0 4px rgba(0, 0, 0, .2), 0 4px 0 rgba(20, 10, 4, .6);
-}
-.walk-stick i {
-  border: 3px solid var(--ui-wood-dk);
-  background: radial-gradient(circle at 40% 32%, #ffe08a, var(--ui-orange) 55%, var(--ui-orange-lo));
-  box-shadow: inset 0 2px 0 rgba(255, 245, 210, .7), 0 3px 0 var(--ui-wood-dk);
-}
+.walk-stick { border: 2px solid var(--ui-ink); background: rgba(32, 43, 57, .55); box-shadow: inset 0 0 0 2px rgba(217, 175, 98, .55); }
+.walk-stick i { border: 1.5px solid var(--ui-ink); background: var(--ui-orange) url("/assets/ui/dusk/wood_tile.webp") center / 120px; background-blend-mode: soft-light; }
 
-/* ---------------------------------------------------------------- Vịt's (Duckie's) hints on the field: a dialogue
-   box with its name plate, the duck at its right edge as the portrait, the action as a choice */
+/* ---------------------------------------------------------------- Vịt's (Duckie's) hints on the field: a dark brush
+   stroke with a name plate, the duck at its right edge as the portrait, the action as a choice */
 body[data-room="field"] #bubble {
-  max-width: min(380px, calc(100vw - 36px)); padding: 24px 18px 12px 16px;
-  color: var(--ui-cream); font: 700 14.5px/1.45 var(--ui-font-body);
-  background:
-    repeating-linear-gradient(177deg, transparent 0 9px, rgba(255, 255, 255, .018) 9px 11px),
-    linear-gradient(rgba(64, 70, 96, .95), rgba(48, 53, 74, .95));
-  border: 3px solid var(--ui-wood-dk); border-radius: var(--ui-r);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .12), 0 5px 0 var(--ui-wood-dk);
+  max-width: min(390px, calc(100vw - 36px)); padding: 14px 4px 4px;
+  color: var(--ui-cream); font: 500 14.5px/1.45 var(--ui-font-body);
+  background: none; border: solid transparent; border-width: 10px 20px; border-radius: 0; border-image: var(--skin-brush); box-shadow: none;
   animation: ui-bounce-in .28s ease-out;
 }
-body[data-room="field"]:not(.panel-open) #bubble { right: 84px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 66px); }
-body[data-room="field"] #bubble > b:first-child {
-  position: absolute; left: 14px; top: -19px; margin: 0; letter-spacing: .01em; text-transform: none;
-  font: 800 16px/1.25 var(--ui-font-display); color: var(--ui-ink);
+body[data-room="field"]:not(.panel-open) #bubble { right: 122px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 110px); }   /* left of the dock, over the action prompt */
+body[data-room="field"] #bubble > b:first-child {   /* = .name-tab */
+  position: absolute; left: 0; top: -25px; margin: 0; padding: 1px 3px 2px; letter-spacing: 0; text-transform: none; white-space: nowrap;
+  border: solid transparent; border-width: 6px 13px; border-image: var(--skin-tab);
+  font: 800 17px/1.2 var(--ui-font-display); color: var(--ui-ink); transform: rotate(-.8deg);
 }
-body[data-room="field"] #bubble > b:first-child::before { content: "•"; display: none; }
-body[data-room="field"] #bubble .bubble-btn {
-  margin-top: 8px; padding: 2px 4px; border: 0; border-radius: 6px; background: none;
-  font: 800 16px/1.2 var(--ui-font-display); color: var(--ui-gold); text-shadow: 0 2px 0 var(--ui-wood-dk);
+body[data-room="field"] #bubble .bubble-btn {   /* = .choice */
+  margin-top: 6px; padding: 4px; border: 0; border-radius: 0; background: none;
+  font: 800 17px/1.2 var(--ui-font-display); color: var(--ui-gold); text-align: left;
 }
-body[data-room="field"] #bubble .bubble-btn::before { content: "▶ "; font-size: 13px; vertical-align: 1px; }
-body[data-room="field"] #bubble .bubble-btn:hover { filter: brightness(1.12); transform: translateX(2px); }
-body[data-room="field"] #bubble .bubble-btn:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 2px; }
+body[data-room="field"] #bubble .bubble-btn::before { content: "▶ "; font-size: 12px; vertical-align: 1px; }
+body[data-room="field"] #bubble .bubble-btn:hover { filter: brightness(1.15); }
+body[data-room="field"] #bubble .bubble-btn:focus-visible { outline: 2.5px solid var(--ui-gold); outline-offset: 2px; }
 
 /* the grass demo's readout (game.css) steps down under the player's card while the festival runs */
 @media (min-width: 721px) {
   body:has(.fest-hud) .field-ui { top: 168px; max-height: calc(100vh - 290px); }
 }
 
+/* ---------------------------------------------------------------- the minimap (festival/minimap.ts): the painted ring
+   lies over the canvas's edge, the "Bản đồ" plate on top; the dock steps down under it. The big map is a framed sheet
+   like the games. */
+.fest-map {
+  position: fixed; right: 12px; top: 64px; z-index: 8; padding: 17px;   /* 8 % of the ring's side */
+  animation: ui-drop-in .35s ease-out both;
+}
+.fest-map::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: url("/assets/ui/dusk/ring.webp") center / 100% 100% no-repeat; }
+.fest-map canvas {
+  display: block; width: 172px; height: 172px; cursor: pointer; border-radius: 12px; background: #46572f;
+  transition: filter .1s ease-out;
+}
+.fest-map canvas:hover { filter: brightness(1.08); }
+.fest-map canvas:focus-visible { outline: none; }
+.fest-map:has(canvas:focus-visible) { outline: 2.5px solid var(--ui-gold); outline-offset: 0; }
+.fest-map .name-tab { position: absolute; left: 10px; top: -15px; z-index: 1; font-size: 16px; pointer-events: none; }
+.fest-map .keycap { position: absolute; right: 2px; bottom: 0; z-index: 1; pointer-events: none; }
+.fest-map .tip {
+  position: absolute; right: calc(100% + 4px); z-index: 1; transform: translateY(-50%); pointer-events: none; white-space: nowrap;
+  padding: 3px 9px 4px; border: 1.5px solid var(--ui-ink); border-radius: var(--ui-r-sm);
+  background: var(--ui-paper); color: var(--ui-ink); font: 600 13px/1.2 var(--ui-font-body);
+}
+.fest-map .tip[hidden] { display: none; }
+body:has(.fest-map) .fest-dock { top: 284px; }
+/* away while the sky, a game, a dialog or the portfolio's panel has the screen */
+body.fest-sky .fest-map, body:has(dialog[open]) .fest-map, body:has(.fest-panel.on) .fest-map, body.panel-open .fest-map { visibility: hidden; }
+dialog.fest-bigmap {
+  width: min(1000px, 96vw); max-width: none; max-height: 94vh; overflow: visible; padding: 12px 4px 4px; margin: auto;
+  animation: ui-bounce-in .3s ease-out; cursor: zoom-out;
+}
+dialog.fest-bigmap:focus { outline: none; }
+dialog.fest-bigmap::backdrop { background: rgba(32, 27, 38, .58); backdrop-filter: none; -webkit-backdrop-filter: none; }
+dialog.fest-bigmap .wrap { overflow: hidden; border: 1.5px solid var(--ui-ink); border-radius: var(--ui-r); }
+dialog.fest-bigmap .wrap canvas { display: block; width: 100%; height: auto; }
+dialog.fest-bigmap .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font: 600 13px/1.2 var(--ui-font-body); color: var(--ui-ink); }
+dialog.fest-bigmap .legend span { display: inline-flex; align-items: center; gap: 6px; }
+dialog.fest-bigmap .legend i { display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1.5px solid var(--ui-ink); border-radius: 50%; font: 700 10px/1 var(--ui-font-body); font-style: normal; }
+dialog.fest-bigmap .legend i.done { background: #6f6559; color: var(--ui-cream); }
+dialog.fest-bigmap .legend i.now { background: var(--ui-gold); box-shadow: 0 0 0 2.5px rgba(118, 46, 43, .55); }
+.fest-bigmap .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .fest-map, dialog.fest-bigmap { animation: none; } }
+
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 900px) {
-  .fest-hud { left: 8px; top: 96px; }
-  .fest-hud .portrait { width: 56px; height: 56px; padding: 6px; }
-  .fest-hud .card { margin: 10px 0 0 -6px; padding: 16px 10px 7px 13px; min-width: 0; max-width: calc(100vw - 170px); gap: 3px 6px; }
-  .fest-hud .clock { left: 10px; top: -15px; font-size: 16px; padding: 1px 12px 3px; }
-  .fest-hud .phase { font-size: 11.5px; }
-  .fest-hud .lv { font-size: 11px; }
-  .fest-hud .pips { min-width: 64px; height: 13px; }
-  .fest-dock { right: 4px; top: 96px; gap: 8px; }
-  .icon-btn { width: 76px; }
-  .icon-btn .ico { width: 44px; height: 44px; }
-  .icon-btn .label { margin-top: -7px; max-width: 76px; padding: 1px 7px 3px; font-size: 11px; }
-  .icon-btn .badge { right: 8px; min-width: 21px; height: 21px; font-size: 12px; }
+  .fest-hud { left: 6px; top: 98px; }
+  .fest-hud .portrait { width: 60px; height: 60px; border-width: 10px; }
+  .fest-hud .card { margin: 11px 0 0 -10px; padding: 12px 0 2px 5px; min-width: 0; max-width: calc(100vw - 204px); gap: 3px 6px; border-width: 7px 14px; }
+  .fest-hud .clock { left: 2px; top: -22px; font-size: 17px; }
+  .fest-hud .phase { font-size: 12px; white-space: normal; }
+  .fest-hud .lv { font-size: 13px; }
+  .fest-hud .pips { min-width: 0; height: 12px; }
+  .fest-dock { right: 2px; gap: 6px; }
+  .icon-btn { width: 90px; }
+  .icon-btn .ico { width: 42px; height: 42px; }
+  .icon-btn .label { margin-top: -4px; max-width: 90px; border-width: 5px 8px; font-size: 12.5px; }
+  .icon-btn .badge { right: 14px; min-width: 20px; height: 20px; font-size: 13px; }
   .fest-act { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px); }
-  .fest-toast { top: 176px; }
+  .fest-toast { top: 190px; max-width: calc(100vw - 290px); }
   .fest-panel { left: 8px; right: 8px; width: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 12px); max-height: min(64vh, calc(100vh - 200px)); }
+  .fest-map { right: 4px; top: 118px; padding: 11px; }   /* under the Grass shader readout's strip on a phone */
+  .fest-map canvas { width: 112px; height: 112px; border-radius: 8px; }
+  .fest-map .name-tab { font-size: 14px; top: -13px; left: 4px; }
+  .fest-map .keycap { display: none; }
+  body:has(.fest-map) .fest-dock { top: 262px; }
+  dialog.fest-bigmap .legend { font-size: 12.5px; gap: 5px 10px; }
+}
+/* a low window: the dock's five buttons stay above Vịt */
+@media (min-width: 901px) and (max-height: 830px) {
+  .fest-dock { gap: 4px; }
+  .icon-btn .ico { width: 42px; height: 42px; }
+}
+/* lower still: the dock in two columns, the panel and Vịt's box clear of both */
+@media (min-width: 901px) and (max-height: 760px) {
+  .fest-dock { display: grid; grid-template-columns: auto auto; direction: rtl; }
+  .fest-dock > * { direction: ltr; }
+  .fest-panel { right: 230px; }
 }
 /* touch: the stick takes the bottom-left corner, the prompt goes above it */
 @media (max-width: 900px) and (pointer: coarse) {
   .fest-act { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 182px); }
 }
+/* no room beside the centred help lines: Vịt's box goes over them */
+@media (min-width: 721px) and (max-width: 1180px) {
+  body[data-room="field"]:not(.panel-open) #bubble { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 252px); }
+}
+@media (min-width: 901px) and (max-height: 760px) { body[data-room="field"]:not(.panel-open) #bubble { right: 230px; } }
 @media (max-width: 720px) {
-  body[data-room="field"]:not(.panel-open) #bubble { right: 18px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px); font-size: 13.5px; max-width: min(300px, calc(100vw - 36px)); }
-  dialog.fest-game, dialog#fest-darts, dialog#minigame { padding: 26px 12px 12px; }
-  .fest-game > h3, #fest-darts > h3, #minigame .mg-head h3 { font-size: 15.5px; left: 10px; }
+  /* under the player's card, left of the minimap and the dock */
+  .fest-toast { left: 6px; top: 180px; translate: none; max-width: calc(100vw - 148px); align-items: flex-start; }
+  body[data-room="field"]:not(.panel-open) #bubble { right: 18px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px); font-size: 14px; max-width: min(310px, calc(100vw - 36px)); }
+  dialog.fest-game, dialog#fest-darts, dialog#minigame, dialog.fest-bigmap { padding: 17px 2px 2px; }
+  .fest-game > h3, #fest-darts > h3, #minigame .mg-head h3, dialog.fest-bigmap > h3 { font-size: 16.5px; left: -4px; }
+  .fest-game .x, #fest-darts .x, #minigame .close, dialog.fest-bigmap > .btn-x { right: calc(-4px - var(--ui-frame)); }
   .fest-game .card button { font-size: 17px; }
 }
-/* phones: the stick, then the prompt, the walking help and Vịt's box stack up the left half without touching */
+/* phones: the stick, then the prompt, the walking help and Vịt's box stack up left of the dock without touching */
 @media (max-width: 720px) and (pointer: coarse) {
-  .walk-help { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 222px); }
-  body[data-room="field"]:not(.panel-open) #bubble { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 270px); }
+  .fest-act { left: calc(50vw - 47px); max-width: calc(100vw - 106px); }
+  .walk-help { left: 6px; transform: none; white-space: normal; max-width: calc(100vw - 106px); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 244px); }
+  body[data-room="field"]:not(.panel-open) #bubble { right: 98px; max-width: min(310px, calc(100vw - 104px)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 306px); }
 }
 
 /* An open festival panel (Sổ Tết, Ghép đèn, the wish tree) or a game dialog owns the bottom of the screen: the studio's
    bottom HUD (Explored, ← Studio) and Duckie would sit on its buttons on a phone. */
-body:has(.fest-panel.on) :is(.hud-bottom, #duckie, #bubble),
+body:has(.fest-panel.on) :is(.hud-bottom, #duckie, #bubble, .walk-help, .look-hint),
 body:has(dialog[open]) :is(.hud-bottom, #duckie, #bubble) { visibility: hidden; }
 
 /* A13: the progress line ("Sao Bắc Đẩu 3/7") clear of the screen's bottom edge */
 body .fest-stargaze .bottom { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
 /* A11 on a phone: the combo counter to the left corner, off the centred judgement and the score */
 @media (max-width: 520px) { .dance-combo { right: auto; left: 12px; } }
-
-/* ---------------------------------------------------------------- the minimap (festival/minimap.ts): a carved frame in the
-   top-right corner with the "Bản đồ" plate; the dock steps down under it. The big map is a framed board like the games. */
-.fest-map {
-  position: fixed; right: 12px; top: 64px; z-index: 8; padding: 7px;
-  border: 3px solid var(--ui-wood-dk); border-radius: var(--ui-r);
-  background: var(--ui-plaque-fill);
-  box-shadow: inset 0 2px 0 rgba(255, 238, 196, .8), inset 0 -2px 0 rgba(140, 60, 10, .3), 0 4px 0 var(--ui-wood-dk);
-  animation: ui-drop-in .35s ease-out both;
-}
-.fest-map canvas {
-  display: block; width: 172px; height: 172px; cursor: pointer;
-  border: 3px solid var(--ui-wood); border-radius: 11px 8px 12px 7px / 8px 12px 7px 11px;
-  background: #26301f; box-shadow: 0 0 0 1.5px rgba(255, 230, 170, .45);
-  transition: transform .1s ease-out, filter .1s ease-out;
-}
-.fest-map canvas:hover { filter: brightness(1.06); }
-.fest-map canvas:active { transform: translateY(2px); }
-.fest-map canvas:focus-visible { outline: 3px solid var(--ui-gold); outline-offset: 3px; }
-.fest-map .name-tab { position: absolute; left: 10px; top: -17px; z-index: 1; font-size: 15px; padding: 2px 13px 4px; pointer-events: none; }
-.fest-map .keycap { position: absolute; right: -7px; bottom: -9px; pointer-events: none; }
-.fest-map .tip {
-  position: absolute; right: calc(100% + 6px); transform: translateY(-50%); pointer-events: none; white-space: nowrap;
-  padding: 3px 10px 4px; border: 2.5px solid var(--ui-wood-dk); border-radius: var(--ui-r-sm);
-  background: linear-gradient(#fffaf0, var(--ui-cream-2)); color: var(--ui-ink); font: 800 13px/1.2 var(--ui-font-display);
-  box-shadow: 0 3px 0 var(--ui-wood-dk);
-}
-.fest-map .tip[hidden] { display: none; }
-body:has(.fest-map) .fest-dock { top: 282px; }
-/* away while the sky, a game, a dialog or the portfolio's panel has the screen */
-body.fest-sky .fest-map, body:has(dialog[open]) .fest-map, body:has(.fest-panel.on) .fest-map, body.panel-open .fest-map { visibility: hidden; }
-dialog.fest-bigmap {
-  width: min(1000px, 94vw); max-width: none; max-height: 94vh; overflow: visible; padding: 30px 18px 14px; margin: auto;
-  animation: ui-bounce-in .3s ease-out; cursor: zoom-out;
-}
-dialog.fest-bigmap:focus { outline: none; }
-dialog.fest-bigmap::backdrop { background: rgba(14, 10, 20, .55); }
-dialog.fest-bigmap > h3 { position: absolute; left: 16px; top: -19px; max-width: calc(100% - 72px); }
-dialog.fest-bigmap > .btn-x { position: absolute; right: -13px; top: -15px; z-index: 1; }
-dialog.fest-bigmap .wrap { overflow: hidden; border: 3px solid var(--ui-wood); border-radius: 11px 8px 12px 7px / 8px 12px 7px 11px; box-shadow: 0 0 0 1.5px rgba(255, 230, 170, .4); }
-dialog.fest-bigmap .wrap canvas { display: block; width: 100%; height: auto; }
-dialog.fest-bigmap .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font: 700 13px/1.2 var(--ui-font-body); color: var(--ui-cream); }
-dialog.fest-bigmap .legend span { display: inline-flex; align-items: center; gap: 6px; }
-dialog.fest-bigmap .legend i { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 2px solid var(--ui-wood-dk); border-radius: 50%; font: 800 10px/1 var(--ui-font-display); font-style: normal; }
-dialog.fest-bigmap .legend i.done { background: #8b857a; color: var(--ui-cream); }
-dialog.fest-bigmap .legend i.now { background: var(--ui-gold); box-shadow: 0 0 0 3px rgba(255, 210, 63, .45); }
-.fest-bigmap .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .fest-map, dialog.fest-bigmap { animation: none; } }
-@media (max-width: 900px) {
-  .fest-map { right: 6px; top: 118px; padding: 5px; }   /* under the Grass shader readout's strip on a phone */
-  .fest-map canvas { width: 112px; height: 112px; border-width: 2.5px; }
-  .fest-map .name-tab { font-size: 13px; top: -15px; left: 6px; padding: 1px 10px 3px; }
-  .fest-map .keycap { display: none; }
-  body:has(.fest-map) .fest-dock { top: 266px; }
-  dialog.fest-bigmap { padding: 26px 10px 10px; }
-  dialog.fest-bigmap .legend { font-size: 12px; gap: 5px 10px; }
-}
 
 /* ---------------------------------------------------------------- A11 the lion drum on the field (games.ts openDrum):
    no board over the scene, a rhythm game's HUD: one dark wooden strip along the bottom edge (the row of arrows, the beat
@@ -774,3 +698,4 @@ dialog.fest-drumhud[open] { display: block; }
   .fest-drumhud .dance-pop { font-size: 32px; bottom: calc(100% + 6px); }
 }
 @media (prefers-reduced-motion: reduce) { .fest-drumhud .dh-strip, .fest-drumhud .dh-end, .fest-drumhud .dance-combo, .fest-drumhud .dh-final { animation: none; } }
+

@@ -13,7 +13,7 @@ export const FOOT: Record<Body, { w: number; f: number; b: number }> = {
 };
 /** Where the keeper stands in each body's frame: behind the counter, beside the cart's cabinet (its top would cross
  *  their face), in front of the lot's trees (their crowns would hide them) with an aisle through the pots to them. */
-export const KEEPER: Record<Body, XZ> = { stall: [0.25, -0.45], booth: [0.2, -0.25], cart: [0.95, -0.5], lot: [0.55, 0.0], table: [0.2, -0.75] };
+export const KEEPER: Record<Body, XZ> = { stall: [0.25, -0.45], booth: [0.2, -0.25], cart: [1.2, -0.5], lot: [0.55, 0.0], table: [0.2, -0.75] };
 /** The kit model each body needs (no stall where the kit lacks it). */
 export const BODY_MODEL: Record<Body, string> = { stall: "env_market_stall", booth: "env_game_booth", cart: "env_cart_umbrella", lot: "env_tet_kumquat", table: "env_banhchung_table" };
 export const KINDS: Record<Kind, { body: Body; sign: string }> = {

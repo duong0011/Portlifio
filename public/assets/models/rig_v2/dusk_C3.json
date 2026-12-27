@@ -1,0 +1,326 @@
+{
+ "woman_jacket": {
+  "hipHeight": 0.9704,
+  "height": 1.8487,
+  "clips": {
+   "Idle": {
+    "frames": 125,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 29,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0188,
+    "speed": 1.0539
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "grandpa": {
+  "hipHeight": 0.9101,
+  "height": 1.7763,
+  "clips": {
+   "Idle": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 39,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.8532,
+    "speed": 0.6563
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "hijab_woman": {
+  "hipHeight": 0.9115,
+  "height": 1.7511,
+  "clips": {
+   "Idle": {
+    "frames": 138,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 34,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.7974,
+    "speed": 0.7036
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "office_man": {
+  "hipHeight": 1.0137,
+  "height": 1.9138,
+  "clips": {
+   "Idle": {
+    "frames": 130,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 28,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0749,
+    "speed": 1.1517
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "worker": {
+  "hipHeight": 1.0202,
+  "height": 1.9459,
+  "clips": {
+   "Idle": {
+    "frames": 126,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 35,
+    "fps": 30,
+    "loop": true,
+    "stride": 1.0631,
+    "speed": 0.9112
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ },
+ "kid_boy": {
+  "hipHeight": 0.5734,
+  "height": 1.2946,
+  "clips": {
+   "Idle": {
+    "frames": 144,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 26,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.599,
+    "speed": 0.6912
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   }
+  }
+ },
+ "kid_girl": {
+  "hipHeight": 0.5163,
+  "height": 1.1852,
+  "clips": {
+   "Idle": {
+    "frames": 142,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 25,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.5175,
+    "speed": 0.621
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   }
+  }
+ },
+ "teen_girl": {
+  "hipHeight": 0.8479,
+  "height": 1.6716,
+  "clips": {
+   "Idle": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Walk": {
+    "frames": 27,
+    "fps": 30,
+    "loop": true,
+    "stride": 0.7927,
+    "speed": 0.8808
+   },
+   "Talk": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   },
+   "Wave": {
+    "frames": 60,
+    "fps": 30,
+    "loop": true
+   },
+   "Eat": {
+    "frames": 50,
+    "fps": 30,
+    "loop": false
+   },
+   "LookOut": {
+    "frames": 150,
+    "fps": 30,
+    "loop": true
+   },
+   "Fish": {
+    "frames": 90,
+    "fps": 30,
+    "loop": true
+   }
+  }
+ }
+}

@@ -63,19 +63,22 @@ export type { Kind, Mode, FreeRect };
 // new Tết props E7, the festival's props (GDD) E8 game booths, E9 market and food, E10 culture, E11 decor; the last boxes
 // replaced: E12 structures, E13 garden and the scholar, E14 riverside game booths, E15 lion dance, E16 the hoa đăng's
 // parts, E17 the festival's ground and effects; env_lantern_hoian the Hội An silk lantern that replaces E6's
-// env_tet_lantern_red (blender-remodel/hoian_lantern); the duck pet X (later files win). The kit's characters
+// env_tet_lantern_red (blender-remodel/hoian_lantern); the duck pet X; env_dusk_S* the stalls redone for the painted dusk village
+// (blender-remodel/dusk/import_dusk.py), over the older ones of the same names (later files win). The kit's characters
 // (characters_A-E, P: about 19 MB over the wire) are not loaded: every one of them is in the rigs (RIG_FILES), and the
 // riverside crowd only falls back to a kit figure for a model the rigs lack.
 const KIT_DIR = "kit_v2";
-const KIT_FILES = ["env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "env_E7", "env_E8", "env_E9", "env_E10", "env_E11", "env_E12", "env_E13", "env_E14", "env_E15", "env_E16", "env_E17", "env_lantern_hoian", "pets_X"];
+const KIT_FILES = ["env_E1", "env_E2", "env_E3", "env_E4", "env_E5", "env_E6", "env_E7", "env_E8", "env_E9", "env_E10", "env_E11", "env_E12", "env_E13", "env_E14", "env_E15", "env_E16", "env_E17", "env_lantern_hoian", "pets_X", "env_dusk_S1", "env_dusk_S2", "env_dusk_S3"];
 
 // the characters rigged and keyframed in Blender (blender-rig/ → public/assets/models/rig; the kit_v2 characters rigged
 // with the same rig_lib by blender-remodel/rig_v2/build_rig_v2.py → rig_v2): the player and the riverside people on the
 // field, Duong at his desk in the studio. Paths are under public/assets/models. The field's player is Minh
 // (rig_v2/player_minh, converted from Owen's Minh_Character_Pack by blender-remodel/minh_player/convert_minh.py); the
 // rig_lib player rig_v2/characters_P is kept, and switching back is putting it in player_minh's place.
+// rig_v2/dusk_C* are the people redone for the painted dusk village (they replace rig_v2/characters_A-E; nobody may be in
+// two files, these load side by side); blender-remodel/dusk/import_dusk.py writes them and checks this list.
 const RIG_FILES: Partial<Record<RoomName, string[]>> = {
-  field: ["rig_v2/player_minh", "rig_v2/characters_A", "rig_v2/characters_B", "rig_v2/characters_C", "rig_v2/characters_D", "rig_v2/characters_E"],
+  field: ["rig_v2/player_minh", "rig_v2/dusk_C1", "rig_v2/dusk_C2", "rig_v2/dusk_C3"],
   studio: ["rig/duong_studio"],
 };
 

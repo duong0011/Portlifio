@@ -1,0 +1,133 @@
+/* The dusk skin of the drum game (games.ts openDrum): linked after ui.css (index.html), which keeps the layout, the sizes
+   and the hit areas. Tags of dyed cloth and dó paper, a raw timber beat bar, a painted hide drum, words in Alegreya.
+   Borders stay, transparent, so every box (and the beat bar the zone and cursor are placed on) keeps its measure; the
+   uneven shapes are two layers under the content: ::before the ink edge, ::after the cloth, paper or timber. */
+.fest-drumhud {
+  --dk-ink: #2b1d1a; --dk-cream: #f6ead0; --dk-gold: #e3ae4b; --dk-cloth: #33476b;
+  --a-left: #a93a2c; --a-up: #a06a1c; --a-right: #b9562a; --a-down: #566a2f;      /* the dyes: on paper and as a key's cloth */
+  --t-left: #ea8f78; --t-up: #ecc468; --t-right: #eba063; --t-down: #b4c67e;      /* the same, chalked on dark cloth */
+  --cut-a: polygon(4% 3%, 38% 0, 71% 4%, 97% 1%, 100% 34%, 97% 68%, 99% 96%, 63% 100%, 30% 97%, 2% 99%, 0 62%, 3% 29%);
+  --cut-b: polygon(1% 0, 33% 3%, 66% 0, 99% 4%, 97% 37%, 100% 71%, 96% 100%, 60% 97%, 28% 100%, 3% 96%, 2% 66%, 0 33%);
+  --cut-c: polygon(3% 1%, 45% 4%, 78% 0, 98% 3%, 99% 42%, 96% 74%, 100% 98%, 55% 99%, 22% 96%, 0 100%, 3% 58%, 1% 24%);
+}
+/* the strip: one broad stroke of dark paint over the ground */
+.fest-drumhud .dh-strip {
+  border-color: transparent; border-radius: 0; background: none; box-shadow: none;
+  border-image: url("/assets/ui/dusk/brush_dark9.webp") 27 62 27 62 fill / 14px 30px / 5px 6px stretch;
+}
+.fest-drumhud .dh-help { color: #e6d8b8; }
+.fest-drumhud .dh-stats { font-family: Alegreya, Georgia, serif; font-size: 17px; font-variant-numeric: lining-nums tabular-nums; color: var(--dk-cream); text-shadow: none; }
+.fest-drumhud .dh-score { color: var(--dk-gold); }
+.fest-drumhud .dh-stats .dh-best { color: #d8c9a8; }
+.fest-drumhud .dance-combo { font: inherit; color: #eba063; text-shadow: 0 0 2px var(--dk-ink), 0 1px 1px var(--dk-ink); animation: dk-press .2s ease-out; }
+
+/* ---- arrows (ARROW_SVG): .k the ink, uneven round the .f fill, .d a dry stroke of light */
+.fest-drumhud svg path { stroke: none; }
+.fest-drumhud svg .k { fill: var(--dk-ink); }
+.fest-drumhud svg .f { fill: currentColor; }
+.fest-drumhud svg .d { fill: none; stroke: #fff0cc; stroke-width: 1.1; stroke-linecap: round; opacity: .5; }
+
+/* ---- the row: tags of indigo cloth; typed, the tag is paper with the arrow in its dye; the next one has a gold edge */
+.fest-drumhud .dance-arrow, .fest-drumhud .dance-key { position: relative; isolation: isolate; border-color: transparent; background: none; box-shadow: none; }
+.fest-drumhud .dance-arrow::before, .fest-drumhud .dance-arrow::after, .fest-drumhud .dance-key::before, .fest-drumhud .dance-key::after { content: ""; position: absolute; inset: -3px; z-index: -1; pointer-events: none; clip-path: var(--cut); }
+.fest-drumhud .dance-arrow::before, .fest-drumhud .dance-key::before { background: #17111a; }
+.fest-drumhud .dance-arrow::after, .fest-drumhud .dance-key::after { inset: -1.5px -1.2px -1px -1.6px; }
+.fest-drumhud .dance-arrow, .fest-drumhud .dance-key { --cut: var(--cut-a); }
+.fest-drumhud .dance-arrow:nth-child(3n + 2), .fest-drumhud .dance-key:nth-child(3n + 2) { --cut: var(--cut-b); }
+.fest-drumhud .dance-arrow:nth-child(3n), .fest-drumhud .dance-key:nth-child(3n) { --cut: var(--cut-c); }
+.fest-drumhud .dance-arrow { color: var(--tint); transition: none; }
+.fest-drumhud .dance-arrow::after {
+  background:
+    linear-gradient(104deg, transparent 12%, rgba(214, 190, 160, .16) 13% 27%, transparent 29% 58%, rgba(20, 14, 34, .3) 60% 82%, transparent 84%),
+    repeating-linear-gradient(91deg, transparent 0 2px, rgba(20, 14, 34, .16) 2px 3px), var(--dk-cloth);
+}
+.fest-drumhud .dance-arrow.next, .fest-drumhud .dance-row[data-state] .dance-arrow { box-shadow: none; }
+.fest-drumhud .dance-arrow.next::before, .fest-drumhud .dance-row[data-state="ready"] .dance-arrow::before { inset: -5px; background: var(--dk-gold); }
+.fest-drumhud .dance-arrow.next::after { inset: -1.5px; }
+.fest-drumhud .dance-arrow.lit { color: var(--c); background: none; box-shadow: none; transform: none; animation: none; }
+.fest-drumhud .dance-arrow.lit::after { background: url("/assets/ui/dusk/paper_tile.webp") 0 0 / 150px; }
+/* only the tag just typed is pressed down (the row is drawn anew at every key) */
+.fest-drumhud .dance-arrow.lit:has(+ .next), .fest-drumhud .dance-row[data-state="ready"] .dance-arrow.lit:last-child { animation: dk-press .14s ease-out; }
+.fest-drumhud .dance-row.wrong { animation: dk-wrong .35s ease-out; }
+@keyframes dk-press { 0% { transform: scale(1.12); } 100% { transform: none; } }
+@keyframes dk-wrong { 0%, 100% { transform: none; filter: none; } 20% { transform: translateX(-5px); filter: drop-shadow(0 0 3px #d9573f); } 50% { transform: translateX(4px); filter: drop-shadow(0 0 3px #d9573f); } 75% { transform: translateX(-2px); } }
+
+/* ---- the beat bar: a raw timber batten; the zone's and cursor's place is the code's, straight-sided where it is judged */
+.fest-drumhud .dance-track { isolation: isolate; border-color: transparent; border-radius: 0; background: none; box-shadow: none; }
+.fest-drumhud .dance-track::before, .fest-drumhud .dance-track::after { content: ""; position: absolute; z-index: -1; clip-path: polygon(0 9%, 13% 2%, 31% 7%, 52% 0, 74% 6%, 91% 1%, 100% 8%, 99.6% 52%, 100% 93%, 86% 99%, 63% 94%, 44% 100%, 22% 95%, 7% 100%, 0 92%, .4% 47%); }
+.fest-drumhud .dance-track::before { inset: -3px; background: #17111a; }
+.fest-drumhud .dance-track::after {
+  inset: -1.5px;
+  background:
+    linear-gradient(rgba(255, 224, 170, .22), transparent 34% 62%, rgba(58, 44, 88, .34)),
+    linear-gradient(rgba(214, 168, 112, .56), rgba(214, 168, 112, .56)),
+    url("/assets/ui/dusk/wood_tile.webp") 0 0 / 190px;
+}
+.fest-drumhud .dance-track .beat { top: -1px; bottom: 1px; width: 6px; margin-left: -3px; border-radius: 0; background: var(--dk-ink); clip-path: polygon(0 0, 100% 4%, 66% 58%, 58% 100%, 40% 96%, 34% 55%); }
+.fest-drumhud .dance-track .zone {
+  top: 0; bottom: 0; border-radius: 0;
+  background:
+    linear-gradient(90deg, transparent calc(50% - var(--core) / 2), #fbe9b9 0 calc(50% + var(--core) / 2), transparent 0),
+    repeating-linear-gradient(1.2deg, transparent 0 3px, rgba(255, 233, 170, .42) 3px 4px, transparent 4px 6px, rgba(116, 66, 24, .3) 6px 7px),
+    #dba03c;
+  box-shadow: inset 1.5px 0 var(--dk-ink), inset -1.5px 0 var(--dk-ink);
+  clip-path: polygon(0 4%, 24% 0, 49% 6%, 77% 1%, 100% 5%, 100% 95%, 71% 100%, 46% 94%, 21% 99%, 0 96%);
+}
+.fest-drumhud .dance-track .cursor { border: 0; border-radius: 0; background: #17111a; box-shadow: none; clip-path: polygon(6% 0, 95% 2%, 100% 24%, 72% 50%, 80% 100%, 22% 98%, 28% 50%, 0 22%); }
+.fest-drumhud .dance-track .cursor::before { content: ""; position: absolute; inset: 1.5px 1.8px; background: linear-gradient(90deg, #fff6df 55%, #dcc294); clip-path: polygon(4% 0, 96% 2%, 100% 24%, 72% 50%, 74% 100%, 28% 98%, 28% 50%, 0 22%); }
+
+/* ---- the pad: keys of dyed cloth, the drum with its hide, son-red body and brass studs */
+.fest-drumhud .dance-key { color: var(--dk-cream); }
+.fest-drumhud .dance-key::after {
+  background:
+    linear-gradient(102deg, transparent 9%, rgba(255, 224, 170, .2) 10% 30%, transparent 33% 60%, rgba(42, 24, 50, .26) 62% 86%, transparent 88%),
+    repeating-linear-gradient(91deg, transparent 0 2px, rgba(43, 29, 26, .1) 2px 3px), var(--c);
+}
+.fest-drumhud .dance-key:hover { filter: brightness(1.08); transform: none; }
+.fest-drumhud .dance-key:active, .fest-drumhud .dance-key.hit { transform: translateY(2px); box-shadow: none; }
+.fest-drumhud .dance-key.hit { animation: dk-key .18s ease-out; }
+.fest-drumhud .dance-key.hit::before { background: var(--dk-gold); animation: dk-edge .3s ease-out both; }
+@keyframes dk-key { 0% { transform: translateY(2px); } 100% { transform: none; } }
+@keyframes dk-edge { 0%, 40% { background: #e3ae4b; } 100% { background: #17111a; } }
+.fest-drumhud .dance-key:focus-visible, .fest-drumhud .dance-drum:focus-visible { outline: 2px solid var(--dk-gold); outline-offset: 3px; }
+.fest-drumhud .dance-drum {
+  border-color: transparent; color: var(--dk-ink); font-family: Alegreya, Georgia, serif; font-size: 18px; text-shadow: none; box-shadow: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72'%3E%3Cpath fill='%232b1d1a' d='M70.0 30.0Q71.0 36.0 70.4 42.1Q69.7 48.3 66.3 53.4Q62.9 58.6 58.3 62.6Q53.7 66.6 47.9 68.9Q42.2 71.2 36.0 71.2Q29.8 71.3 24.1 68.9Q18.4 66.5 13.5 62.7Q8.6 59.0 5.6 53.6Q2.5 48.2 1.5 42.1Q0.4 36.0 1.5 29.9Q2.5 23.8 5.5 18.4Q8.5 13.0 13.4 9.1Q18.2 5.1 24.0 3.2Q29.9 1.3 36.0 1.3Q42.1 1.4 47.9 3.3Q53.8 5.3 58.4 9.3Q63.1 13.3 66.0 18.6Q68.9 24.0 70.0 30.0Z'/%3E%3Cpath fill='%23a93a2c' d='M68.4 30.0Q69.4 35.7 68.5 41.4Q67.6 47.2 64.5 52.1Q61.4 57.0 57.1 61.0Q52.8 65.0 47.2 66.6Q41.6 68.3 35.8 68.6Q29.9 68.8 24.5 66.7Q19.1 64.5 14.5 60.9Q9.9 57.3 6.8 52.3Q3.8 47.3 3.2 41.5Q2.5 35.7 3.5 30.0Q4.4 24.3 7.2 19.3Q10.0 14.2 14.5 10.4Q18.9 6.6 24.4 4.6Q29.9 2.6 35.8 2.8Q41.6 3.1 47.1 5.0Q52.5 6.9 57.0 10.6Q61.5 14.3 64.5 19.3Q67.4 24.3 68.4 30.0Z'/%3E%3Cpath fill='%23742820' d='M4 45C9 60 22 69.4 37 69.2 53 69 65 58 68.4 44 62 57 51 64.5 36 64.8 21 65 10 57 4 45Z'/%3E%3Cg fill='none' stroke='%23d9805c' stroke-linecap='round' stroke-width='1.3' opacity='.7'%3E%3Cpath d='M6.5 25C10 15 17 8.5 25 5.6'/%3E%3Cpath d='M29 4.4 37 3.8'/%3E%3C/g%3E%3Cpath fill='%232b1d1a' d='M62.2 29.9Q63.0 34.4 62.1 38.9Q61.1 43.3 59.0 47.5Q57.0 51.6 53.2 54.4Q49.4 57.1 45.1 58.9Q40.7 60.6 36.0 60.4Q31.3 60.3 27.0 58.6Q22.7 57.0 19.0 54.2Q15.3 51.4 13.0 47.4Q10.6 43.4 10.0 38.9Q9.3 34.4 10.1 29.9Q10.9 25.5 13.0 21.4Q15.2 17.3 18.9 14.6Q22.7 11.9 27.0 10.3Q31.4 8.7 36.0 8.6Q40.7 8.4 45.1 10.0Q49.5 11.6 53.1 14.5Q56.7 17.5 59.0 21.4Q61.3 25.4 62.2 29.9Z'/%3E%3Cpath fill='%23ead7ae' d='M60.7 29.9Q61.4 34.2 60.6 38.5Q59.8 42.7 57.5 46.4Q55.3 50.1 51.9 53.0Q48.6 55.9 44.4 57.3Q40.2 58.6 35.8 58.7Q31.4 58.8 27.1 57.5Q22.8 56.1 19.6 53.1Q16.4 50.1 13.9 46.5Q11.4 42.9 10.8 38.5Q10.2 34.2 11.2 30.0Q12.1 25.8 14.2 22.0Q16.4 18.3 19.6 15.3Q22.9 12.3 27.1 10.9Q31.3 9.5 35.8 9.5Q40.3 9.4 44.4 11.0Q48.6 12.6 52.0 15.3Q55.4 18.1 57.7 21.8Q60.1 25.6 60.7 29.9Z'/%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath stroke='%23fbeecb' stroke-width='3' opacity='.75' d='M17 25C20 18 26 13.5 33 12.4M21 28 25 21'/%3E%3Cpath stroke='%23b98f5c' stroke-width='2.4' opacity='.5' d='M56 42C53 50 46 55.5 38 56.6M50 50 43 54.5'/%3E%3Cpath stroke='%23a4613c' stroke-width='1' opacity='.55' d='M22 47.5C30 51.5 42 51.5 50 47'/%3E%3C/g%3E%3Cg fill='%23e3ae4b' stroke='%232b1d1a' stroke-width='.7'%3E%3Ccircle cx='65.5' cy='40.0' r='1.85'/%3E%3Ccircle cx='60.9' cy='51.0' r='1.84'/%3E%3Ccircle cx='52.6' cy='59.0' r='1.78'/%3E%3Ccircle cx='42.4' cy='63.2' r='1.54'/%3E%3Ccircle cx='30.3' cy='63.4' r='1.99'/%3E%3Ccircle cx='19.9' cy='59.3' r='1.62'/%3E%3Ccircle cx='11.2' cy='51.1' r='1.74'/%3E%3Ccircle cx='6.7' cy='40.8' r='1.93'/%3E%3Ccircle cx='6.7' cy='28.1' r='1.99'/%3E%3Ccircle cx='11.6' cy='17.5' r='1.66'/%3E%3Ccircle cx='19.7' cy='10.0' r='1.94'/%3E%3Ccircle cx='30.9' cy='5.7' r='1.86'/%3E%3Ccircle cx='41.8' cy='5.8' r='1.85'/%3E%3Ccircle cx='52.9' cy='10.4' r='1.9'/%3E%3Ccircle cx='60.6' cy='17.8' r='1.99'/%3E%3Ccircle cx='65.5' cy='29.1' r='1.87'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat border-box;
+}
+.fest-drumhud .dance-drum:hover { filter: brightness(1.06); transform: none; }
+.fest-drumhud .dance-drum:active { transform: scale(.96); box-shadow: none; }
+
+/* ---- the judgement: ink-edged words on a stroke of dark paint, so they read over any ground */
+.fest-drumhud .dance-pop {
+  width: fit-content; max-width: 100%; margin: 0 auto; padding: 2px 26px 5px; box-sizing: border-box; border: 1px solid transparent;
+  border-image: url("/assets/ui/dusk/brush_dark9.webp") 27 62 27 62 fill / 10px 24px / 0 stretch;
+  font-family: Alegreya, Georgia, serif; font-variant-numeric: lining-nums; color: var(--dk-cream);
+  -webkit-text-stroke: 3px var(--dk-ink); paint-order: stroke fill; text-shadow: none;
+}
+.fest-drumhud .dance-pop.on { animation: dk-pop .9s ease-out both; }
+.fest-drumhud .dance-pop.perfect, .fest-drumhud .dance-pop.ready { color: #f0c268; }
+.fest-drumhud .dance-pop.great { color: #eba063; } .fest-drumhud .dance-pop.cool { color: var(--dk-cream); }
+.fest-drumhud .dance-pop.bad { color: #bdb5d2; } .fest-drumhud .dance-pop.miss { color: #ee9a86; }
+@keyframes dk-pop { 0% { opacity: 0; transform: scale(1.14); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes dk-fade { 0%, 100% { opacity: 0; } 12%, 75% { opacity: 1; } }
+
+/* ---- the result: a sheet of dó paper */
+.fest-drumhud .dh-end {
+  border-color: transparent; border-radius: 0; background: none; box-shadow: none; color: #281e1b;
+  border-image: url("/assets/ui/dusk/panel9.webp") 120 fill / 20px / 4px stretch;
+}
+.fest-drumhud .dh-end::before, .fest-drumhud .dh-end::after { content: none; }
+.fest-drumhud .dh-final { font-family: Alegreya, Georgia, serif; font-variant-numeric: lining-nums; color: #762e2b; text-shadow: none; animation: dk-press .3s ease-out; }
+.fest-drumhud .dh-reward { font-family: Alegreya, Georgia, serif; font-size: 17px; color: #281e1b; text-shadow: none; }
+.fest-drumhud .dh-end .dh-best { color: #655346; }
+.fest-drumhud .dh-end p { text-wrap: balance; }
+
+@media (max-width: 720px) {
+  .fest-drumhud .dh-stats { font-size: 15.5px; }
+  .fest-drumhud .dance-drum { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fest-drumhud .dance-combo, .fest-drumhud .dh-final, .fest-drumhud .dance-row.wrong, .fest-drumhud .dance-key.hit,
+  .fest-drumhud .dance-arrow.lit:has(+ .next), .fest-drumhud .dance-row[data-state="ready"] .dance-arrow.lit:last-child { animation: none; }
+  .fest-drumhud .dance-pop.on { animation-name: dk-fade; }
+}

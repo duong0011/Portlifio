@@ -4,6 +4,9 @@
 // act, arrows to move). Beat a game's target and you get a red envelope (lì xì) with a New Year wish. Best scores stay
 // in localStorage.
 import { sfx } from "./sound.js";
+import { DUSK, backdrop, bottle, gauge, hoop, note, varnish, words } from "./dusk.ts";
+import { paint, pen, scrap, stamp } from "./inkwork.ts";
+import { blindfolded, onlookers, pot as clayPot, potBeam, potBroken, whiff } from "./potFigures.ts";
 import { createDartBoard } from "../festival/dartBoard.ts";
 import { createSackRace } from "./sackRace.ts";
 import { createFishing } from "./fishing.ts";
@@ -118,6 +121,7 @@ function start() {
     cur.update(dt);
     tickParts(dt);
     cur.draw(g);
+    varnish(g, S, S);
     drawParts(g);
     raf = requestAnimationFrame(loop);
   };
@@ -167,33 +171,13 @@ function drawParts(c) {
   for (const p of parts) {
     const a = 1 - p.t / p.life;
     c.globalAlpha = Math.max(0, a);
-    if (p.text) { c.fillStyle = "#FFE08A"; c.font = "800 24px 'Baloo 2', system-ui, sans-serif"; c.textAlign = "center"; c.fillText(p.text, p.x, p.y); }
-    else { c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill(); }
+    if (p.text) words(c, p.text, p.x, p.y, 24, DUSK.gold);
+    else scrap(c, p.x, p.y, p.r * 1.1, p.t * 8 + p.r * 3, p.c);
   }
   c.globalAlpha = 1;
 }
-function sky(c, top = "#1B1530", bottom = "#3A1F2A") {
-  const gr = c.createLinearGradient(0, 0, 0, S);
-  gr.addColorStop(0, top); gr.addColorStop(1, bottom);
-  c.fillStyle = gr; c.fillRect(0, 0, S, S);
-}
-function lanterns(c, t, y = 26) {
-  c.strokeStyle = "rgba(255,210,140,.35)"; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(0, y - 14); c.quadraticCurveTo(S / 2, y + 10, S, y - 14); c.stroke();
-  for (let k = 0; k < 6; k++) {
-    const x = 35 + k * 70, yy = y + Math.sin(k * 1.7) * 3 + Math.sin(t * 1.5 + k) * 1.5;
-    const gl = c.createRadialGradient(x, yy, 2, x, yy, 26);
-    gl.addColorStop(0, "rgba(255,120,80,.45)"); gl.addColorStop(1, "rgba(255,120,80,0)");
-    c.fillStyle = gl; c.beginPath(); c.arc(x, yy, 26, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#D8342A"; c.beginPath(); c.ellipse(x, yy, 10, 12, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#F2C14E"; c.fillRect(x - 5, yy - 14, 10, 3); c.fillRect(x - 5, yy + 11, 10, 3);
-  }
-}
-function text(c, s, x, y, size = 16, color = "#FBF6E8", align = "center", weight = 700) {
-  c.font = `${weight} ${size}px Inter, sans-serif`; c.textAlign = align; c.textBaseline = "middle";
-  c.fillStyle = "rgba(0,0,0,.45)"; c.fillText(s, x + 1, y + 2);
-  c.fillStyle = color; c.fillText(s, x, y);
-}
+const HOOPS = [DUSK.ochre, DUSK.son, DUSK.indigo];   // the rattan rings, bare and dyed
+const GLAZE = [DUSK.indigo, DUSK.leaf, DUSK.clay];   // the bottles, far row to near
 
 // ------------------------------------------------------------ the games
 const GAMES = {
@@ -245,7 +229,7 @@ const GAMES = {
           fly.t += dt / 0.6;
           if (fly.t >= 1) {
             const hit = bottles.find((b) => !b.ring && Math.abs(b.x - fly.x) < 15 * b.s && Math.abs(b.y - 34 * b.s - fly.ty) < 20 * b.s);
-            if (hit) { hit.ring = ["#F2C14E", "#E23B3B", "#3BA5E2"][rings % 3]; api.add([30, 20, 10][hit.row], hit.x, hit.y - 60 * hit.s); burst(hit.x, hit.y - 40 * hit.s, ["#F2C14E", "#fff"], 12, 90); sfx("pickup"); }
+            if (hit) { hit.ring = HOOPS[rings % 3]; api.add([30, 20, 10][hit.row], hit.x, hit.y - 60 * hit.s); burst(hit.x, hit.y - 40 * hit.s, [DUSK.gold, DUSK.cream], 12, 90); sfx("pickup"); }
             else { landed.push({ x: fly.x, y: Math.min(330, fly.ty + 18), s: 0.7 + (fly.ty - 110) / 400 }); sfx("deny"); }
             fly = null;
             if (rings === 0) api.end();
@@ -253,37 +237,31 @@ const GAMES = {
         }
       },
       draw(c) {
-        sky(c); lanterns(c, t);
-        // table in perspective
-        c.fillStyle = "#7A1E1A"; c.beginPath(); c.moveTo(70, 110); c.lineTo(350, 110); c.lineTo(410, 340); c.lineTo(10, 340); c.closePath(); c.fill();
-        c.strokeStyle = "#E8B64A"; c.lineWidth = 3; c.stroke();
-        for (const l of landed) { c.strokeStyle = "rgba(242,193,78,.7)"; c.lineWidth = 3; c.beginPath(); c.ellipse(l.x, l.y, 16 * l.s, 6 * l.s, 0, 0, Math.PI * 2); c.stroke(); }
+        backdrop(c, "rings", S, S);
+        for (const l of landed) hoop(c, l.x, l.y, 16 * l.s, 6 * l.s, 3.2, DUSK.ochre);
         for (const b of bottles) {
           const s = b.s;
-          c.fillStyle = "#2E8F55"; c.beginPath(); c.roundRect(b.x - 11 * s, b.y - 34 * s, 22 * s, 38 * s, 5 * s); c.fill();
-          c.fillRect(b.x - 4 * s, b.y - 52 * s, 8 * s, 20 * s);
-          c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(b.x - 7 * s, b.y - 30 * s, 3 * s, 26 * s);
-          if (b.ring) { c.strokeStyle = b.ring; c.lineWidth = 4 * s; c.beginPath(); c.ellipse(b.x, b.y - 34 * s, 16 * s, 6 * s, 0, 0, Math.PI * 2); c.stroke(); }
-          text(c, String([30, 20, 10][b.row]), b.x, b.y + 12 * s, 10 * s + 2, "#FFE08A");
+          if (b.ring) hoop(c, b.x, b.y - 38 * s, 16 * s, 6 * s, 4 * s, b.ring, "back");
+          bottle(c, b.x, b.y + 4 * s, s, GLAZE[b.row]);
+          if (b.ring) hoop(c, b.x, b.y - 38 * s, 16 * s, 6 * s, 4 * s, b.ring, "front");
+          words(c, String([30, 20, 10][b.row]), b.x, b.y - 13 * s, 11 * s + 2, DUSK.cream);
         }
         if (fly) {
           const k = fly.t, y = fly.y0 + (fly.ty - fly.y0) * k - Math.sin(k * Math.PI) * 90, s = 1.2 - 0.6 * k;
-          c.strokeStyle = "#F2C14E"; c.lineWidth = 4 * s; c.beginPath(); c.ellipse(fly.x, y, 18 * s, 7 * s + 4 * (1 - k), 0, 0, Math.PI * 2); c.stroke();
+          hoop(c, fly.x, y, 18 * s, 7 * s + 4 * (1 - k), 4 * s, HOOPS[rings % 3]);
         }
-        // aim marker and strength bar
-        c.fillStyle = "#B8322A"; c.fillRect(0, 352, S, 68); c.fillStyle = "#E8B64A"; c.fillRect(0, 348, S, 5);
+        // the aim (a chalk line to a little arrow) and the strength
         if (!api.ended) {
-          c.strokeStyle = phase === "aim" ? "#FFF6C8" : "rgba(255,246,200,.5)"; c.lineWidth = 3;
-          c.beginPath(); c.moveTo(ax, 390); c.lineTo(ax - 10, 405); c.lineTo(ax + 10, 405); c.closePath(); c.stroke();
-          c.setLineDash([4, 6]); c.beginPath(); c.moveTo(ax, 385); c.lineTo(ax, 120); c.stroke(); c.setLineDash([]);
-          c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(392, 120, 14, 220);
-          if (phase === "power") {
-            const gr = c.createLinearGradient(0, 340, 0, 120); gr.addColorStop(0, "#5FD06A"); gr.addColorStop(1, "#E23B3B");
-            c.fillStyle = gr; c.fillRect(392, 340 - pw * 220, 14, pw * 220);
-          }
-          text(c, phase === "aim" ? "Tap to aim" : "Tap to throw", 210, 372, 14, "#FFE08A");
+          c.save(); c.globalAlpha = phase === "aim" ? 0.95 : 0.5; c.translate(ax, 0);
+          stamp(c, "aimLine", -12, 116, 24, 292, (q) => {
+            for (let y = 122, i = 0; y < 384; y += 13, i++) pen(q, [[Math.sin(i * 2.1) * 0.5, y], [0.4, y + 3], [Math.sin(i * 1.3) * 0.6, y + 6.5]], 2.8, DUSK.cream, i);
+            paint(q, [[0, 384], [0, 384], [-4, 393], [-9.6, 403], [-9.6, 403], [0, 398.4], [9.6, 403], [9.6, 403], [4, 393]], DUSK.cream, { w: 1.1, shade: 2, rim: 0 });
+          });
+          c.restore();
+          gauge(c, 390, 120, 16, 220, phase === "power" ? pw : 0, pw > 0.8 ? DUSK.son : DUSK.gold);
+          note(c, phase === "aim" ? "Chạm để ngắm · Tap to aim" : "Chạm để ném · Tap to throw", 210, 366, 14);
         }
-        for (let k = 0; k < rings; k++) { c.strokeStyle = ["#F2C14E", "#E23B3B", "#3BA5E2"][k % 3]; c.lineWidth = 3; c.beginPath(); c.ellipse(26 + k * 22, 400, 9, 4, 0, 0, Math.PI * 2); c.stroke(); }
+        for (let k = 0; k < rings; k++) hoop(c, 26 + k * 24, 400, 9, 4, 3, HOOPS[k % 3]);
       },
       up(x, y, tap) { if (tap) act(); },
       act,
@@ -297,7 +275,7 @@ const GAMES = {
   pot(api) {
     const potX = rand(70, 350);
     let px = potX < 210 ? rand(250, 360) : rand(60, 170);   // start well away from it
-    let want = px, swings = 3, t = 0, swing = 0, smashed = false, missed = [], time = 30, keys = 0, shout = "", shoutT = 0;
+    let want = px, swings = 3, t = 0, swing = 0, smashed = false, missed = [], hitAt = null, faced = px < 210 ? 1 : -1, time = 30, keys = 0, shout = "", shoutT = 0;
     api.left(`Swings ${swings}`);
     const swingIt = () => {
       if (swing > 0 || swings <= 0 || api.ended) return;
@@ -317,7 +295,7 @@ const GAMES = {
             if (Math.abs(px - potX) < 24) {
               smashed = true;
               api.add([40, 70, 100][swings], potX, 120);
-              burst(potX, 150, ["#9A5530", "#C47A45", "#F2C14E", "#E23B3B"], 30, 180);
+              burst(potX, 150, [DUSK.clay, DUSK.clayDk, DUSK.gold, DUSK.son], 30, 180);
               sfx("success");
               api.end();
             } else { missed.push(px); sfx("deny"); if (swings === 0) api.end(); }
@@ -331,35 +309,24 @@ const GAMES = {
         shoutT += dt;
       },
       draw(c) {
-        sky(c, "#140F1E", "#2A1A22");
-        const reveal = api.ended;
-        // the pole and the pot (seen only once the game is over)
-        c.fillStyle = "#C8B56A"; c.fillRect(0, 70, S, 7);
-        if (reveal) {
-          c.strokeStyle = "#D8CFA8"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(potX, 77); c.lineTo(potX, 110); c.stroke();
-          if (!smashed) { c.fillStyle = "#9A5530"; c.beginPath(); c.ellipse(potX, 140, 30, 27, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = "#7E4426"; c.fillRect(potX - 12, 108, 24, 8); }
-        }
-        // the blindfold: everything dark but a dim glow around you
-        const vg = c.createRadialGradient(px, 330, 20, px, 330, 230);
-        vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, reveal ? "rgba(0,0,0,.2)" : "rgba(0,0,0,.88)");
+        backdrop(c, "pot", S, S);
+        const reveal = api.ended, going = want - px;
+        if (smashed && hitAt === null) hitAt = t;
+        if (Math.abs(going) > 1 && !swing) faced = going > 0 ? 1 : -1;
+        potBeam(c);
+        // the pot on its cord (seen only once the game is over)
+        if (reveal) { if (smashed) potBroken(c, potX, 142, t - hitAt); else clayPot(c, potX, 142, t); }
+        for (const m of missed) whiff(c, m);
+        // the blindfold: the evening closes in, but for what is near you
+        const vg = c.createRadialGradient(px, 320, 30, px, 320, 240);
+        vg.addColorStop(0, "rgba(30,22,48,0)"); vg.addColorStop(1, reveal ? "rgba(30,22,48,.18)" : "rgba(26,19,42,.9)");
         c.fillStyle = vg; c.fillRect(0, 0, S, S);
-        // crowd silhouettes along the bottom
-        c.fillStyle = "#0B0910";
-        for (let k = 0; k < 9; k++) { const x = 20 + k * 48; c.beginPath(); c.arc(x, 392 + Math.sin(t * 3 + k) * 2, 16, 0, Math.PI * 2); c.fill(); c.fillRect(x - 18, 400, 36, 30); }
-        for (const m of missed) { c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(m - 1, 90, 2, 40); }
-        // you, with the stick
-        c.save(); c.translate(px, 300);
-        c.fillStyle = "#FFB547"; c.fillRect(-12, -30, 24, 40);
-        c.fillStyle = "#E2B48C"; c.beginPath(); c.arc(0, -42, 12, 0, Math.PI * 2); c.fill();
-        c.fillStyle = "#D83A2A"; c.fillRect(-13, -47, 26, 7);   // the blindfold
-        const ang = swing > 0 ? -2.4 + Math.sin(swing * Math.PI) * 2.2 : -2.4 + Math.sin(t * 2) * 0.05;
-        c.rotate(ang + Math.PI / 2); c.fillStyle = "#C8B56A"; c.fillRect(-3, -110, 6, 100);
-        c.restore();
+        blindfolded(c, { x: px, dir: faced, walking: Math.abs(going) > 0.5 && !reveal, stick: swing > 0 ? -0.83 + Math.sin(swing * Math.PI) * 2.2 : -0.83 + Math.sin(t * 2) * 0.05, swing, t, mood: !reveal ? "listen" : smashed ? "joy" : "sad" });
+        onlookers(c, t, smashed ? 1 : 0);
         if (!reveal) {
-          const a = Math.min(1, shoutT * 4);
-          c.globalAlpha = a; text(c, shout, 210, 210, 22, shout.startsWith("Nóng") ? "#FF6B4A" : shout.startsWith("Ấm") ? "#FFC14E" : "#9AD7F0", "center", 800); c.globalAlpha = 1;
-          text(c, `${Math.ceil(time)} s`, 392, 40, 13, "#FFE08A", "right");
-        } else text(c, smashed ? "Bể niêu! Smashed!" : "Missed! The pot was here", 210, 210, 20, smashed ? "#FFE08A" : "#FBF6E8");
+          words(c, shout, 210, 210, 25, shout.startsWith("Nóng") ? "#ee8a5c" : shout.startsWith("Ấm") ? DUSK.gold : "#a9c3cf", "center", Math.min(1, shoutT * 4));
+          note(c, `${Math.ceil(time)} s`, 384, 34, 15, DUSK.gold);
+        } else note(c, smashed ? "Bể niêu! Smashed!" : "Hụt rồi! The pot was here", 210, 212, 20, smashed ? DUSK.gold : DUSK.cream);
       },
       move(x, y, held) { if (held || matchMedia("(pointer: fine)").matches) want = clamp(x, 30, 390); },
       down(x) { if (!matchMedia("(pointer: fine)").matches) want = clamp(x, 30, 390); },

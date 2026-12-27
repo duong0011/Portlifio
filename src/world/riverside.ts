@@ -546,7 +546,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Ri
     // the kit's cart for this stall's food: its customer side toward the promenade
     if (!place(`env_stall_${kindOf[si]}`, f)) boxStall();
     // the vendor behind the counter, and a few customers on the promenade
-    people.push({ kind: "vendor", stall: si, x: sx + (rnd() - 0.5) * 0.8, speed: 0, lateral: 1.35, yaw: Math.PI / 2 });
+    people.push({ kind: "vendor", stall: si, x: sx + (rnd() - 0.5) * 0.8, speed: 0, lateral: kindOf[si] === "coconut" || kindOf[si] === "icecream" ? 1.03 : 1.35, yaw: Math.PI / 2 });   // (the coconut cart is deeper than the stalls)
     const customers = 1 + Math.floor(rnd() * 3);
     for (let k = 0; k < customers; k++) people.push({ kind: "customer", x: sx + (k - (customers - 1) / 2) * 0.75 + (rnd() - 0.5) * 0.2, speed: 0, lateral: 2.95 + rnd() * 0.25, yaw: -Math.PI / 2 + (rnd() - 0.5) * 0.6, scale: rnd() < 0.2 ? 0.66 : undefined });
     function boxStall() {
