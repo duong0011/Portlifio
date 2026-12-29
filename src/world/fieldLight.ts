@@ -27,6 +27,7 @@ import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { createSeeThrough } from "./seeThrough";
 
 /** The look (linear light, before the ACES): the last sun of a Tết evening, low and golden from behind the player's left
  *  shoulder, under a mauve sky; the lanterns are lit already. moonDir / moon: that key light. */
@@ -266,6 +267,8 @@ void main() { vec4 p = world * vec4(position, 1.0); vY = p.y; gl_Position = uTo 
 
   const lamps: Lamp[] = [];
   const fl = {
+    /** The fading of whatever covers the player (seeThrough.ts). */
+    see: createSeeThrough(scene, camera),
     /** The lamps found by refresh(): where, their colour, their strength (1: a lantern). */
     lamps,
     values, moonMatrix, lampMap, moonMap: moonT.rt as Texture, skyMap: skyT.rt as Texture,
@@ -293,6 +296,7 @@ void main() { vec4 p = world * vec4(position, 1.0); vY = p.y; gl_Position = uTo 
         lampData[i] *= k; lampData[i + 1] *= k; lampData[i + 2] *= k; lampData[i + 3] = 1;
       }
       lampMap.update(toHalf(lampData));
+      fl.see.refresh(casters);
       for (const t of [moonT, skyT]) {
         t.rt.renderList = [...casters];
         t.rt.setMaterialForRendering([...casters], t.mat);
@@ -302,7 +306,7 @@ void main() { vec4 p = world * vec4(position, 1.0); vY = p.y; gl_Position = uTo 
     dispose() {
       scene.onBeforeRenderObservable.remove(tick);
       for (const t of [moonT, skyT]) { const i = scene.customRenderTargets.indexOf(t.rt); if (i >= 0) scene.customRenderTargets.splice(i, 1); t.rt.dispose(); t.mat.dispose(); }
-      lampMap.dispose();
+      lampMap.dispose(); fl.see.dispose();
     },
   };
   const tick = scene.onBeforeRenderObservable.add(() => {
@@ -325,11 +329,12 @@ const STATIC = /^(riverside_props_|stage_|market_hang$|fair_booths|explore_)/, F
 const isStatic = (m: AbstractMesh) => STATIC.test(m.name) && !FLAT.test(m.name) && !(m as Mesh).hasThinInstances && !/glow/i.test(m.name);
 const GLOWING = /^(riverside_lights_|riverside_bulbs_far|stage_kit_glow|market_hang_glow|fair_bulbs|stage_tree_kit-glow)/;
 
-export interface Lamp { x: number; y: number; z: number; r: number; g: number; b: number; k: number }
+/** thing: the one it hangs on (things.ts), or 0. */
+export interface Lamp { x: number; y: number; z: number; r: number; g: number; b: number; k: number; thing: number }
 /** Each glowing triangle's colour × area, gathered in half-metre cells, thrown on the ground round it as a lamp hung
  *  about its height would. */
 function throwLight(mesh: Mesh, out: Float32Array, W: number, H: number, lamps: Lamp[]) {
-  const P = mesh.getVerticesData(VertexBuffer.PositionKind), C = mesh.getVerticesData(VertexBuffer.ColorKind), I = mesh.getIndices();
+  const P = mesh.getVerticesData(VertexBuffer.PositionKind), C = mesh.getVerticesData(VertexBuffer.ColorKind), I = mesh.getIndices(), O = mesh.getVerticesData("aThing");
   if (!P || !I) return;
   const cells = new Map<string, number[]>();
   for (let t = 0; t < I.length; t += 3) {
@@ -340,7 +345,7 @@ function throwLight(mesh: Mesh, out: Float32Array, W: number, H: number, lamps: 
     const x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
     const key = `${Math.floor(x * 1.4)},${Math.floor(z * 1.4)}`;
     let e = cells.get(key);
-    if (!e) cells.set(key, e = [0, 0, 0, 0, 0, 0, 0]);
+    if (!e) cells.set(key, e = [0, 0, 0, 0, 0, 0, 0, O?.[I[t]] ?? 0]);
     e[0] += x * area; e[1] += y * area; e[2] += z * area; e[3] += area;
     for (let j = 0; j < 3; j++) e[4 + j] += (C ? C[I[t] * 4 + j] : [1, 0.78, 0.45][j]) * area;
   }
@@ -348,7 +353,7 @@ function throwLight(mesh: Mesh, out: Float32Array, W: number, H: number, lamps: 
     const x = e[0] / e[3], y = Math.max(1.1, Math.min(4.5, e[1] / e[3])), z = e[2] / e[3];
     // a lantern of a quarter square metre is a whole lamp; a sheet of light does not count for more than two
     const k = Math.min(1.7, Math.sqrt(e[3] / 0.45)) * 1.15, col = [e[4] / e[3], e[5] / e[3], e[6] / e[3]];
-    lamps.push({ x, y: e[1] / e[3], z, r: col[0], g: col[1], b: col[2], k });
+    lamps.push({ x, y: e[1] / e[3], z, r: col[0], g: col[1], b: col[2], k, thing: e[7] });
     const R = 8, cx = (x - LAMP_RECT.x0) * LAMP_RES, cz = (z - LAMP_RECT.z0) * LAMP_RES, r = R * LAMP_RES;
     for (let j = Math.max(0, Math.ceil(cz - r)); j < Math.min(H, cz + r); j++) for (let i = Math.max(0, Math.ceil(cx - r)); i < Math.min(W, cx + r); i++) {
       const d2 = ((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2) / (LAMP_RES * LAMP_RES);

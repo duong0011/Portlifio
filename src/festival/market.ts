@@ -21,6 +21,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Geo } from "../world/riverside";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { HangPlugin } from "./wind.ts";
+import { endThing, startThing } from "../world/things.ts";
 import type { Kit, Model } from "../world/kit";
 import type { KeeperSpot } from "./keepers.ts";
 import type { XZ } from "./layout.ts";
@@ -125,6 +126,7 @@ export function buildMarket(ctx: MarketCtx) {
   // a few stalls of a kind: which of them this is (they lay out their goods differently)
   const seen = new Map<Kind, number>();
   for (const place of places) {
+    startThing();   // the whole stall, what hangs on it too (seeThrough.ts)
     const { slot, yaw, kind } = place, spec = { body: place.body, sign: place.sign };
     const v = seen.get(kind) ?? 0;
     seen.set(kind, v + 1);
@@ -648,6 +650,7 @@ export function buildMarket(ctx: MarketCtx) {
       }
     }
   }
+  endThing();
 
   // ---- the text: one texture, its cells laid out in shelves (the size of each in pixels its size on the stall)
   const meshes: Mesh[] = [];

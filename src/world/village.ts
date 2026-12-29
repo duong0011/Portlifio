@@ -5,6 +5,7 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Geo } from "./riverside";
 import { MATTER } from "./fieldLight";
+import { endThing, startThing } from "./things.ts";
 
 type RGBA = [number, number, number, number];
 const of = (hex: string, a: number): RGBA => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255, a]; };
@@ -69,6 +70,7 @@ function ridge(g: Geo, m: Matrix, p: number[], q: number[], t: number, lift: num
 
 /** One timber house: its front faces +z, its foot at y 0. */
 export function house(body: Geo, lights: Geo, at: Matrix, spec: HouseSpec, rnd: () => number) {
+  body.stamp(); lights.stamp(); startThing();   // the whole house (seeThrough.ts)
   const W = spec.w ?? 8, D = spec.d ?? 6, floors = spec.floors ?? 2, look = spec.look ?? Math.floor(rnd() * 100);
   const wall = PLASTER[look % PLASTER.length], tile = ROOFS[look % ROOFS.length], base = 0.45, H = 2.7;
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: RGBA, g = body) => g.box(w, h, d, T(x, y, z).multiply(at), c);
@@ -156,6 +158,7 @@ export function house(body: Geo, lights: Geo, at: Matrix, spec: HouseSpec, rnd: 
   }
   for (const s of [-1, 1]) lantern(body, lights, T(s * 1.25, base + 1.72, fz + 0.62).multiply(at), 0.8, body);
   props(body, T(-W / 2 + 0.9, base > 0 ? 0 : 0, fz + 0.75).multiply(at), rnd); props(body, T(W / 2 - 0.9, 0, fz + 0.8).multiply(at), rnd);
+  body.stamp(); lights.stamp(); endThing();
 }
 
 /** A ribbed paper lantern hung from its top (its middle at the frame's origin). */

@@ -7,6 +7,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { FieldLight } from "./fieldLight";
+import { SEE_ATTRIBUTES, SEE_SAMPLERS, seeFadeGLSL } from "./seeThrough";
 
 const PETALS = 240, BOX = [26, 7, 26];
 const quadMesh = (scene: Scene, name: string, items: number[][], mat: ShaderMaterial) => {
@@ -25,20 +26,21 @@ const quadMesh = (scene: Scene, name: string, items: number[][], mat: ShaderMate
 
 export function createAtmosphere(scene: Scene, camera: Camera, light: FieldLight, bankZ: (x: number) => number) {
   const make = (name: string, vertexSource: string, fragmentSource: string, additive: boolean) => {
-    const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes: ["position", "aA", "aB"], uniforms: ["viewProjection", "view", "uTime", "uCam"], needAlphaBlending: true });
+    const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes: ["position", "aA", "aB", ...SEE_ATTRIBUTES], uniforms: ["viewProjection", "view", "uTime", "uCam"], samplers: SEE_SAMPLERS, needAlphaBlending: true });
     m.backFaceCulling = false; m.disableDepthWrite = true; m.alphaMode = additive ? Constants.ALPHA_ADD : Constants.ALPHA_COMBINE;
     return m;
   };
   const HEAD = `precision highp float; attribute vec3 position; attribute vec4 aA; attribute vec4 aB; uniform mat4 viewProjection; uniform mat4 view; uniform float uTime; uniform vec3 uCam;
 varying vec2 vQ; varying vec4 vB;
 void main() { vQ = aA.xy; vB = aB; vec3 right = vec3(view[0][0], view[1][0], view[2][0]), up = vec3(view[0][1], view[1][1], view[2][1]);`;
-  const halo = make("halos", `${HEAD}
+  const halo = make("halos", `${HEAD.replace("void main()", `${seeFadeGLSL}\nvoid main()`)}
   float d = length(position - uCam);
   vec3 w = position + (uCam - position) / d * min(0.7, d * 0.3) + (right * aA.x + up * aA.y) * aA.z;   // drawn over its own lantern
-  vB.a *= (1.0 - smoothstep(45.0, 85.0, d)) * smoothstep(0.6, 2.5, d) * (0.94 + 0.06 * sin(uTime * 3.0 + aA.w * 6.3));
+  vB.a *= (1.0 - smoothstep(45.0, 85.0, d)) * smoothstep(0.6, 2.5, d) * (0.94 + 0.06 * sin(uTime * 3.0 + aA.w * 6.3)) * (1.0 - 0.8 * seeFade());   // it fades with its lantern (seeThrough.ts)
   gl_Position = viewProjection * vec4(w, 1.0); }`,
     `precision highp float; varying vec2 vQ; varying vec4 vB;
 void main() { float r = length(vQ); float g = max(1.0 - r, 0.0); gl_FragColor = vec4(vB.rgb * (g * g * 0.55 + pow(g, 6.0) * 0.8) * vB.a, 1.0); }`, true);
+  light.see.use(halo);
   const petal = make("petals", `${HEAD}
   vec3 box = vec3(${BOX.map((v) => v.toFixed(1)).join(",")});
   vec3 p = position * box + vec3(uTime * 0.35 * (0.7 + aA.w), -uTime * 0.32 * (0.6 + aA.w), uTime * 0.12);
@@ -89,7 +91,9 @@ void main() { float r = length(vQ), g = max(1.0 - r, 0.0); gl_FragColor = vec4((
     /** The halos again, from the lamps the field's light found (after FieldLight.refresh). */
     refresh() {
       halos?.dispose();
-      halos = quadMesh(scene, "halos", light.lamps.filter((l) => l.b > l.r * 0.075).map((l) => [l.x, l.y, l.z, 1.0 + l.k * 0.9, rnd(), l.r * 0.38, l.g * 0.25, l.b * 0.14, Math.min(1, l.k)]), halo);
+      const lit = light.lamps.filter((l) => l.b > l.r * 0.075);
+      halos = quadMesh(scene, "halos", lit.map((l) => [l.x, l.y, l.z, 1.0 + l.k * 0.9, rnd(), l.r * 0.38, l.g * 0.25, l.b * 0.14, Math.min(1, l.k)]), halo);
+      halos.setVerticesData("aThing", lit.flatMap((l) => [l.thing, l.thing, l.thing, l.thing]), false, 1);
     },
   };
 }

@@ -121,7 +121,8 @@ const FESTIVAL_BOOTH = { darts: "A03", rings: "A04" };
 const FAIR_NAME = { sack: "Sack Race", pot: "Smash the Pot" };
 /** Where the player stands at a fair booth (fair.ts: spread over the meadow), for the festival's markers and map. */
 const boothAt = (id) => { const p = fair?.spot(id); return p ? [p.x, p.z] : null; };
-const ROOM_NAME = { studio: "the studio", arcade: "the arcade", field: "Tết Bên Sông" };
+/** What the fade says while a room loads. The field, Tết Bên Sông, has none: its dusk sky alone (Owen, 2026-12-29). */
+const LOADING = { studio: "Loading the studio…", arcade: "Loading the arcade…", field: "" };
 
 async function go(name) {
   // mouse look (world/pointerLock.ts): let go of it on the way out of the field; the field picked again while there
@@ -152,8 +153,8 @@ async function go(name) {
   going = (async () => {
     if (trip) { await world.settle(); await world.leaveFor(name); }
     fade.className = !trip ? "on" : sky ? "on sky" : "on door";
-    fade.textContent = trip ? "" : `Loading ${ROOM_NAME[name]}…`;
-    if (trip) slow = setTimeout(() => { fade.textContent = `Loading ${ROOM_NAME[name]}…`; }, 900);
+    fade.textContent = trip ? "" : LOADING[name];
+    if (trip) slow = setTimeout(() => { fade.textContent = LOADING[name]; }, 900);
     await new Promise((r) => setTimeout(r, reduced || !trip ? 0 : sky ? 420 : 360));
     await world.enter(name, worldState());
   })();
@@ -173,11 +174,12 @@ async function go(name) {
       const staged = BLOCKOUT
         ? import("../world/blockout").then(({ createBlockout }) => { if (here()) blockout = createBlockout(world.scene, world.camera, world.river, world.player, world.grass); })
         : import("../festival/stage").then(({ createStage }) => { if (here()) stage = createStage(world.scene, world.river, { ownBooths: false, kit: world.kit, player: world.player }); });
-      staged.then(() => Promise.all([import("../festival/festival"), import("../festival/layout")])).then(([{ createFestival }, { GRASS_CLEAR }]) => {
+      staged.then(() => Promise.all([import("../festival/festival"), import("../festival/layout"), import("../festival/quests")])).then(([{ createFestival }, { GRASS_CLEAR }, { DIRT }]) => {
         if (!here()) return;
         world.grass?.setClear(GRASS_CLEAR);   // the canal and the pond: no grass or soil over the sunken water
-        // no blades on the dirt paths and the trodden earth before the fair's booths (the grass draws 40 at most)
-        world.grass?.setPaths?.([...(stage?.paths ?? []), ...BOOTH_GROUND]);
+        // no blades on the dirt paths, the trodden earth before the fair's booths, the bare earth of the exploration places (quests.ts DIRT)
+        // (the grass draws 40 at most)
+        world.grass?.setPaths?.([...(stage?.paths ?? []), ...BOOTH_GROUND, ...DIRT]);
         const booths = {};
         for (const [id, act] of Object.entries(FESTIVAL_BOOTH)) { const b = boothAt(id); if (b) booths[act] = b; }
         // A13's first-person sky: where the fireworks burst, the mouse look (captured while it is on)

@@ -19,6 +19,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Geo, T, lin, type Riverside } from "./riverside";
 import type { Kit } from "./kit";
+import { endThing, startThing } from "./things.ts";
 import type { Player } from "./player";
 import { Actor } from "./rig";
 
@@ -80,6 +81,7 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
   const block = (s: Spot, x: number, z: number, r: number) => { const p = toWorld(s, x, z); added.push({ x: p.x, z: p.z, r }); };
 
   for (const s of SPOTS) {
+    startThing();   // the whole booth (seeThrough.ts)
     const f = frameOf(s);
     const at = (x: number, y: number, z: number, m = Matrix.Identity()) => m.multiply(T(x, y, z)).multiply(f);
     // a kit model in the booth frame (the kit's front, +z, faces the promenade like the booth); false when the kit lacks it
@@ -156,6 +158,7 @@ export function createFair(scene: Scene, camera: Camera, player: Player, river: 
       for (let k = 0; k < 6; k++) bulbs.shape(ball(0.07), at(-1.0 + k * 0.4, 1.95, -0.55), lin(k % 2 ? "#FF5F5F" : "#FFE07A"));
     }
   }
+  endThing();
 
   const mat = new StandardMaterial("fair", scene);
   mat.diffuseColor = Color3.White();

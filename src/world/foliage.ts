@@ -13,6 +13,8 @@ import { CreateSphereVertexData } from "@babylonjs/core/Meshes/Builders/sphereBu
 import { Matrix, Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Geo } from "./riverside";
 import { fieldLightGLSL, FIELD_LIGHT_SAMPLERS, FIELD_LIGHT_UNIFORMS, MATTER, type FieldLight } from "./fieldLight";
+import { SEE_ATTRIBUTES, SEE_FRAGMENT, SEE_FRAGMENT_MAIN, SEE_SAMPLERS, SEE_UNIFORMS, SEE_VERTEX, SEE_VERTEX_MAIN } from "./seeThrough";
+import { endThing, startThing } from "./things.ts";
 
 type RGB = readonly [number, number, number];
 type Puff = readonly [number, number, number, number, number];   // x, y, z, radius, how flat (height / radius)
@@ -45,7 +47,7 @@ attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute 
 #include<instancesDeclaration>
 uniform mat4 viewProjection; uniform mat4 view; uniform float uTime; uniform vec3 uCam;
 varying vec2 vUV; varying vec3 vCol; varying vec3 vLit; varying vec3 vW; varying float vSun;
-${fieldLightGLSL}
+${fieldLightGLSL}${SEE_VERTEX}
 void main() {
 #include<instancesVertex>
   vec3 c = (finalWorld * vec4(position, 1.0)).xyz;
@@ -67,11 +69,12 @@ void main() {
   vCol = bloom > 0.5 ? aBloom.rgb : hue;
   vLit = mix(uSkyDown.rgb, uSkyUp.rgb, n.y * 0.5 + 0.5) * (0.45 + 0.55 * color.r) + fieldLamps(c, normalize(n + vec3(0.0, 0.2, 0.0))) * 0.55;
   vLit += uMoonCol.rgb * vSun * (0.5 + 0.5 * color.r);
-  gl_Position = viewProjection * vec4(w, 1.0);
+  gl_Position = viewProjection * vec4(w, 1.0);${SEE_VERTEX_MAIN}
 }`;
 const FRAGMENT = `precision highp float;
 uniform sampler2D uLeaf; uniform vec3 uCam; uniform vec3 uSky; uniform vec2 uSkyFog;
 varying vec2 vUV; varying vec3 vCol; varying vec3 vLit; varying vec3 vW; varying float vSun;
+${SEE_FRAGMENT}
 void main() {
   vec4 t = texture2D(uLeaf, vUV);
   if (t.a < 0.45) discard;
@@ -80,34 +83,40 @@ void main() {
   vec3 c = vCol * (bloom ? 0.32 + 0.5 * v : v) * vLit;
   if (!bloom) c = mix(c * vec3(0.85, 0.85, 1.15), c * vec3(1.12, 1.06, 0.85), smoothstep(0.1, 0.8, vSun));
   float f = clamp((length(vW - uCam) - uSkyFog.x) / (uSkyFog.y - uSkyFog.x), 0.0, 1.0);
-  gl_FragColor = vec4(mix(c, uSky, f), 1.0);
+  gl_FragColor = vec4(mix(c, uSky, f), 1.0);${SEE_FRAGMENT_MAIN}
 }`;
 
 export type Foliage = ReturnType<typeof createFoliage>;
 export function createFoliage(scene: Scene, camera: Camera, light: FieldLight, wood: Geo) {
-  const plants = new Map<Plant, { at: Matrix[]; tint: number[]; bloom: number[] }>(), meshes: Mesh[] = [];
+  const plants = new Map<Plant, { at: Matrix[]; tint: number[]; bloom: number[]; thing: number[] }>(), meshes: Mesh[] = [];
   const inner = CreateSphereVertexData({ diameter: 2, segments: 3 });
   let mat: ShaderMaterial | null = null, tex: DynamicTexture | null = null, obs: (() => void) | null = null, turn = 0;
   return {
     /** Plants one at (x, y, z), s times its size. */
     add(kind: Plant, x: number, z: number, s: number, tint: RGB, bloom: RGB | null = null, y = 0) {
       const S: Shape = SHAPES[kind], m = Matrix.Scaling(s, s, s).multiply(Matrix.RotationY(turn += 2.13)).multiply(Matrix.Translation(x, y, z));
-      const e = plants.get(kind) ?? { at: [], tint: [], bloom: [] }; plants.set(kind, e);
+      const e = plants.get(kind) ?? { at: [], tint: [], bloom: [], thing: [] }; plants.set(kind, e);
       const v = 0.88 + 0.24 * Math.abs(Math.sin(turn * 7.7));
       e.at.push(m); e.tint.push(tint[0] * v, tint[1] * v, tint[2] * v, 1); e.bloom.push(...(bloom ?? [0, 0, 0]), bloom ? 1 : 0);
+      wood.stamp();
+      const thing = startThing();   // its leaves, the dark inside them and its trunk
+      e.thing.push(thing);
+      const out = S.size * s * 0.5;   // the sprays stand out from the puffs
+      light.see.plant(thing, S.puffs.map(([px, py, pz, r, f]) => { const c = Vector3.TransformCoordinates(new Vector3(px, py, pz), m); return { x: c.x, y: c.y, z: c.z, r: r * s + out, h: r * f * s + out }; }));
       for (const [px, py, pz, r, f] of S.puffs) { const k = r * 0.8; wood.shape(inner, Matrix.Scaling(k, k * f, k).multiply(Matrix.Translation(px, py, pz)).multiply(m), [tint[0] * 0.4, tint[1] * 0.42, tint[2] * 0.5 + 0.05, MATTER.leaf]); }
       if (S.trunk) trunk(wood, m, S);
+      wood.stamp(); endThing();
     },
     build() {
       if (!plants.size) return;
       tex = sprayTexture(scene);
       const m = mat = new ShaderMaterial("foliage", scene, { vertexSource: VERTEX, fragmentSource: FRAGMENT }, {
-        attributes: ["position", "normal", "color", "aLeaf", "aTint", "aBloom"], uniforms: ["world", "viewProjection", "view", "uTime", "uCam", "uSky", "uSkyFog", ...FIELD_LIGHT_UNIFORMS],
-        samplers: ["uLeaf", ...FIELD_LIGHT_SAMPLERS],
+        attributes: ["position", "normal", "color", "aLeaf", "aTint", "aBloom", ...SEE_ATTRIBUTES], uniforms: ["world", "viewProjection", "view", "uTime", "uCam", "uSky", "uSkyFog", ...SEE_UNIFORMS, ...FIELD_LIGHT_UNIFORMS],
+        samplers: ["uLeaf", ...SEE_SAMPLERS, ...FIELD_LIGHT_SAMPLERS],
       });
       m.backFaceCulling = false;
       m.setTexture("uLeaf", tex); m.setColor3("uSky", scene.fogColor); m.setVector2("uSkyFog", new Vector2(scene.fogStart, scene.fogEnd));
-      light.use(m);
+      light.use(m); light.see.use(m);
       for (const [kind, e] of plants) {
         // in patches of 40 m, so the camera draws only those in view
         const cells = new Map<string, number[]>();
@@ -119,6 +128,7 @@ export function createFoliage(scene: Scene, camera: Camera, light: FieldLight, w
           mesh.thinInstanceSetBuffer("matrix", buf, 16, true);
           mesh.thinInstanceSetBuffer("aTint", Float32Array.from(ids.flatMap((i) => e.tint.slice(i * 4, i * 4 + 4))), 4, true);
           mesh.thinInstanceSetBuffer("aBloom", Float32Array.from(ids.flatMap((i) => e.bloom.slice(i * 4, i * 4 + 4))), 4, true);
+          mesh.thinInstanceSetBuffer("aThing", Float32Array.from(ids, (i) => e.thing[i]), 1, true);
           mesh.thinInstanceRefreshBoundingInfo(false);
           mesh.material = m; mesh.isPickable = false;
           (scene.effectLayers.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh(m: Mesh): void } | undefined)?.addExcludedMesh(mesh);

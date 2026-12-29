@@ -23,6 +23,8 @@ import { createPondLife } from "./pondLife";
 import { createRiverWater } from "./riverWater";
 import { createBoats } from "./boats";
 import { fieldLightGLSL, FIELD_LIGHT_SAMPLERS, FIELD_LIGHT_UNIFORMS, type FieldLight } from "./fieldLight";
+import { SEE_ATTRIBUTES, SEE_FRAGMENT, SEE_FRAGMENT_MAIN, SEE_SAMPLERS, SEE_UNIFORMS, SEE_VERTEX, SEE_VERTEX_MAIN } from "./seeThrough";
+import { resetThings, thingNow, thingOf } from "./things.ts";
 import { addBlobSource, ADULT, BLOB_R } from "./blobShadow";
 
 // ------------------------------------------------------------ layout (metres; the camera looks toward -z)
@@ -53,19 +55,20 @@ vec3 fogged(vec3 c, vec3 wp) {
 const propsVertex = `precision highp float;
 attribute vec3 position; attribute vec3 normal; attribute vec4 color;
 uniform mat4 viewProjection;
-varying vec3 vW; varying vec3 vN; varying vec4 vC;
-void main() { vW = position; vN = normal; vC = color; gl_Position = viewProjection * vec4(position, 1.0); }`;
+varying vec3 vW; varying vec3 vN; varying vec4 vC;${SEE_VERTEX}
+void main() { vW = position; vN = normal; vC = color; gl_Position = viewProjection * vec4(position, 1.0);${SEE_VERTEX_MAIN}
+}`;
 const litFragment = `precision highp float;
-${COMMON}
+${COMMON}${SEE_FRAGMENT}
 varying vec3 vW; varying vec3 vN; varying vec4 vC;
 void main() {
   vec3 n = normalize(vN);
   vec3 c = vC.a < 0.5 ? vC.rgb : fieldSurface(vC.rgb, vW, n, length(uCam - vW), vC.a) * fieldLight(vW, n, normalize(uCam - vW));
-  gl_FragColor = vec4(fogged(c, vW), 1.0);
+  gl_FragColor = vec4(fogged(c, vW), 1.0);${SEE_FRAGMENT_MAIN}
 }`;
 
 // people: the same light on plain colour, no grain on their faces
-const peopleFragment = litFragment.replace(", vC.a) *", ", 2.0) *");
+const peopleFragment = litFragment.replace(SEE_FRAGMENT, "").replace(SEE_FRAGMENT_MAIN, "").replace(", vC.a) *", ", 2.0) *");
 
 // the promenade: stone paving, lighter kerbs on both edges, the lamps' pools of light
 const promFragment = `precision highp float;
@@ -206,6 +209,11 @@ const boxData = (w: number, h: number, d: number) => {
 /** Collects boxes (and their per-vertex extras) into one mesh. */
 export class Geo {
   p: number[] = []; n: number[] = []; c: number[] = []; i: number[] = []; ex: number[][] = [];
+  /** Each vertex's thing (things.ts). */
+  o: number[] = [];
+  /** Gives the vertices that have no thing yet this one: the one being drawn, or none. (Before startThing too, where
+   *  vertices were pushed by hand.) */
+  stamp(thing = thingNow()) { while (this.o.length < this.p.length / 3) this.o.push(thing); }
   box(w: number, h: number, d: number, m: Matrix, color: RGBA, extras: number[][] = []) {
     this.shape(boxData(w, h, d), m, color, extras);
   }
@@ -220,10 +228,12 @@ export class Geo {
       extras.forEach((e, j) => { (this.ex[j] ||= []).push(...e); });
     }
     for (const ix of vd.indices!) this.i.push(base + ix);
+    this.stamp();
   }
   /** Adds a model part (kit.ts) transformed by m; extras are the same for all its vertices. */
   add(part: { p: number[]; n: number[]; c: number[]; i: number[] }, m: Matrix, extras: number[][] = []) {
     const base = this.p.length / 3, v = new Vector3(), nn = new Vector3(), P = part.p, N = part.n;
+    this.stamp();
     for (let k = 0; k < P.length; k += 3) {
       Vector3.TransformCoordinatesFromFloatsToRef(P[k], P[k + 1], P[k + 2], m, v);
       Vector3.TransformNormalFromFloatsToRef(N[k], N[k + 1], N[k + 2], m, nn);
@@ -232,6 +242,7 @@ export class Geo {
     }
     for (let k = 0; k < part.c.length; k++) this.c.push(part.c[k]);
     for (const ix of part.i) this.i.push(base + ix);
+    this.stamp(thingOf(m));
   }
   /** Adds a model bent along the quay: its length (x) stretched from x0 to x1 on the waterline, its height and depth
    *  kept in the quay's frame at each point, so modules laid end to end meet without gaps or steps at the curve. */
@@ -248,6 +259,7 @@ export class Geo {
   }
   /** Splits the triangles into pieces size metres wide along x (by their centre), so the camera can cull them. */
   split(size: number) {
+    this.stamp();
     const out = new Map<number, { g: Geo; map: Map<number, number> }>();
     for (let t = 0; t < this.i.length; t += 3) {
       const a = this.i[t], b = this.i[t + 1], c = this.i[t + 2];
@@ -262,6 +274,7 @@ export class Geo {
           o.g.p.push(this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2]);
           o.g.n.push(this.n[v * 3], this.n[v * 3 + 1], this.n[v * 3 + 2]);
           o.g.c.push(this.c[v * 4], this.c[v * 4 + 1], this.c[v * 4 + 2], this.c[v * 4 + 3]);
+          o.g.o.push(this.o[v]);
         }
         o.g.i.push(nv);
       }
@@ -275,6 +288,8 @@ export class Geo {
     if (colors) vd.colors = this.c;
     vd.applyToMesh(mesh, false);
     extraNames.forEach((k, j) => mesh.setVerticesData(k, this.ex[j], true, 4));
+    this.stamp();
+    if (this.o.some((id) => id > 0)) mesh.setVerticesData("aThing", this.o, false, 1);
     mesh.material = mat;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;   // the people and cars move in the shader: no culling by the static bounds
@@ -434,15 +449,15 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Ri
     }
   }
 
-  const uniforms = ["viewProjection", "uCam", "uSky", "uSkyFog", ...FIELD_LIGHT_UNIFORMS];
+  const uniforms = ["viewProjection", "uCam", "uSky", "uSkyFog", ...SEE_UNIFORMS, ...FIELD_LIGHT_UNIFORMS];
   const shader = (name: string, vertexSource: string, fragmentSource: string, attributes: string[], extra: string[] = [], needAlphaBlending = false) => {
-    const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes, uniforms: [...uniforms, ...extra], samplers: FIELD_LIGHT_SAMPLERS, needAlphaBlending });
+    const m = new ShaderMaterial(name, scene, { vertexSource, fragmentSource }, { attributes, uniforms: [...uniforms, ...extra], samplers: [...FIELD_LIGHT_SAMPLERS, ...SEE_SAMPLERS], needAlphaBlending });
     light.use(m);
     m.setColor3("uSky", sky);
     m.setVector2("uSkyFog", new Vector2(fogStart, fogEnd));
     return m;
   };
-  const propsMat = shader("riversideProps", propsVertex, litFragment, ["position", "normal", "color"]);
+  const propsMat = shader("riversideProps", propsVertex, litFragment, ["position", "normal", "color", ...SEE_ATTRIBUTES]);
   propsMat.backFaceCulling = false;
   const promMat = shader("riversidePromenade", propsVertex, promFragment, ["position", "normal", "color"]);
   const peopleMat = shader("riversidePeople", peopleVertex, peopleFragment, ["position", "normal", "color", "aPart", "aWho", "aInst"], ["uTime", "uHold"]);
@@ -450,6 +465,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Ri
   const rigPeopleMat = new ShaderMaterial("riversideRigPeople", scene, { vertexSource: rigPeopleVertex, fragmentSource: peopleFragment },
     { attributes: ["position", "normal", "color", "aBoneI", "aBoneW", "aWho", "aInst", "aClip"], uniforms: [...uniforms, "uTime", "uHold", "uBonesTex", "uTalk"], samplers: ["uBones", ...FIELD_LIGHT_SAMPLERS] });
   light.use(rigPeopleMat);
+  light.see.use(propsMat);
   rigPeopleMat.setColor3("uSky", sky);
   rigPeopleMat.setVector2("uSkyFog", new Vector2(fogStart, fogEnd));
   rigPeopleMat.setVector4("uHold", new Vector4(-1, 0, 0, 0));
@@ -459,6 +475,7 @@ export function createRiverside(scene: Scene, camera: Camera, kit: Kit, rigs: Ri
   prom.setVerticesData("color", new Array((prom.getTotalVertices()) * 4).fill(1), false, 4);
   prom.material = promMat;
 
+  resetThings();
   const props = new Geo(), lights = new Geo(), foliage = createFoliage(scene, camera, light, props);
   owned.push(foliage);
   /** Puts kit model `name` (if the kit has it) at frame m: its glowing parts go with the lights. */

@@ -247,6 +247,12 @@ export class World {
       const me = rigs.get("player");
       if (me) this.player = createPlayer(scene, this.camera as ArcRotateCamera, this.grass, river, me);
       else console.error("no player rig (rig_v2/player_minh): no player");
+      // whatever covers the player fades (seeThrough.ts), once they have moved the camera
+      const see = this.light!.see, walker = this.player;
+      if (walker) scene.onBeforeRenderObservable.add(() => {
+        const { x, z } = walker.state, shut = walker.framed || walker.lookingUp || (this.closeup?.mode ?? "room") !== "room";
+        see.update(shut ? null : { x, y: walker.floorAt(x, z), z }, Math.min(0.05, this.engine.getDeltaTime() / 1000));
+      });
       // fake shadows under everyone's feet (the field has no shadow maps), on the ground the player walks on
       createBlobShadows(scene, (x, z) => this.player?.floorAt(x, z) ?? river.groundY(x, z));
     }

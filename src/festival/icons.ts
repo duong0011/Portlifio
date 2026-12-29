@@ -13,6 +13,8 @@ export const ICON = {
   clock: picture("clock"),
   /** Đêm mới. */
   moon: picture("moon"),
+  /** Khám phá. */
+  compass: picture("compass"),
   /** Mùng Một: a lì xì envelope. */
   envelope: picture("envelope"),
 } as const;

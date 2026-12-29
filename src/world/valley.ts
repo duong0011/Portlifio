@@ -11,6 +11,7 @@ import { BLOOM, LEAF, type Foliage, type Plant } from "./foliage";
 import { createMountains, landY } from "./mountains";
 import { CANAL, HILL, HUB, POND, pathGraph } from "../festival/layout.ts";
 import { placeStalls } from "../festival/marketLayout.ts";
+import { endThing, startThing } from "./things.ts";
 
 type Block = { x: number; z: number; r: number };
 /** Houses by the paths: [x, z, yaw, width, depth, floors]. */
@@ -90,9 +91,10 @@ export function dressValley(scene: Scene, camera: Camera, light: FieldLight, pro
   for (let z = -12; z > -48; z -= 0.86) if (Math.hypot(0 - HUB.c[0], z - HUB.c[1]) > HUB.r + 1) for (const sd of [-1, 1]) boulder(props, at(sd * (2.85 + rnd() * 0.12), z, rnd() * 6), 0.3 + rnd() * 0.12, rnd);
   for (let z = 0.5; z > -9; z -= 0.86) if (Math.abs(z + 3) > 1.2 && Math.abs(z + 4) > 1.6) for (const sd of [-1, 1]) boulder(props, at(sd * (2.85 + rnd() * 0.12), z, rnd() * 6), 0.28 + rnd() * 0.12, rnd);
 
-  // ------------------------------------------------------------ lamps
-  for (const [x, z, yaw] of [[-3.7, -46.2, 0], [3.7, -42.4, Math.PI]] as const) { postLantern(props, lights, at(x, z, yaw)); block(x, z, 0.3); }
-  for (const [x, z] of [[3.6, -46.6], [-3.6, -41.8]] as const) { tripleLamp(props, lights, at(x, z)); block(x, z, 0.25); }
-  for (const [x, z] of [[-6.2, -42.6], [6.4, -45], [-13.6, -13.4], [13.8, -13.2], [-28.4, -9], [22, -10.2]] as const) if (free(x, z, 0.4)) { stoneLantern(props, lights, at(x, z)); block(x, z, 0.4); }
+  // ------------------------------------------------------------ lamps, each one thing (seeThrough.ts)
+  const whole = (draw: () => void) => { props.stamp(); lights.stamp(); startThing(); draw(); props.stamp(); lights.stamp(); endThing(); };
+  for (const [x, z, yaw] of [[-3.7, -46.2, 0], [3.7, -42.4, Math.PI]] as const) { whole(() => postLantern(props, lights, at(x, z, yaw))); block(x, z, 0.3); }
+  for (const [x, z] of [[3.6, -46.6], [-3.6, -41.8]] as const) { whole(() => tripleLamp(props, lights, at(x, z))); block(x, z, 0.25); }
+  for (const [x, z] of [[-6.2, -42.6], [6.4, -45], [-13.6, -13.4], [13.8, -13.2], [-28.4, -9], [22, -10.2]] as const) if (free(x, z, 0.4)) { whole(() => stoneLantern(props, lights, at(x, z))); block(x, z, 0.4); }
   return out;
 }

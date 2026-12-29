@@ -26,6 +26,8 @@
   <div id="labels"></div>
   <div id="layer"></div>
   <div id="fade" class="on" aria-hidden="true">Loading the studio…</div>
+  <!-- ?tet and ?blockout start in Tết Bên Sông, which loads without words (game.js LOADING) -->
+  <script>if (/[?&](tet|blockout)\b/.test(location.search)) document.getElementById("fade").textContent = "";</script>
   <div class="drag-hint" aria-hidden="true">Drag to look around</div>
 
   <header class="hud-top">

@@ -22,7 +22,6 @@ export interface GameResult { score?: number; choice?: string }
 export interface GameHooks { onFinish(r: GameResult): void; onReplay?(): void; onClose(finished: boolean): void }
 export interface GameOpts {
   assist?: boolean; best?: number | null; goldAt?: number;
-  /** A11: each judged move (the lion can answer it). */ onMove?(j: DanceJudge): void;
   /** A11: each strike of the drum with its judgement (null: not in a window), each arrow key, each beat of the
    *  metronome (from 0, the count-in's first). */
   onStrike?(j: DanceJudge | null): void; onKey?(a: Arrow): void; onBeat?(n: number): void;
@@ -202,7 +201,7 @@ const JUDGE_TEXT: Record<DanceJudge, string> = { perfect: "Perfect", great: "Gre
  *
  * Played over the field itself, as a rhythm game's stage: no modal and no 2D stage, only a slim strip along the bottom
  * edge (the row, the beat bar, the pad, the judgement, combo, score and measure) while the festival frames the player
- * at the drum and the lion beside it in 3D (festival.ts: opts.onStrike / onKey / onBeat / onMove drive them). The strip
+ * at the drum in 3D (festival.ts: opts.onStrike / onKey / onBeat drive it). The strip
  * is a non-modal <dialog>: dialog[open] still blocks the player's walking keys and hides the field's bottom HUD; the
  * game's own keys are taken on the window (capture) while it is open. The result is a small card in the middle.
  */
@@ -275,7 +274,6 @@ export function openDrum(hooks: GameHooks, opts: GameOpts & { seed?: number }) {
   function judged(j: DanceJudge) {
     const c = comboScore(s.judges);
     setPop(j === "perfect" && c.perfects > 1 ? `Perfect ×${c.perfects}` : JUDGE_TEXT[j], j);
-    opts.onMove?.(j);
   }
   function strike(t = now()) {
     if (finished || held) return;

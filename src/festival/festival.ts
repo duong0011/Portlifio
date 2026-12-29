@@ -40,6 +40,7 @@ import { CONTACT as DRUM_CONTACT, type DrumStick } from "../world/drummer";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { createMinimap } from "./minimap.ts";
+import { createExplore } from "./explore.ts";
 import { mapSpots, type FairSpot } from "./mapSpots.ts";
 import { LIXI_COSMETIC, SECRETS, drumBeat, fireflyCount, lionAt, secretCarpOk, type DanceJudge } from "./rules.ts";
 
@@ -78,7 +79,7 @@ body.fest-drumming .hud-bottom,body.fest-drumming .field-ui,body.fest-drumming .
 body.fest-drumming #bubble{visibility:hidden}
 `;
 
-type Near = ActivityId | "table" | `dish:${string}` | null;
+type Near = ActivityId | "table" | `dish:${string}` | `x:${string}` | null;
 
 export interface FestivalOpts {
   say?: (text: string) => void;
@@ -175,6 +176,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const skipBtn = iconButton(ICON.clock, "Skip to midnight", () => { if (night.skip()) { toast("It's 23:55. Head to the pier for midnight."); say(hintFor(save)); persist(); } });
   const nextBtn = iconButton(ICON.moon, "New night", () => { night.nextNight(); mung1 = false; drawReleased(); clearSkyLanterns(); persist(); toast(`Night ${save.night.index} begins: 21:00`); });
   const mungBtn = iconButton(ICON.envelope, "New Year's Day", () => goMung1());
+  const exploreBtn = iconButton(ICON.compass, "Explore", () => (panelKind === "explore" ? closePanel() : showExplore()));
   /** Stamps in the journal not yet looked at: the Tết Journal button's badge. */
   let seenStamps = save.completedActivityIds.length;
   const actBtn = el("button", "fest-act plaque"); actBtn.type = "button";
@@ -193,7 +195,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   if (loaded.notice === "newer") toast("Your progress is from a newer version; starting over here (a copy was kept).");
 
   // ------------------------------------------------------------ panels: the journal, the lantern table, the wish tree
-  let panelKind: "journal" | "table" | "wish" | null = null;
+  let panelKind: "journal" | "table" | "wish" | "explore" | null = null;
   let table: ReturnType<typeof openTable> | null = null;
   let wishRun: string | null = null;
   function closePanel() {
@@ -232,6 +234,25 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     const row = el("div", "row", panel);
     if (save.unlockedCosmetics.includes("cosmetic.postcard")) button(row, "Postcard", () => { closePanel(); showPostcard(); });
     button(row, "Close", closePanel);
+    panel.classList.add("on");
+  }
+  /** Khám phá Bến Xuân (explore.ts): the four quests and how far each is. */
+  let seenQuests = 0;
+  function showExplore() {
+    if (panelKind) closePanel();
+    panelKind = "explore"; panel.replaceChildren();
+    const quests = explore.view();
+    seenQuests = quests.filter((q) => q.done).length;
+    el("h4", "", panel).textContent = `Explore the Spring Wharf · ${seenQuests}/${quests.length}`;
+    const ol = el("ol", "", panel);
+    for (const q of quests) {
+      const li = el("li", "", ol);
+      el("span", q.done ? "st done" : "st", li).textContent = q.done ? "✓" : "·";
+      el("span", "", li).textContent = `${q.name} · ${Math.min(q.count, q.total)}/${q.total}: ${q.done ? q.reward : q.goal}`;
+    }
+    if (explore.following) el("div", "preview", panel).textContent = `Ducklings in tow: ${explore.following}. Lead them to the firefly pond.`;
+    el("div", "preview", panel).textContent = "Tip: sit by the Campfire and listen to a story; the fire keeper will tell you what you've missed.";
+    button(el("div", "row", panel), "Close", closePanel);
     panel.classList.add("on");
   }
   function showPostcard() {
@@ -413,10 +434,9 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   // A11 played on the field (games.ts openDrum: a strip over the live scene). The drum is the kit's, built here apart
   // from the yard (stage.ts leaves it out): its body, and its two sticks as meshes of their own (drumKit.ts), lying
   // crossed on the skin until the player takes them up (world/drummer.ts) and back there after. The player plays from
-  // behind it facing out over it (+z, the yard's open side), the lion beside it turned three-quarters to the camera,
-  // which frames the two from the front at three-quarters (player.frame), swaying slowly. On each strike the skin
-  // flashes and sends a ring out, the drum squashes a little; a Perfect throws gold sparks off it and punches the view.
-  // The lion dips on the beat, leaps and shakes its head on a Perfect or Great, hops on a Cool, droops on a Bad or Miss.
+  // behind it facing out over it (+z, the yard's open side), framed from the front at three-quarters (player.frame),
+  // swaying slowly. On each strike the skin flashes and sends a ring out, the drum squashes a little; a Perfect throws
+  // gold sparks off it and punches the view. The lion is kept out of the game: hidden while it is played.
   const [drumX, drumZ] = ANCHOR.A11;
   const drumModel = opts.kit?.get("env_lion_drum"), drumParts = drumModel ? splitDrum(drumModel) : null;
   const drumNode = new TransformNode("fest_drum", scene); drumNode.parent = root; drumNode.position.set(drumX, 0, drumZ);
@@ -445,7 +465,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   }
   // lit like the yard's merged kit props, so out of the glow as they are (stage.ts); only the strike's flash glows
   for (const m of [...drumNode.getChildMeshes(), ...drumSticks.map((st) => st.mesh)]) glowLayer?.addExcludedMesh(m);
-  const DRUM_STAGE = { play: 0.95, pick: 0.6, lion: [drumX + 2.5, drumZ - 0.5] as XZ, lionYaw: -0.95, alpha: Math.PI / 2 + 0.5, beta: 1.2, sway: 0.1 };
+  const DRUM_STAGE = { play: 0.95, pick: 0.6, alpha: Math.PI / 2 + 0.5, beta: 1.2, sway: 0.1 };
   const flashMat = new StandardMaterial("fest_drum_flash", scene); flashMat.disableLighting = true; flashMat.emissiveColor = Color3.FromHexString("#ffe39a"); flashMat.alpha = 0;
   const flash = CreateCylinder("fest_drum_flash", { diameter: 0.98, height: 0.004, tessellation: 40 }, scene);
   flash.material = flashMat; flash.parent = drumNode; flash.isPickable = false; flash.position.y = skinY + 0.003; flash.setEnabled(false);
@@ -456,28 +476,27 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const sparks = CreateBox("fest_drum_sparks", { size: 0.035 }, scene); sparks.material = glowMat; sparks.isPickable = false; sparks.alwaysSelectAsActiveMesh = true;
   sparks.thinInstanceSetBuffer("matrix", sparkBuf, 16, false); sparks.setEnabled(false);
   const sparkSeed = Array.from({ length: SPARKS }, (_, i) => ({ a: (i / SPARKS) * Math.PI * 2 + (i % 3) * 0.4, v: 1.6 + (i * 0.37) % 1.1, out: 0.6 + (i * 0.29) % 0.7, spin: i * 1.7 }));
-  /** The game on: the song's beat phase (beat n at base + n * len), the strikes, the lion's reactions to judgements */
-  let drumStage: { base: number | null; len: number; hit: number; hitJ: DanceJudge | null; spark: number; recs: { t: number; j: DanceJudge; end: number }[] } | null = null;
+  /** The game on: the last strike and its judgement, a Perfect's sparks */
+  let drumStage: { hit: number; hitJ: DanceJudge | null; spark: number } | null = null;
   function beginDrumStage(cover: () => number, onReady: () => void) {
     document.body.classList.add("fest-drumming");
-    drumStage = { base: null, len: drumBeat(), hit: -9, hitJ: null, spark: -9, recs: [] };
-    const fy = player.floorAt(drumX, drumZ), [lx, lz] = DRUM_STAGE.lion, px = drumX, pz = drumZ - DRUM_STAGE.play;
+    drumStage = { hit: -9, hitJ: null, spark: -9 };
+    lion.setEnabled(false);
+    const fy = player.floorAt(drumX, drumZ), px = drumX, pz = drumZ - DRUM_STAGE.play;
     player.drumAt({ center: new Vector3(drumX, skinY, drumZ), rim: drumParts ? 0.5 : 0.6, yaw: 0, play: DRUM_STAGE.play, pick: DRUM_STAGE.pick, sticks: drumSticks }, onReady);
     flash.setEnabled(true); ring.setEnabled(true);
-    // what the shot keeps in view: the player (sticks up), the drum, the lion with room for its leap
+    // what the shot keeps in view: the player (sticks up), the drum
     const pts: Vector3[] = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, 2.1]) pts.push(new Vector3(px + sx * 0.45, fy + y, pz + sz * 0.45));
     for (const sx of [-1, 1]) for (const y of [0, 1]) pts.push(new Vector3(drumX + sx * 0.6, fy + y, drumZ + 0.6));
-    const hx = Math.sin(DRUM_STAGE.lionYaw), hz = Math.cos(DRUM_STAGE.lionYaw);
-    for (const a of [-1.2, 1.55]) for (const b of [-0.55, 0.55]) for (const y of [0, 2.35]) pts.push(new Vector3(lx + hx * a + hz * b, fy + y, lz + hz * a - hx * b));
     player.frame({ pts, alpha: DRUM_STAGE.alpha, beta: DRUM_STAGE.beta, sway: DRUM_STAGE.sway, cover });
   }
-  /** The game is closed: the sticks laid back on the skin, then the camera goes home and the lion back to its round. */
+  /** The game is closed: the sticks laid back on the skin, then the camera goes home and the lion back on its round. */
   function endDrumStage() {
     document.body.classList.remove("fest-drumming");
     player.drumOff(() => {
       player.frame(null);
-      drumStage = null;
+      drumStage = null; lion.setEnabled(true);
       flash.setEnabled(false); ring.setEnabled(false); sparks.setEnabled(false); drumNode.scaling.setAll(1);
     });
   }
@@ -505,112 +524,17 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     }
   }
   // ---------------------------------------------------------------- the lion's moves
-  // By the drum it dances a loop on the song's beat phase (a bob, a sway, its legs stepping: smooth periodic curves) and
-  // answers each judgement with an offset eased in and out over the loop: a leap with a head shake (Perfect / Great), a
-  // hop (Cool), a droop (Bad / Miss). A new judgement eases the last one out, and the leaps take the higher of the two,
-  // so nothing restarts from the ground; height, pitch, yaw and the head's angles then go through critically damped
-  // springs, and a leap lands with a little squash and settle. It walks over to the drum when the game starts (from
-  // a few metres off when its round has it far away) and off again when it ends.
-  type LionPose = { x: number; y: number; z: number; rx: number; ry: number; rz: number; hx: number; hy: number; hz: number; legs: number[]; sq: number };
-  const spring = () => ({ x: 0, v: 0 });
-  /** A critically damped spring toward `to` (exact for any dt). */
-  const springTo = (sp: { x: number; v: number }, to: number, w: number, dt: number) => {
-    const y = sp.x - to, c = sp.v + w * y, e = Math.exp(-w * dt);
-    sp.x = to + (y + c * dt) * e; sp.v = (sp.v - w * c * dt) * e;
-    return sp.x;
-  };
-  const lionSp = { y: spring(), rx: spring(), ry: spring(), hx: spring(), hy: spring(), hz: spring() };
-  let lionMode: "route" | "drum" = "route";
-  let lionGo: { t0: number; dur: number; from: LionPose; via: XZ | null; toDrum: boolean } | null = null;
-  const lionNow = (): LionPose => ({ x: lion.position.x, y: lion.position.y, z: lion.position.z, rx: lion.rotation.x, ry: lion.rotation.y, rz: lion.rotation.z,
-    hx: lionHead.rotation.x, hy: lionHead.rotation.y, hz: lionHead.rotation.z, legs: legs.map((l) => l.rotation.x), sq: lion.scaling.y });
-  const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  const bumpU = (u: number) => u <= 0 || u >= 1 ? 0 : (1 - Math.cos(2 * Math.PI * u)) / 2;
-  const sm01 = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
-  /** Its round's pose by the clock (no drum). */
-  function lionRoute(t: number, amp: number): LionPose {
-    const L = lionAt(save.night.clockMin);
-    const hop = L.mode === "perform" ? Math.abs(Math.sin(t * 5.4)) * 0.35 * amp : L.mode === "parade" ? Math.abs(Math.sin(t * 7)) * 0.08 * amp : 0;
-    return { x: L.x, y: hop + (L.mode === "rest" ? -0.25 : 0), z: L.z, rx: 0, ry: L.heading + (L.mode === "perform" ? Math.sin(t * 1.3) * 0.6 * amp : 0), rz: 0,
-      hx: L.mode === "rest" ? 0.25 : Math.sin(t * (L.mode === "perform" ? 6 : 2)) * 0.18 * amp, hy: Math.sin(t * 1.7) * 0.3 * amp, hz: 0,
-      legs: legs.map((_, i) => L.mode === "parade" || L.mode === "perform" ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp : 0), sq: L.mode === "rest" ? -1 : 1 };
-  }
-  /** Its dance by the drum (springs applied by the caller): the beat's loop plus the judgements' offsets. */
-  function lionDance(t: number, amp: number, ds: NonNullable<typeof drumStage>) {
-    const [lx, lz] = DRUM_STAGE.lion, f = ds.base === null ? 0 : Math.max(0, (t - ds.base) / ds.len), fr = f % 1;
-    const bobK = 0.5 + 0.5 * Math.cos(2 * Math.PI * (fr - 0.15));
-    let lift = 0, pitch = 0, yawW = 0, headX = -0.12 * bobK * amp, droop = 0, shakeY = 0, shakeZ = 0, tuck = 0, squash = 0;
-    for (const r of ds.recs) {
-      const s = t - r.t, out = r.end === Infinity ? 1 : 1 - sm01((t - r.end) / 0.15);
-      const big = r.j === "perfect" || r.j === "great";
-      if (big || r.j === "cool") {
-        const dur = big ? 0.8 : 0.5, u = s / dur, H = (big ? 0.45 : 0.18) * amp;
-        lift = Math.max(lift, u < 1 ? H * Math.sin(Math.PI * u) ** 2 : 0);   // up and down with no jolt at either end
-        pitch = Math.min(pitch, -(big ? 0.22 : 0.1) * amp * bumpU(u));
-        tuck = Math.max(tuck, bumpU(u));
-        if (big) yawW += 0.25 * amp * Math.sin(2 * Math.PI * Math.min(1, u)) * bumpU(u) * out;
-        squash += (big ? 0.08 : 0.05) * bumpU((s - dur + 0.06) / 0.34);   // the landing: a little squash, then settle
-        if (big) { const env = sm01(s / 0.08) * (1 - sm01((s - 0.35) / 0.5)) * out; shakeY += Math.sin(s * 18) * 0.35 * env * amp; shakeZ += Math.sin(s * 18 + 1) * 0.12 * env * amp; }
-      } else if (r.j === "bad" || r.j === "miss") {
-        droop += sm01(s / 0.18) * (1 - sm01((s - 0.5) / 0.6)) * out;
-      }
-    }
-    return {
-      x: lx, z: lz, y: player.floorAt(lx, lz) + lift - (0.07 * bobK + 0.2 * droop) * amp,
-      rx: pitch + 0.08 * droop * amp, ry: DRUM_STAGE.lionYaw + Math.sin((Math.PI * f) / 2) * 0.16 * amp + yawW,
-      hx: headX + 0.5 * droop, hy: Math.sin(t * 2.4) * 0.12 * amp, shakeY, shakeZ, squash,
-      legs: legs.map((_, i) => (1 - tuck) * Math.sin(Math.PI * f + (i % 2) * Math.PI) * 0.3 * amp + tuck * (i < 2 ? -0.6 : 0.5) * amp),
-    };
-  }
-  function lionTick(t: number, dt: number, amp: number) {
-    const want = drumStage ? "drum" : "route";
-    if (want !== lionMode) {
-      // off to the drum or back: from where it is now (or, its round far away, from a few metres off the drum)
-      const from = lionNow(), [lx, lz] = DRUM_STAGE.lion;
-      const far = Math.hypot(from.x - lx, from.z - lz) > 8, via: XZ = [lx + 3.2, lz + 2.4];
-      // (at a lion's walk: about 1.6 m/s at the most along the eased path)
-      const S: XZ = want === "drum" && far ? via : [from.x, from.z];
-      const E: XZ = want === "drum" ? [lx, lz] : far ? via : (() => { const R = lionRoute(t, amp); return [R.x, R.z] as XZ; })();
-      const dist = Math.hypot(E[0] - S[0], E[1] - S[1]);
-      lionGo = { t0: t, dur: Math.max(1.2, (1.5 * dist) / 1.6), from, via: far ? via : null, toDrum: want === "drum" };
-      if (want === "drum") { lionSp.y.x = far ? player.floorAt(...via) : from.y; lionSp.ry.x = from.ry; lionSp.rx.x = from.rx; lionSp.hx.x = from.hx; lionSp.hy.x = from.hy; lionSp.hz.x = from.hz; for (const k of Object.values(lionSp)) k.v = 0; }
-      lionMode = want;
-    }
-    let P: LionPose;
-    if (drumStage) {
-      const D = lionDance(t, amp, drumStage);
-      const y = springTo(lionSp.y, D.y, 16, dt), rx = springTo(lionSp.rx, D.rx, 16, dt), ry = lionSp.ry.x + wrapA(springTo(lionSp.ry, lionSp.ry.x + wrapA(D.ry - lionSp.ry.x), 14, dt) - lionSp.ry.x);
-      P = { x: D.x, y, z: D.z, rx, ry, rz: 0,
-        hx: springTo(lionSp.hx, D.hx, 20, dt), hy: springTo(lionSp.hy, D.hy, 20, dt) + D.shakeY, hz: springTo(lionSp.hz, 0, 20, dt) + D.shakeZ,
-        legs: D.legs, sq: 1 - D.squash };
-    } else P = lionRoute(t, amp);
-    // the walk over (to the drum, or away from it): eased along the ground, facing the way it goes, legs stepping
-    if (lionGo) {
-      const u = (t - lionGo.t0) / lionGo.dur;
-      if (u >= 1) lionGo = null;
-      else {
-        const A = lionGo.toDrum ? (lionGo.via ? { ...lionGo.from, x: lionGo.via[0], z: lionGo.via[1], y: player.floorAt(...lionGo.via) } : lionGo.from) : lionGo.from;
-        const Bx = lionGo.toDrum || !lionGo.via ? P.x : lionGo.via[0], Bz = lionGo.toDrum || !lionGo.via ? P.z : lionGo.via[1];
-        const k = sm01(u), walkYaw = Math.atan2(Bx - A.x, Bz - A.z), wk = sm01(u / 0.15) * (1 - sm01((u - 0.8) / 0.2));
-        const endYaw = lionGo.toDrum || !lionGo.via ? P.ry : walkYaw;
-        // turning: into the way it goes over its first 0.7 s, to the way it ends facing over its last 0.7 s
-        const el = t - lionGo.t0, yaw0 = A.ry + wrapA(walkYaw - A.ry) * sm01(el / 0.7);
-        const ry = yaw0 + wrapA(endYaw - yaw0) * sm01((el - (lionGo.dur - 0.7)) / 0.7);
-        const by = lionGo.toDrum || !lionGo.via ? P.y : player.floorAt(Bx, Bz);
-        P = { ...P, x: A.x + (Bx - A.x) * k, z: A.z + (Bz - A.z) * k, y: A.y + (by - A.y) * k + Math.abs(Math.sin(t * 7)) * 0.06 * wk * amp, ry,
-          rx: A.rx + (P.rx - A.rx) * k, hx: A.hx + (P.hx - A.hx) * k, hy: A.hy + (P.hy - A.hy) * k, hz: A.hz + (P.hz - A.hz) * k,
-          legs: P.legs.map((l, i) => (A.legs[i] + (l - A.legs[i]) * k) * (1 - wk) + Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp * wk), sq: 1 };
-        if (!lionGo.toDrum && lionGo.via) { P.legs = legs.map((_, i) => Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp * wk); }
-      }
-    }
-    lion.position.set(P.x, P.y, P.z);
-    lion.rotation.set(P.rx, P.ry, P.rz);
-    const sq = P.sq < 0 ? 1 : P.sq;
-    lion.scaling.set(1 + (1 - sq) * 0.5, sq, 1 + (1 - sq) * 0.5);
-    lionHead.rotation.set(P.hx, P.hy, P.hz);
-    if (tail) tail.rotation.y = Math.sin(t * (drumStage ? 6 : 4)) * 0.5 * amp;
-    const rest = !drumStage && !lionGo && P.sq === -1;
-    legs.forEach((l, i) => { l.rotation.x = P.legs[i]; l.setEnabled(!rest); });
+  // Its round by the clock (rules.ts lionAt): the parade, the show in the yard, lying down to rest. Hidden while A11 is
+  // played (beginDrumStage / endDrumStage).
+  function lionTick(t: number, amp: number) {
+    if (drumStage) return;
+    const L = lionAt(save.night.clockMin), perform = L.mode === "perform", walk = L.mode === "parade" || perform, rest = L.mode === "rest";
+    const hop = perform ? Math.abs(Math.sin(t * 5.4)) * 0.35 * amp : L.mode === "parade" ? Math.abs(Math.sin(t * 7)) * 0.08 * amp : 0;
+    lion.position.set(L.x, hop + (rest ? -0.25 : 0), L.z);
+    lion.rotation.set(0, L.heading + (perform ? Math.sin(t * 1.3) * 0.6 * amp : 0), 0);
+    lionHead.rotation.set(rest ? 0.25 : Math.sin(t * (perform ? 6 : 2)) * 0.18 * amp, Math.sin(t * 1.7) * 0.3 * amp, 0);
+    if (tail) tail.rotation.y = Math.sin(t * 4) * 0.5 * amp;
+    legs.forEach((l, i) => { l.rotation.x = walk ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.5 * amp : 0; l.setEnabled(!rest); });
   }
   // fireflies over the pond: one sphere, thin instances
   const fly = CreateSphere("fest_firefly", { diameter: 0.07, segments: 2 }, scene); fly.material = fireflyMat; fly.parent = root; fly.isPickable = false; fly.alwaysSelectAsActiveMesh = true;   // thin instances: not culled by the base sphere's bounds
@@ -627,7 +551,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   if (!markerModel) marker.material = glowMat;
   marker.parent = root; marker.isPickable = false; marker.alwaysSelectAsActiveMesh = true;
   let markerAt: XZ[] = [], markerY: number[] = [], markerBuf = new Float32Array(16);
-  const MARKER_Y: Partial<Record<ActivityId, number>> = { A10: 4.6 };   // over the wish tree's crown (3.6 m), not inside it
+  // over the wish tree's crown (3.6 m), not inside it; over the fair's booths' signs (2.5 m), not across them
+  const MARKER_Y: Partial<Record<ActivityId, number>> = { A10: 4.6, A03: 3.6, A04: 3.6 };
   function refreshMarkers() {
     const left = ACTIVITIES.filter((a) => a.id !== "A14" && !save.completedActivityIds.includes(a.id));
     markerAt = left.map((a) => anchor(a.id)); markerY = left.map((a) => MARKER_Y[a.id] ?? 2.9);
@@ -648,6 +573,13 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
   const carpMat = new StandardMaterial("fest_carp_kit", scene); carpMat.diffuseColor = Color3.White(); carpMat.specularColor = new Color3(0.6, 0.5, 0.3); carpMat.emissiveColor = new Color3(0.5, 0.45, 0.35);
   if (!kitMesh("env_golden_carp", carp, Vector3.Zero(), carpMat)) part(CreateSphere("fest_carp_egg", { diameterX: 0.35, diameterY: 0.25, diameterZ: 0.8, segments: 6 }, scene), mats.gold, carp);
   let carpT = -1, secretStay = 0;
+
+  // ------------------------------------------------------------ Khám phá Bến Xuân: the meadows' places and quests (explore.ts)
+  const explore = createExplore(scene, river, player, {
+    kit: opts.kit, paths: opts.map?.paths ?? [], floorAt: (x, z) => river.groundY(x, z) + ground.y(x, z),
+    toast, say, storage, calm: () => save.settings.reducedMotion,
+  });
+  let exploreNear = new Map<string, string>();   // the explore targets in reach this frame: key → prompt
 
   // ------------------------------------------------------------ interactions
   let near: Near = null;
@@ -683,8 +615,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       case "A04": return startGame(id, (h) => openRings(h, { ...common(), best: save.bestScores.A04 ?? null, goldAt: def.goldAt }));
       case "A06": return startGame(id, (h) => openLoto(h, { ...common(), seed: save.night.index * 977 + Math.floor(save.night.clockMin) }));
       case "A09": return startGame(id, (h) => openWord(h, common()));
-      // played at the drum in the yard itself: the strip over the stage, the player drumming, the lion dancing beside
-      // (beginDrumStage; the lion in tick)
+      // played at the drum in the yard itself: the strip over the stage, the player drumming (beginDrumStage)
       case "A11": if (player.drum) return false;   // (still laying the sticks back from the last round)
         return startGame(id, (h) => {
         // the song waits for the sticks to be in hand (hold, then begin)
@@ -692,23 +623,12 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
         const now = () => performance.now() / 1000;
         g = openDrum({ ...h, onClose: (finished) => { endDrumStage(); h.onClose(finished); } }, {
           ...common(), best: save.bestScores.A11 ?? null, hold: true,
-          onMove: (j) => {
-            if (!drumStage) return;
-            // a new judgement takes over from the last: that one is let go (eased out), this one eased in
-            const t = now();
-            for (const r of drumStage.recs) r.end = Math.min(r.end, t);
-            drumStage.recs = [...drumStage.recs.filter((r) => t - r.t < 2), { t, j, end: Infinity }];
-          },
           onStrike: (j) => {
             if (drumStage) { drumStage.hit = now(); drumStage.hitJ = j; if (j === "perfect") { drumStage.spark = now() + DRUM_CONTACT; player.punch(1, DRUM_CONTACT); } }
             player.drumHit(j);
           },
           onKey: (a) => player.drumStep(a),
-          onBeat: (n) => {
-            const len = drumBeat();
-            if (drumStage) { const base = now() - n * len; drumStage.len = len; drumStage.base = drumStage.base === null ? base : drumStage.base + (base - drumStage.base) * 0.3; }
-            player.drumBeat(n, len);
-          },
+          onBeat: (n) => player.drumBeat(n, drumBeat()),
         });
         beginDrumStage(() => g?.cover ?? 0.25, () => g?.begin());
         return g;
@@ -762,6 +682,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     if (near === "A10") { showWish(); return; }
     if (near === "A08") { pot(); return; }
     if (near.startsWith("dish:")) { startStay("A07", 1.5, near.slice(5)); return; }
+    if (near.startsWith("x:")) { explore.interact(near); return; }
     if (near in GAME_REACH) { play(near as ActivityId); return; }
     const s = STAY[near as ActivityId];
     if (s) startStay(near as ActivityId, s.stay);
@@ -794,7 +715,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     if (n === "A14") return "Release your lantern";
     if (n === "A10") return save.wish ? "Edit your wish" : "Write a wish";
     if (n === "A08") return potLabel();
-    if (n === "A11") { const m = lionAt(save.night.clockMin).mode; return m === "perform" ? "Drum with the lion troupe" : m === "rest" ? "Call the lions out" : GAME_VERB.A11; }
+    if (n?.startsWith("x:")) return exploreNear.get(n) ?? "";
     if (n?.startsWith("dish:")) { const d = DISHES.find((q) => q.id === n.slice(5))!; return `Taste: ${d.name}${save.foodTasted.includes(d.id) ? " (again)" : ""}`; }
     if (n && n in GAME_REACH) return GAME_VERB[n as GameAct];
     return n ? `${STAY[n as ActivityId]!.verb} · ${ACTIVITY.get(n as ActivityId)!.name}` : "";
@@ -807,7 +728,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     bankZ: river.bankZ, obstacles: river.obstacles, paths: opts.map?.paths ?? [],
     player: () => player.state, busy: () => !!panelKind,
     spots: () => mapSpots({ clockMin: save.night.clockMin, midnightDone: save.night.midnightDone, completed: save.completedActivityIds,
-      tasted: save.foodTasted, pot: night.banhChungState(), booths: opts.booths, fair: opts.map?.fair?.(), table: TABLE }),
+      tasted: save.foodTasted, pot: night.banhChungState(), booths: opts.booths, fair: opts.map?.fair?.(), table: TABLE }).concat(explore.spots()),
   });
   const tick = () => {
     if (skyHold && !player.lookingUp) { skyHold = false; document.body.classList.remove("fest-sky"); }
@@ -874,6 +795,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       if (u >= 1) carpT = -1;
     }
 
+    explore.tick(dt);
     // what is in reach (the nearest wins)
     near = null;
     if (!run && !countdown && !panelKind && !game) {
@@ -885,10 +807,12 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       consider("A10", ANCHOR.A10, 3);
       consider("A08", [ANCHOR.A08[0], ANCHOR.A08[1] + 2.2], 3.2);
       for (const d of DISHES) consider(`dish:${d.id}`, d.at, 2.5);
+      exploreNear = new Map();
+      for (const c of explore.candidates()) { exploreNear.set(c.key, c.label); consider(c.key, c.at, c.reach); }
       if (pier && save.night.clockMin >= NIGHT.midnight && !save.night.midnightDone) near = "A14";
     }
     actBtn.classList.toggle("on", !!near || !!run);
-    const key = run ? `run:${run.id}:${run.dish ?? ""}` : `near:${near}:${save.wish ? 1 : 0}:${(near as Near) === "A08" ? potLabel() : ""}:${(near as Near) === "A11" ? lionAt(save.night.clockMin).mode : ""}`;
+    const key = run ? `run:${run.id}:${run.dish ?? ""}` : `near:${near}:${save.wish ? 1 : 0}:${(near as Near) === "A08" ? potLabel() : ""}`;
     if (key !== actKey) {
       actKey = key; actBtn.replaceChildren(); bar = null;
       if (run) { el("span", "", actBtn).textContent = run.dish ? `Tasting: ${DISHES.find((d) => d.id === run!.dish)!.name}` : STAY[run.id]!.verb; bar = el("i", "", el("span", "bar", actBtn)); }
@@ -909,6 +833,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     skipBtn.hidden = !night.canSkip;
     nextBtn.hidden = !save.night.midnightDone;
     mungBtn.hidden = !save.night.midnightDone || mung1;
+    { const done = explore.view().filter((q) => q.done).length; setText(exploreBtn.badge, String(done - seenQuests)); exploreBtn.badge.hidden = done <= seenQuests; }
     tableBtn.hidden = Math.hypot(st.x - HUB.c[0], st.z - HUB.c[1]) > HUB.r + 2 && panelKind !== "table";
 
     // the lantern on the table turns slowly; the ones on the water bob and drift; the sky lanterns rise
@@ -925,8 +850,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       s.m.position.set(s.x + Math.sin(a * 0.3 + s.x) * 1.5, 1 + Math.min(60, a * s.v), s.z - a * 0.2);
       s.m.isVisible = t > s.t0;
     }
-    // the lion: walks its route by the clock, dances in the yard, lies down to rest; at the drum while A11 is played
-    lionTick(t, dt, calm ? 0.3 : 1);
+    // the lion: walks its route by the clock, dances in the yard, lies down to rest; hidden while A11 is played
+    lionTick(t, calm ? 0.3 : 1);
     drumTick(t);
     // fireflies: more in the quiet hour; they come round the player who sits with them
     const nFly = fireflyCount(save.night.clockMin), sitting = run?.id === "A02";
@@ -962,6 +887,8 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
     get takesEsc() { return !!panelKind || !!run; },
     get mood() { return mung1 ? "mung1" : mood; },
     interact,
+    /** For tests: the exploration quests (explore.ts). */
+    explore,
     /** Play a dialog activity from someone else's booth (the fair's darts and ring toss). */
     play: (id: ActivityId) => (dialogOpen() || run || countdown ? false : play(id)),
     hint: () => hintFor(save),
@@ -984,6 +911,7 @@ export function createFestival(scene: Scene, river: Riverside, player: Player, o
       player.setGround(null);
       river.obstacles.push(...cleared);
       minimap.dispose();
+      explore.dispose();
       for (const e of [hud, dock, actBtn, toasts, count, panel, fade, style]) e.remove();
       clearSkyLanterns();
       root.dispose(false, false);

@@ -6,7 +6,7 @@ import { ANCHOR, HILL, type XZ } from "./layout.ts";
 import { lionAt } from "./rules.ts";
 import { DISHES } from "./slice.ts";
 
-export type SpotKind = "game" | "rest" | "food" | "craft" | "lantern" | "fair";
+export type SpotKind = "game" | "rest" | "food" | "craft" | "lantern" | "fair" | "explore";
 export type SpotState = "done" | "now" | "open" | "later";
 export interface MapSpot {
   id: string;

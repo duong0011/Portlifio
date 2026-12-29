@@ -1,19 +1,19 @@
 // The player at the lion drum (festival A11), posed over its clips by IK (the rig has no drumming clip). The sticks are
 // the drum's own (festival.ts / drumKit.ts: split off the kit's drum, lying crossed on the skin): the player steps up,
 // leans in and takes them up off the skin, lifts them and twirls them once into the ready pose; plays the song (rim taps
-// on the first three beats of each measure, the wind-up on the third, the strike on Space: an accelerating snap down, a
-// small overshoot into the skin, a bounce and an eased return, the whole body in it); and at the end lays them back
+// on the first three beats of each measure, the wind-up on the third, the strike on Space: a whip to the skin,
+// a bounce and an eased return, the whole body in it); and at the end lays them back
 // exactly where they lay. Every phase is eased; nothing waits on the strike: the stick meets the skin 30 ms after the
 // press (the next frame but one at 60 fps).
 // Nothing restarts from a canned pose: the beat's motion (bob, sway, rim taps, wind-up) is a smooth function of the
-// song's running beat phase, with no reset at a beat; a strike starts from where that stick is and how fast it is going
+// song's running beat phase, with no reset at a beat; a strike starts from the last visible pose
 // (a press during a strike re-aims the stick down from there); the body's answers to strikes and arrow keys are
 // impulses that add up and die away, each starting from nothing; the play fades in from the pickup and out into the
 // put-down from wherever it was.
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { fromTo, posOf, reach, rotateWorld, yawBone } from "./ik";
+import { fromTo, posOf, setWorldRot, worldRot, rotateWorld, yawBone } from "./ik";
 
 /** One of the drum's sticks: its mesh (origin at the grip end on its axis, +y to the knob), where it lies at rest
  *  (world), its length (grip end to the knob's far end) and where its middle is (m from the grip). */
@@ -38,7 +38,7 @@ const smooth = (u: number) => { u = clamp01(u); return u * u * (3 - 2 * u); };
 const easeIn = (u: number) => { u = clamp01(u); return u * u; };
 const lerpV = (a: Vector3, b: Vector3, u: number) => Vector3.Lerp(a, b, u);
 const nlerp = (a: Vector3, b: Vector3, u: number) => Vector3.Lerp(a, b, u).normalize();
-/** The leading stick's height through a strike (1 up and ready, 0 the tip on the skin, below 0 pressed into it), by the
+/** The nominal strike envelope for callers (1 up and ready, 0 the tip on the skin, below 0 pressed into it), by the
  *  time since the press: an accelerating snap (30 ms), an overshoot, a soft bounce, a short settle, an eased return. */
 export const strikeH = (s: number) => s < 0 ? 1 : s < 0.03 ? 1 - easeIn(s / 0.03)
   : s < 0.045 ? -0.06 * Math.sin((Math.PI / 2) * ((s - 0.03) / 0.015))
@@ -53,38 +53,30 @@ const pulse = (s: number) => s < 0 ? 0 : s < 0.1 ? smooth(s / 0.1) : Math.exp(-(
 const bump = (u: number) => u <= 0 || u >= 1 ? 0 : (1 - Math.cos(TAU * u)) / 2;
 /** The beat's bob over a beat (phase f in [0, 1)): lowest just after the beat, periodic and smooth. */
 const bob = (f: number) => 0.5 + 0.5 * Math.cos(TAU * (f - 0.12));
-/** A stick's strike from where it was (h0) and how fast it was going (v0, per s): a cubic to the skin at CONTACT
- *  arriving fast, then strikeH's overshoot, bounce, settle and return. */
-function strikeFrom(h0: number, v0: number, s: number) {
-  if (s < 0) return h0;
-  if (s >= CONTACT) return strikeH(s);
-  const u = s / CONTACT, vC = -2 * Math.max(h0, 0.25) / CONTACT;
-  const u2 = u * u, u3 = u2 * u;
-  return (2 * u3 - 3 * u2 + 1) * h0 + (u3 - 2 * u2 + u) * CONTACT * v0 + (u3 - u2) * CONTACT * vC;
-}
 /** (the put-down: the sticks are down on the skin at RELEASE; the rest is the hands letting go and the arms easing back) */
 export const STEP_IN = 0.3, GRAB = 0.38, PICK = 1.0, PUT = 0.85, RELEASE = 0.32;
 
 export function createDrummer(b: DrummerBody) {
   const B = b.bones;
   const now = () => performance.now() / 1000;
-  type Hand = { up: TransformNode; fore: TransformNode; hand: TransformNode; sg: number; stick: DrumStick; held: boolean; restAxis: Vector3; grab: Vector3; slip: Vector3; slipT: number };
+  type Swing = { upper: Quaternion; fore: Quaternion; wrist: Quaternion; dir: Vector3 };
+  type Hand = { up: TransformNode; fore: TransformNode; hand: TransformNode; sg: number; stick: DrumStick; held: boolean; restAxis: Vector3; grab: Vector3; slip: Vector3; slipT: number; swing?: Swing };
   let d: {
     spot: DrumSpot; phase: "walk" | "pick" | "play" | "put"; t0: number; from: Vector3; yaw0: number; hands: Hand[];
     onReady: (() => void) | null; onDone: (() => void) | null;
     /** the song's beat phase: beat n at base + n * len (null until the first beat) */
     base: number | null; len: number; playT: number;
-    /** each stick's last strike (from h0 at speed v0), and its fellow's sympathetic dips */
-    strikes: ({ t: number; h0: number; v0: number } | null)[]; dips: number[][];
-    /** the body's answers to strikes (amp, a Perfect's hop and toss) and arrow keys, summed */
-    impulses: { t: number; amp: number; perfect: boolean }[]; moves: { a: Arrow; t: number; hand: number }[];
+    /** each stick's last strike, from its last visible pose */
+    strikes: ({ t: number; variation: number; trailing: boolean; from?: Swing } | null)[];
+    /** the body's answers to strikes (strength and leading hand) and arrow keys, summed */
+    impulses: { t: number; amp: number; perfect: boolean; lead: number; index: number }[]; moves: { a: Arrow; t: number; hand: number }[];
     twirls: number; hits: number;
     /** the play's last pose, faded out into the put-down */
-    last: { lean: number; nod: number; chest: number; headYaw: number; shrug: number; y: number; lateral: number; palms: Vector3[]; dirs: Vector3[] } | null;
+    last: { lean: number; nod: number; chest: number; headYaw: number; shrug: number[]; y: number; lateral: number; palms: Vector3[]; dirs: Vector3[]; pitches: number[]; poles: Vector3[] } | null;
   } | null = null;
   // the frame: forward (the way faced), right, and the places to stand
   const F = new Vector3(), R = new Vector3();
-  const frame = (yaw: number) => { F.set(Math.sin(yaw), 0, Math.cos(yaw)); R.set(Math.cos(yaw), 0, -Math.sin(yaw)); };
+  const frame = (yaw: number) => { F.set(Math.sin(yaw), 0, Math.cos(yaw)); R.set(-Math.cos(yaw), 0, Math.sin(yaw)); };
   const standAt = (s: DrumSpot, dist: number) => new Vector3(s.center.x - Math.sin(s.yaw) * dist, 0, s.center.z - Math.cos(s.yaw) * dist);
   const axisOf = (q: Quaternion) => { const m = new Matrix(); q.toRotationMatrix(m); return Vector3.TransformNormal(UP, m).normalize(); };
 
@@ -98,7 +90,7 @@ export function createDrummer(b: DrummerBody) {
     const hands: Hand[] = [[B.upperL, B.foreL, B.handL, -1], [B.upperR, B.foreR, B.handR, 1]].map(([up, fore, hand, sg], i) =>
       ({ up: up as TransformNode, fore: fore as TransformNode, hand: hand as TransformNode, sg: sg as number, stick: sticks[i].s, held: false, restAxis: sticks[i].restAxis, grab: sticks[i].grab, slip: Vector3.Zero(), slipT: 0 }));
     d = { spot, phase: "walk", t0: now(), from: b.pos.clone(), yaw0: b.yaw(), hands, onReady, onDone: null,
-      base: null, len: 0.577, playT: 0, strikes: [null, null], dips: [[], []], impulses: [], moves: [], twirls: 0, hits: 0, last: null };
+      base: null, len: 0.577, playT: 0, strikes: [null, null], impulses: [], moves: [], twirls: 0, hits: 0, last: null };
     // walk up behind the drum (round its side when coming from the front), then step in to lean over it
     const back = standAt(spot, spot.play + 0.3), p = b.pos, rel = p.subtract(c);
     const path: [number, number][] = [];
@@ -117,7 +109,7 @@ export function createDrummer(b: DrummerBody) {
   const rest = (h: Hand) => { h.held = false; h.stick.mesh.position.copyFrom(h.stick.pos); h.stick.mesh.rotationQuaternion!.copyFrom(h.stick.rot); };
 
   // ------------------------------------------------------------ the body, before the feet are planted
-  /** Places the player (stepping in and out) and returns the root's offsets this frame (bob, dip, hop, side step). */
+  /** Places the player (stepping in and out) and returns the root's offsets this frame (bob, dip, lift, side step). */
   function body() {
     if (!d || d.phase === "walk") return null;
     const t = now(), s = d.spot;
@@ -135,33 +127,82 @@ export function createDrummer(b: DrummerBody) {
     } else {
       b.pos.copyFrom(play); b.setYaw(s.yaw);
       const f = phaseOf(t), inW = smooth((t - d.playT) / 0.2);
-      y = f === null ? 0 : -0.025 * bob(f % 1) * inW;
+      y = f === null ? 0 : -0.014 * bob(f % 1) * inW;
       for (const k of d.impulses) {
         const sh = t - k.t;
-        y += -0.04 * k.amp * pulse(sh) + (k.perfect ? 0.06 * bump((sh - 0.1) / 0.34) : 0);
+        y += -0.024 * k.amp * pulse(sh) + (k.perfect ? 0.023 * bump((sh - 0.11) / 0.4) : 0);
       }
       for (const m of d.moves) {
         const env = bump((t - m.t) / 0.5);
-        if (m.a === "left" || m.a === "right") lateral += (m.a === "right" ? 1 : -1) * 0.055 * env;
-        if (m.a === "down") y -= 0.05 * env;
+        if (m.a === "left" || m.a === "right") lateral += (m.a === "right" ? 1 : -1) * 0.044 * env;
+        if (m.a === "down") y -= 0.032 * env;
       }
       if (d.last) { d.last.y = y; d.last.lateral = lateral; }
     }
-    return { x: R.x * lateral, y, z: R.z * lateral, roll: -lateral * 1.2 };
+    // Lateral and roll follow the screen. Camera right is Minh’s left.
+    return { x: -R.x * lateral, y, z: -R.z * lateral, roll: -lateral * 1.2 };
   }
 
   // ------------------------------------------------------------ the pose, after the clip and the feet
-  const palmOf = (h: Hand) => { const w = posOf(h.hand), dir = w.subtract(posOf(h.fore)).normalize(); return { w, palm: w.add(dir.scale(0.05)), dir }; };
-  /** The hand brought so that its palm (a little past the wrist) is at `to`, by w (0 the clip's, 1 all the way). */
-  function handTo(h: Hand, to: Vector3, w: number, hint: Vector3) {
-    // first the upper arm out from the clip's hanging to the side and a little down (the drummer's elbows out), so the
-    // two-bone solve below only ever turns it part of the way: from straight down to an elbow raised high is near half
-    // a turn, where the shortest turn's axis (and so the arm's twist) flips from one frame to the next
-    if (w > 1e-3) {
-      const cur = posOf(h.fore).subtract(posOf(h.up)).normalize(), guide = R.scale(h.sg * 0.8).subtract(UP.scale(0.6)).add(F.scale(0.1)).normalize();
-      rotateWorld(h.up, fromTo(cur, nlerp(cur, guide, Math.min(1, w))));
+  // Minh's fingers lie along local +x on the left, -x on the right. The thumb is on +z.
+  const grip = 0.055, readyPitch = 0.31;
+  const palmOf = (h: Hand) => {
+    const dir = Vector3.TransformNormal(new Vector3(-h.sg, 0, 0), worldRot(h.hand));
+    return { palm: posOf(h.hand).add(dir.scale(grip)) };
+  };
+  /** Solve to the fist with an explicit elbow plane. The clip supplies the upper arm's twist. */
+  function handTo(h: Hand, to: Vector3, w: number, hint: Vector3, pitch = 0, elbow = 0, wrist = 0, accent = 0) {
+    const A = posOf(h.up), E = posOf(h.fore), W = posOf(h.hand);
+    const arm = E.subtract(A), fore = W.subtract(E), a = arm.length(), b = fore.length();
+    const target = to.subtract(A), n = target.normalizeToNew();
+    const pole = hint.subtract(n.scale(Vector3.Dot(n, hint))).normalize();
+    // The wrist turns about the forearm's transverse axis. Account for that turn in the reach.
+    const span = Math.hypot(b + grip * Math.cos(pitch), grip * Math.sin(pitch));
+    const dist = Math.max(0.1, Math.min(target.length(), a + span - 0.003));
+    const x = (a * a + dist * dist - span * span) / (2 * dist);
+    const low = n.scale(x).add(pole.scale(Math.sqrt(Math.max(0, a * a - x * x))));
+    // In the high guard the elbow goes forward first. Leave room beside the headset.
+    const side = R.scale(h.sg);
+    const highArm = F.scale(0.81).add(side.scale(0.6 + 0.13 * accent)).add(UP.scale(0.565 + 0.115 * accent));
+    const highFore = UP.add(F.scale(0.145 - 0.025 * accent)).add(side.scale(0.095));
+    const upper = nlerp(low.normalizeToNew(), highArm.normalize(), elbow);
+    const lower = nlerp(n.scale(dist).subtract(low).normalize(), highFore.normalize(), wrist);
+    const across = Vector3.Cross(UP, lower).normalize();
+    const turn = Math.atan2(grip * Math.sin(pitch), b + grip * Math.cos(pitch));
+    const down = (v: Vector3, angle: number) => Vector3.TransformNormal(v, Matrix.RotationAxis(across, angle));
+    const foreDir = down(lower, -turn), fist = down(lower, pitch - turn);
+    const original = [h.up, h.fore, h.hand].map(bone => bone.rotationQuaternion!.clone());
+    rotateWorld(h.up, fromTo(arm, upper));
+    rotateWorld(h.fore, fromTo(posOf(h.hand).subtract(posOf(h.fore)), foreDir));
+    const X = fist.scale(-h.sg), Y = across.scale(-h.sg), Z = Vector3.Cross(X, Y);
+    setWorldRot(h.hand, Matrix.FromXYZAxesToRef(X, Y, Z, new Matrix()));
+    [h.up, h.fore, h.hand].forEach((bone, i) => {
+      const q = bone.rotationQuaternion!;
+      Quaternion.SlerpToRef(original[i], q, w, q);
+    });
+    // Close the fingers into the palm and oppose the thumb.
+    for (const child of h.hand.getChildren()) {
+      const bone = child as TransformNode;
+      if (/Fingers_[LR]$/.test(child.name)) bone.rotationQuaternion!.multiplyInPlace(Quaternion.RotationAxis(new Vector3(0, 0, 1), h.sg * 1.48 * w));
+      if (/Thumb_[LR]$/.test(child.name)) bone.rotationQuaternion!.multiplyInPlace(Quaternion.RotationYawPitchRoll(h.sg * 0.55 * w, 0.45 * w, h.sg * 0.48 * w));
     }
-    for (let k = 0; k < 2; k++) { const p = palmOf(h); reach(h.up, h.fore, h.hand, to.subtract(p.dir.scale(0.05)), w, hint); }
+  }
+  // A short phrase of stronger and softer blows, including different accents on the same side.
+  const phrase = [0.8, -0.95, 1, -0.7, 0.72, -1, 0.92];
+  const emphasis = (index: number) => phrase[index % phrase.length];
+  const swingWeights = (u: number) => [smooth(u / 0.68), smooth((u - 0.27) / 0.73), smooth((u - 0.53) / 0.47)];
+  /** Stagger the peaks inside the 30 ms snap. Keep the wrist relative to the moving forearm. */
+  function whip(h: Hand, from: Swing, u: number) {
+    const weights = swingWeights(u);
+    const turn = (bone: TransformNode, start: Quaternion, end: Quaternion, k: number) => {
+      const q = Quaternion.Slerp(start, end, k);
+      setWorldRot(bone, Matrix.FromQuaternionToRef(q, new Matrix()));
+    };
+    const fore = Quaternion.FromRotationMatrix(worldRot(h.fore));
+    turn(h.up, from.upper, Quaternion.FromRotationMatrix(worldRot(h.up)), weights[0]);
+    turn(h.fore, from.fore, fore, weights[1]);
+    const wrist = h.hand.rotationQuaternion!;
+    Quaternion.SlerpToRef(from.wrist, wrist, weights[2], wrist);
   }
   /** A held stick in the palm: its grip `off` metres up from the palm along dir, turned from where it lay. */
   function hold(h: Hand, dirBase: Vector3, off: number, twirl: number, axis = R) {
@@ -171,7 +212,8 @@ export function createDrummer(b: DrummerBody) {
     Quaternion.FromRotationMatrixToRef(T, h.stick.mesh.rotationQuaternion!);
     const palm = palmOf(h).palm, slip = h.slip.scale(1 - smooth((now() - h.slipT) / 0.2));
     h.stick.mesh.position.copyFrom(palm.subtract(dir.scale(off)).add(slip));
-    return { palm, tip: palm.add(dir.scale(h.stick.len - off)), dir };
+    const centre = palm.add(slip);
+    return { palm: centre, tip: centre.add(dir.scale(h.stick.len - off)), dir };
   }
   const lean = (a: number) => { if (Math.abs(a) > 1e-4) rotateWorld(B.spine, fromTo(UP, UP.scale(Math.cos(a)).add(F.scale(Math.sin(a))))); };
   const nod = (a: number) => { if (Math.abs(a) > 1e-4) rotateWorld(B.head, fromTo(F, F.scale(Math.cos(a)).subtract(UP.scale(Math.sin(a))))); };
@@ -179,8 +221,13 @@ export function createDrummer(b: DrummerBody) {
 
   /** The song's beat phase now (beats since the first, fractional), or null before the first beat. */
   const phaseOf = (t: number) => d && d.base !== null ? Math.max(0, (t - d.base) / d.len) : null;
-  /** Stick i's height now (1 up, 0 on the skin) from its last strike. */
-  const heightOf = (i: number, t: number) => { const k = d?.strikes[i]; return k ? strikeFrom(k.h0, k.v0, t - k.t) : 1; };
+  const lowPole = (h: Hand) => R.scale(h.sg * 0.31).subtract(UP).subtract(F.scale(0.12));
+  function guard(h: Hand, shoulder: Vector3, skin: number) {
+    const palm = shoulder.add(F.scale(0.35)).add(R.scale(h.sg * 0.018));
+    palm.y = skin + 0.085 + h.sg * 0.007 + 0.36 * (shoulder.y - 1.2);
+    return { palm, dir: F.subtract(R.scale(h.sg * 0.34)).add(UP.scale(0.065 + h.sg * 0.025)).normalize() };
+  }
+
   let probe: { phase: string; palms: Vector3[]; tips: Vector3[]; grabGap: number[]; elbow: number[]; bend: number[] } | null = null;
   function pose() {
     if (!d || d.phase === "walk") { probe = null; return; }
@@ -191,96 +238,188 @@ export function createDrummer(b: DrummerBody) {
       const u = t - d.t0 - (d.phase === "pick" ? STEP_IN : 0);
       const leanK = d.phase === "pick" ? (u < 0.45 ? smooth(u / 0.35) : 1 - smooth((u - 0.45) / 0.3)) : (u < RELEASE ? smooth(u / 0.3) : 1 - smooth((u - RELEASE) / (PUT - RELEASE)));
       const fade = d.phase === "put" && d.last ? 1 - smooth(u / 0.25) : 0;
-      lean(0.75 * leanK + (d.last?.lean ?? 0) * fade); nod(0.35 * leanK + (d.last?.nod ?? 0) * fade);
+      lean(0.59 * leanK + (d.last?.lean ?? 0) * fade); nod(0.19 * leanK + (d.last?.nod ?? 0) * fade);
       if (fade > 0 && d.last) {
         yawBone(B.chest, d.last.chest * fade); yawBone(B.head, d.last.headYaw * fade);
-        shrug(B.shoulderL, -1, d.last.shrug * fade); shrug(B.shoulderR, 1, d.last.shrug * fade);
+        shrug(B.shoulderL, -1, d.last.shrug[0] * fade); shrug(B.shoulderR, 1, d.last.shrug[1] * fade);
       }
       for (const [i, h] of d.hands.entries()) {
         const S = posOf(h.up), hint = R.scale(h.sg * 0.9).subtract(UP.scale(0.4)).subtract(F.scale(0.3));
-        const raised = raisedPose(h, S, 0), grabAt = h.grab.add(UP.scale(0.012));
+        const raised = guard(h, S, C.y), grabAt = h.grab.add(UP.scale(0.004));
         if (d.phase === "pick") {
           if (u < 0) continue;
           if (u < GRAB) { handTo(h, grabAt, smooth(u / GRAB), hint); out.grabGap.push(Vector3.Distance(palmOf(h).palm, h.grab)); continue; }
           const k = smooth((u - GRAB) / 0.3);
-          handTo(h, lerpV(grabAt, raised.palm, k), 1, hint);
+          const lift = bump((u - 0.58) / 0.42);
+          handTo(h, lerpV(grabAt, raised.palm, k).add(UP.scale(0.095 * lift)), 1, nlerp(hint, lowPole(h), k), readyPitch * k);
           if (!h.held) {
             // taken: the stick stays exactly where it lay this frame (the palm's last centimetre closed over 0.2 s)
             h.held = true; h.slipT = now(); h.slip = h.grab.subtract(palmOf(h).palm);
             out.grabGap.push(Vector3.Distance(palmOf(h).palm, h.grab));
           }
-          const r = hold(h, nlerp(h.restAxis, raised.dir, k), h.stick.mid * (1 - smooth((u - 0.6) / 0.4)), TAU * smooth((u - 0.68) / 0.32));
+          const spin = smooth((u - 0.58) / 0.42);
+          const r = hold(h, nlerp(h.restAxis, raised.dir, k), h.stick.mid + (grip - h.stick.mid) * spin, TAU * spin, F.scale(h.sg));
           out.palms.push(r.palm); out.tips.push(r.tip);
         } else {
           if (u < RELEASE) {
             // from wherever the play left the stick (mid-strike, mid-tap, wound up) down onto its place
             const k = smooth(u / 0.3), from = d.last ? d.last.palms[i] : raised.palm, fromDir = d.last ? d.last.dirs[i] : raised.dir;
-            handTo(h, lerpV(from, grabAt, k), 1, hint);
-            h.slipT = now(); h.slip = h.grab.subtract(palmOf(h).palm).scale(k);   // set down exactly where it lay
-            const r = hold(h, nlerp(fromDir, h.restAxis, k), h.stick.mid * k, 0);
+            const pole = nlerp(d.last?.poles[i] ?? lowPole(h), hint, k);
+            handTo(h, lerpV(from, grabAt, k), 1, pole, (d.last?.pitches[i] ?? readyPitch) * (1 - k));
+            if (h.swing) whip(h, h.swing, smooth(u / 0.26));
+            h.slipT = now(); h.slip = h.grab.subtract(grabAt).scale(k);   // set down exactly where it lay
+            const r = hold(h, nlerp(fromDir, h.restAxis, k), grip + (h.stick.mid - grip) * k, 0);
             out.palms.push(r.palm); out.tips.push(r.tip);
             if (u > RELEASE - 0.03) out.grabGap.push(Vector3.Distance(palmOf(h).palm, h.grab));
           } else {
             // let go: the hands lift off the sticks and fall back into the clip's pose
-            // (carried to where the clip has the hand, then given back to it: a move, not a swing of the blend)
             if (h.held) rest(h);
-            const v = u - RELEASE, clipPalm = palmOf(h).palm, up = grabAt.add(UP.scale(0.1 * smooth(v / 0.15)));
-            handTo(h, lerpV(up, clipPalm, smooth((v - 0.05) / 0.42)), 1 - smooth((v - 0.36) / 0.17), hint);
+            const v = u - RELEASE, up = grabAt.add(UP.scale(0.1 * smooth(v / 0.15)));
+            handTo(h, up, 1 - smooth((v - 0.04) / 0.44), hint);
           }
         }
       }
       if (d.phase === "pick" && u >= PICK) { d.phase = "play"; d.playT = t; const r = d.onReady; d.onReady = null; r?.(); }
       if (d.phase === "put" && u >= PUT) { const r = d.onDone; d = null; probe = null; r?.(); return; }
     } else {
-      // the song: rim taps on beats 1-3, the wind-up into the 4th (the strike's), the strike when struck; all by the
-      // running beat phase and the strikes' and keys' own clocks
-      const f = phaseOf(t), inW = smooth((t - d.playT) / 0.2), m4 = f === null ? 0 : f % 4;
-      const wind = inW * (m4 < 2 ? 0 : m4 < 3 ? smooth((m4 - 2) / 0.85) : 1 - smooth((m4 - 3.05) / 0.6));
-      let leanA = inW * (0.06 - 0.05 * wind), nodA = f === null ? 0 : inW * 0.05 * bob(f % 1), headYaw = 0;
+      const f = phaseOf(t), inW = smooth((t - d.playT) / 0.2);
+      const beat = f === null ? -1 : Math.floor(f), fraction = f === null ? 0 : f - beat;
+      const bar = f === null ? 0 : f % 4, next = d.hits % 2;
+      const since = (bar - 3) * d.len;
+      // Both hands prepare on the bar clock. Keep the same lead if another press follows in this bar.
+      const { strikes, impulses, hits } = d;
+      const start = t - since - 0.39;
+      const first = impulses.find(hit => hit.t >= start);
+      const prepared = first?.lead ?? next;
+      const index = first?.index ?? hits;
+      const strength = (n: number) => 0.91 + 0.09 * emphasis(n);
+      const lift = (i: number, delay: number) => {
+        const lead = i === prepared, phase = since + 0.39 - delay - (lead ? 0 : 0.075);
+        const strike = strikes[i], sh = strike ? t - strike.t : Infinity;
+        const height = lead ? strength(index) : 0.49;
+        let amount = inW * height * smooth(phase / 0.305) * (1 - smooth((phase - 0.46) / 0.32));
+        if (strike && strike.t >= start) amount = 0;
+        for (const hit of impulses) {
+          if (hit.t < (strike?.t ?? -Infinity)) continue;
+          const u = t - hit.t;
+          if (hit.perfect) {
+            const v = u - delay - (hit.lead === i ? 0.05 : 0.12);
+            amount = Math.max(amount, smooth(v / 0.315) * (1 - smooth((v - 0.33) / 0.34)));
+          } else if (hit.lead === i) {
+            // Rebound straight into a waiting guard, even if there is no further input.
+            const v = sh - delay * 0.45;
+            amount = Math.max(amount, 0.49 * smooth((v - CONTACT) / 0.19) * (1 - smooth((v - 0.39) / 0.31)));
+          } else {
+            // Finish the lift at normal speed. If the hand is low, give it the full arc.
+            if (strike?.trailing !== undefined && impulses.some(k => k.perfect && k.t === strike.t && hit.t - k.t < 0.32)) continue;
+            const v = u - delay * 0.15;
+            const peak = strength(hit.index + 1) * (1 - smooth((v - 0.34) / 0.34));
+            amount += Math.max(0, peak - amount) * smooth(v / 0.24);
+          }
+        }
+        return amount;
+      };
+      // Transfer the chest turn over the rebound, independently of the waiting hand.
+      let turn = (prepared ? -1 : 1) * (1 + 0.07 * emphasis(index)) * inW *
+        smooth((since + 0.39) / 0.29) * (1 - smooth((since - 0.055) / 0.27));
+      for (const hit of impulses) {
+        const u = t - hit.t;
+        const target = hit.perfect ? 0 : (hit.lead ? 1 : -1) * (1 + 0.07 * emphasis(hit.index + 1));
+        const fade = 1 - smooth((u - 0.31) / 0.26);
+        turn += (target - turn) * smooth(u / 0.15) * fade;
+      }
+      let forward = bump((since + 0.16) / 0.39);
+      for (const hit of d.impulses) if (!hit.perfect) forward = Math.max(forward, bump((t - hit.t - 0.135) / 0.36));
+      let leanA = inW * 0.105 - 0.035 * Math.abs(turn) + 0.12 * forward, nodA = inW * 0.105 - 0.078 * forward, headYaw = 0;
       for (const k of d.impulses) {
-        const sh = t - k.t;
-        leanA += 0.12 * k.amp * pulse(sh);
-        nodA += 0.17 * k.amp * pulse(sh) - (k.perfect ? 0.28 * bump((sh - 0.12) / 0.6) : 0);   // a Perfect's head toss after
+        leanA += 0.058 * k.amp * pulse(t - k.t - 0.018);
+        nodA -= 0.035 * k.amp * pulse(t - k.t - 0.028);
       }
       for (const m of d.moves) {
-        const env = bump((t - m.t) / 0.5);
-        if (m.a === "down") nodA += 0.25 * env;
-        if (m.a === "left" || m.a === "right") headYaw += (m.a === "right" ? 1 : -1) * 0.5 * env;   // right: toward the lion
+        const env = bump((t - m.t - 0.025) / 0.5);
+        if (m.a === "down") nodA += 0.11 * env;
+        if (m.a === "left" || m.a === "right") headYaw += (m.a === "right" ? 1 : -1) * 0.42 * env;
       }
-      const chestYaw = f === null ? 0 : inW * Math.sin(Math.PI * f) * 0.06;
-      lean(leanA); yawBone(B.chest, chestYaw); nod(nodA); if (Math.abs(headYaw) > 1e-4) yawBone(B.head, headYaw);
-      const last = { lean: leanA, nod: nodA, chest: chestYaw, headYaw, shrug: 0.18 * wind, y: d.last?.y ?? 0, lateral: d.last?.lateral ?? 0, palms: [] as Vector3[], dirs: [] as Vector3[] };
+      // Keep Idle's turn in the guard. At full lift aim the chest relative to the drum.
+      const facing = Vector3.TransformNormal(new Vector3(0, 0, 1), worldRot(B.chest));
+      const idleYaw = Math.atan2(-Vector3.Dot(facing, R), Vector3.Dot(facing, F));
+      const chestYaw = 0.26 * turn - idleYaw * clamp01(Math.abs(turn)) + (f === null ? 0 : inW * Math.sin(Math.PI * f) * 0.005);
+      headYaw -= chestYaw * 0.72;
+      lean(leanA); yawBone(B.chest, chestYaw); nod(nodA); yawBone(B.head, headYaw);
+      const last = { lean: leanA, nod: nodA, chest: chestYaw, headYaw, shrug: [] as number[], y: d.last?.y ?? 0, lateral: d.last?.lateral ?? 0,
+        palms: [] as Vector3[], dirs: [] as Vector3[], pitches: [] as number[], poles: [] as Vector3[] };
       for (const [i, h] of d.hands.entries()) {
-        shrug(i ? B.shoulderR : B.shoulderL, h.sg, 0.18 * wind);
-        const S = posOf(h.up), L = h.stick.len;
-        const raised = raisedPose(h, S, wind);
-        // its strike from where it was, less a sympathetic dip when its fellow strikes alone
-        let hv = heightOf(i, t);
-        for (const k of d.dips[i]) hv -= 0.15 * bump((t - k) / 0.3) * clamp01(hv);
-        // a rim tap on beats 1-3 (the sticks in turn), quieter as the wind-up comes and while the stick strikes
-        const k = f === null ? -1 : Math.floor(f), tapU = f === null ? 1 : f - k;
-        const tap = k >= 0 && k % 4 < 3 && k % 2 === i ? inW * bump(tapU / 0.5) * (1 - wind) * clamp01((hv - 0.6) / 0.4) : 0;
-        const rimK = C.subtract(F.scale(s.rim - 0.04)).add(R.scale(h.sg * 0.1)), rimDir = F.scale(0.5).subtract(UP.scale(0.85)).normalize();
-        const conK = C.subtract(F.scale(0.1)).add(R.scale(h.sg * 0.13)), conDir = F.scale(0.8).subtract(UP.scale(0.6)).normalize();
-        const basePalm = lerpV(raised.palm, rimK.subtract(rimDir.scale(L)), tap * 0.55), baseDir = nlerp(raised.dir, rimDir, tap * 0.55);
-        const conPalm = conK.subtract(conDir.scale(L));
-        const palm = hv >= 0 ? lerpV(conPalm, basePalm, hv) : conPalm.add(UP.scale(hv * 0.2));
-        let dir = hv >= 0 ? nlerp(conDir, baseDir, hv) : conDir;
-        const hint = R.scale(h.sg * (0.9 + 0.4 * wind)).subtract(UP.scale(0.4)).subtract(F.scale(0.3));
-        handTo(h, palm, 1, hint);
-        // near the skin the stick is aimed at its spot from where the palm really got to, so the tip meets the skin
-        const near = 1 - clamp01(hv / 0.3), aim = conK.add(UP.scale(Math.min(0, hv) * 0.2)).subtract(palmOf(h).palm).normalize();
-        dir = nlerp(dir, aim, near);
-        let tw = 0;
-        for (const m of d.moves) if (m.a === "up" && m.hand === i) tw += TAU * smooth((t - m.t) / 0.34);
-        const r = hold(h, dir, 0, tw % TAU, F.scale(-h.sg));   // (a twirl spins it out to its side, clear of the drum)
+        const strike = d.strikes[i], sh = strike ? t - strike.t : Infinity;
+        const swing = sh < CONTACT ? strike?.from : undefined;
+        let accent = 0;
+        for (const hit of d.impulses) if (hit.perfect) accent = Math.max(accent, bump((t - hit.t - 0.1) / 0.6));
+        const shoulder = 0.13 * lift(i, 0.015);
+        shrug(i ? B.shoulderR : B.shoulderL, h.sg, shoulder);
+        last.shrug.push(shoulder);
+        const S = posOf(h.up), side = R.scale(h.sg), length = h.stick.len - grip;
+        const ready = guard(h, S, C.y);
+        // Three alternating taps per measure. The shaft trails the short forearm lift.
+        const tapping = beat >= 0 && beat % 4 < 3 && (beat - Math.floor(beat / 4)) % 2 === i;
+        let tap = tapping ? inW : 0;
+        for (const hit of impulses) {
+          const u = t - hit.t;
+          tap *= 1 - smooth(u / 0.12) * (1 - smooth((u - 0.54) / 0.2));
+        }
+        const tapUp = tap * bump(fraction / 0.49);
+        const rim = tap * bump((fraction - 0.29) / 0.41);
+        const rimPalm = C.add(side.scale(0.31)).subtract(F.scale(0.585)).add(UP.scale(0.074));
+        const rimTap = F.subtract(side.scale(0.02)).normalize();
+        const rimDir = rimTap.scale(Math.sqrt(1 - (0.074 / length) ** 2)).subtract(UP.scale(0.074 / length));
+        const lowPalm = lerpV(ready.palm.add(UP.scale(0.055 * tapUp)), rimPalm, rim);
+        const tapDir = nlerp(ready.dir, UP.add(F.scale(0.72)).subtract(side.scale(0.21)), tap * bump((fraction - 0.025) / 0.47));
+        const lowDir = nlerp(tapDir, rimDir, rim);
+        // The free hand rises for the next blow. Perfect opens both arms after the shared contact.
+        const release = i === prepared && !first ? smooth((since + 0.075) / 0.1) : 0;
+        const elbow = lift(i, 0.03) * (1 - 0.115 * release), wrist = lift(i, 0.055), stick = lift(i, 0.075);
+        const highDir = UP.add(side.scale(0.18 + 0.18 * accent)).subtract(F.scale(0.55)).normalize();
+        // Fan the tip out on its way past the face.
+        const baseDir = nlerp(lowDir, highDir, stick).add(side.scale(0.55 * bump(stick))).normalize();
+        const variation = strike ? strike.variation : 0;
+        const contact = C.add(side.scale(0.147 + 0.009 * variation)).subtract(F.scale(0.057 + 0.004 * variation));
+        // Set the fist height and lateral offset, then solve its depth for a softly bent elbow.
+        const reach = 0.547 + 0.004 * variation;
+        const offset = contact.add(side.scale(0.23 * length)).add(UP.scale(0.18 * length)).subtract(S);
+        const across = Vector3.Dot(offset, side);
+        const depth = Math.sqrt(Math.max(0, reach * reach - offset.y ** 2 - across ** 2));
+        const conPalm = S.add(side.scale(across)).add(UP.scale(offset.y)).add(F.scale(depth));
+        const recovery = smooth((sh - CONTACT) / (0.206 + 0.016 * variation));
+        const rebound = bump((sh - CONTACT) / 0.17);
+        const hint = lowPole(h);
+        let flourish = 0, tw = 0;
+        for (const m of d.moves) if (m.a === "up" && m.hand === i) {
+          const spin = (t - m.t) / 0.38;
+          flourish += bump(spin);
+          tw += TAU * smooth(spin);
+        }
+        const palm = lerpV(conPalm, lowPalm, recovery).add(UP.scale(0.035 * rebound + 0.14 * flourish * recovery));
+        const pitch = (readyPitch - 0.48 * tapUp - 0.42 * wrist * recovery + 0.16 * rim) * recovery + 0.52 * (1 - recovery);
+        handTo(h, palm, 1, hint, pitch, elbow, wrist, accent);
+        last.pitches.push(pitch); last.poles.push(hint);
+        // At full extension keep the tip on the skin even if the shoulder has turned away.
+        const delta = contact.subtract(palmOf(h).palm);
+        const vertical = Math.max(-1, Math.min(1, delta.y / length));
+        const aim = delta.subtract(UP.scale(delta.y)).normalize().scale(Math.sqrt(1 - vertical * vertical)).add(UP.scale(vertical));
+        const spun = Vector3.TransformNormal(baseDir, Matrix.RotationAxis(F, h.sg * tw));
+        // The lower hand on a Perfect has less distance to travel. Keep it folded until the lead starts down.
+        const delay = strike?.trailing ? 0.23 : 0;
+        const swingTime = (sh / CONTACT - delay) / (1 - delay);
+        if (swing) whip(h, swing, swingTime);
+        const dir = swing ? nlerp(swing.dir, aim, smooth((swingTime - 0.55) / 0.45))
+          : nlerp(aim, spun, recovery).add(UP.scale(0.24 * rebound)).normalize();
+        const r = hold(h, dir, grip, 0);
+        h.swing = { upper: Quaternion.FromRotationMatrix(worldRot(h.up)), fore: Quaternion.FromRotationMatrix(worldRot(h.fore)),
+          wrist: h.hand.rotationQuaternion!.clone(), dir: r.dir };
         out.palms.push(r.palm); out.tips.push(r.tip);
         last.palms.push(r.palm); last.dirs.push(r.dir);
       }
       d.last = last;
       // what has died away
       d.impulses = d.impulses.filter((k) => t - k.t < 1.5); d.moves = d.moves.filter((m) => t - m.t < 0.65);
-      d.dips = d.dips.map((L) => L.filter((k) => t - k < 0.3));
     }
     for (const h of d.hands) {
       const a = posOf(h.up), e = posOf(h.fore), w = posOf(h.hand), u1 = e.subtract(a), u2 = w.subtract(e);
@@ -289,15 +428,6 @@ export function createDrummer(b: DrummerBody) {
     }
     probe = out;
   }
-  /** Ready: the palm by the shoulder and a little out, the stick up and a little out; wound up (wind 1) higher and
-   *  wider (clear of the face), the stick back over the shoulder, the elbows out. */
-  function raisedPose(h: Hand, S: Vector3, wind: number) {
-    return {
-      palm: S.add(F.scale(0.17 - 0.05 * wind)).add(R.scale(h.sg * (0.09 + 0.2 * wind))).add(UP.scale(0.07 + 0.08 * wind)),
-      dir: F.scale(0.45 - 0.7 * wind).add(UP).add(R.scale(h.sg * (0.12 + 0.5 * wind))).normalize(),   // (wound up: fanned out, seen beside the head)
-    };
-  }
-
   return {
     start, stop, body, pose,
     get active() { return !!d; },
@@ -307,14 +437,11 @@ export function createDrummer(b: DrummerBody) {
     hit(j: DrumJudge) {
       if (d?.phase !== "play") return;
       const t = now(), dd = d;
-      // the stick more ready (higher) strikes, in turn when level; a Perfect both. Each starts from where it is.
-      const h = [heightOf(0, t), heightOf(1, t)];
-      const lead = Math.abs(h[0] - h[1]) > 0.05 ? (h[0] > h[1] ? 0 : 1) : dd.hits % 2;
-      const go = j === "perfect" ? [0, 1] : [lead];
-      for (const i of go) dd.strikes[i] = { t, h0: h[i], v0: (heightOf(i, t) - heightOf(i, t - 0.008)) / 0.008 };
-      if (go.length === 1) dd.dips[1 - lead].push(t);
+      const lead = dd.hits % 2, go = j === "perfect" ? [0, 1] : [lead];
+      const variation = emphasis(dd.hits);
+      for (const i of go) dd.strikes[i] = { t, variation, trailing: i !== lead, from: dd.hands[i].swing };
       dd.hits++;
-      dd.impulses.push({ t, amp: j === "perfect" ? 1.6 : j === "great" ? 1.2 : j === "bad" || j === "miss" ? 0.7 : 1, perfect: j === "perfect" });
+      dd.impulses.push({ t, lead, index: dd.hits - 1, amp: j === "perfect" ? 1.6 : j === "great" ? 1.2 : j === "bad" || j === "miss" ? 0.7 : 1, perfect: j === "perfect" });
     },
     /** A beat of the song (n from 0; len: a beat's length in s): keeps the running beat phase on the song's clock. */
     beat(n: number, len: number) {
@@ -322,7 +449,7 @@ export function createDrummer(b: DrummerBody) {
       const base = now() - n * len;
       d.len = len; d.base = d.base === null ? base : d.base + (base - d.base) * 0.3;
     },
-    /** An arrow key: a step and a look to that side (right: toward the lion), a stick twirl (up), a dip (down). */
+    /** An arrow key: a step and a look to that side, a stick twirl (up), a dip (down). */
     move(a: Arrow) { if (d?.phase === "play") d.moves.push({ a, t: now(), hand: a === "up" ? d.twirls++ % 2 : 0 }); },
     get probe() { return probe; },
   };

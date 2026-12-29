@@ -15,10 +15,10 @@ export const MAP_VIEW = 60;
 const HZ = 15;
 
 export const KIND_COLOR: Record<SpotKind, string> = {
-  game: DUSK.orange, rest: "#a79fc4", food: DUSK.gold, craft: "#9fae62", lantern: DUSK.son, fair: "#d99a94",
+  game: DUSK.orange, rest: "#a79fc4", food: DUSK.gold, craft: "#9fae62", lantern: DUSK.son, fair: "#d99a94", explore: "#79aaa6",
 };
 const KIND_NAME: Record<SpotKind, string> = {
-  game: "Games", rest: "Rest", food: "Food", craft: "Tết crafts", lantern: "Lantern", fair: "Fair booths",
+  game: "Games", rest: "Rest", food: "Food", craft: "Tết crafts", lantern: "Lantern", fair: "Fair booths", explore: "Explore",
 };
 const DONE = "#6f6559";
 
