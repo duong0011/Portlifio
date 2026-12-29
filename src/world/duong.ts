@@ -25,6 +25,8 @@ const BODY = /^Geo_hs_duong_(Hoodie|Pants|Skin_soft|White_soft)$/;
 const DESK_LIFT = 0.62;
 /** A blink: seconds to shut, stay shut and open again; the wait between two (from, to); how often a second follows. */
 const BLINK = { shut: 0.09, hold: 0.04, open: 0.19, wait: [2, 5], twice: 0.12 };
+/** Seconds the right hand takes from hip to wave and back: it turns over on the way, so a shorter fade snaps the wrist. */
+const ARM = 0.75;
 /** His shoes on the floor (hs_duong's space, x and z): the steel islands there are theirs, not the chair's. */
 const SHOES = [V(0.345, 0, -0.387), V(0.512, 0, -0.133)];
 
@@ -101,7 +103,7 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
   mixer.play("Type", 0);
   // the hello, and the way back: what plays when (seconds since it began)
   const STAND = rig.clips.get("StandUp")!.duration, SIT = rig.clips.get("SitDown")!.duration, WAVE = rig.clips.get("Wave")!.duration;
-  const HELLO: [number, string, number][] = [[0, "Sit", 0.35], [0.7, "StandUp", 0.2], [0.7 + STAND, "Wave", 0.35], [0.7 + STAND + WAVE, "HandsOnHips", 0.4]];
+  const HELLO: [number, string, number][] = [[0, "Sit", 0.35], [0.7, "StandUp", 0.2], [0.7 + STAND, "Wave", ARM], [0.7 + STAND + ARM / 2 + WAVE, "HandsOnHips", ARM]];
   let mode: "desk" | "hello" | "back" = "desk", e = 0, spin = 0, standing = false, back: [number, string, number][] = [];
 
   scene.onBeforeRenderObservable.add(() => {
@@ -142,8 +144,9 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
       if (!on && mode === "hello") {
         mode = "back"; e = 0;
         // standing: up all the way, hands to the hips (if waving), sit down, then the chair turns back and he types again
-        const up = left("StandUp", STAND), down = standing ? up + 0.3 : left("SitDown", SIT);
-        back = standing ? [[up, "HandsOnHips", 0.3], [down, "SitDown", 0.2]] : [];
+        const up = left("StandUp", STAND), arm = Math.max(0.3, mixer.current === "Wave" ? ARM : left("HandsOnHips", ARM));
+        const down = standing ? up + arm : left("SitDown", SIT);
+        back = standing ? [[up, "HandsOnHips", arm], [down, "SitDown", 0.2]] : [];
         back.push([down + (standing ? SIT : 0), "Sit", 0.2], [down + (standing ? SIT : 0) + 0.9, "Type", 0.5]);
       }
     },
