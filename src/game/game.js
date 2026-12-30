@@ -1,4 +1,4 @@
-import { PROFILE, EXPERIENCE, SKILLS, EDUCATION, PLAYABLES, video, poster } from "../data/content.js";
+import { PROFILE, EXPERIENCE, SKILLS, EDUCATION, PLAYABLES, video, clipPoster } from "../data/content.js";
 import { HOTSPOTS, SHORT } from "./hotspots.js";
 import { painters } from "./painters.js";
 import { sfx, setSound, wakeSound } from "./sound.js";
@@ -204,7 +204,7 @@ function greet(name) {
   if (name === "field" && mobileView()) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
-    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Click one to watch it, or his game to play it."
+    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Click one to watch it; his game has a Play button beside its video."
     : "Tonight is Tết Bên Sông. Walk with W A S D, make a paper lantern at the fair and set it on the river at midnight!"), 450);
 }
 
@@ -295,7 +295,6 @@ function activate(id) {
     // walk up to the cabinet, then the video
     const p = PLAYABLES.find((x) => "play-" + x.slug === id);
     world.preview(null);
-    if (p.game) return openGame();
     // a beat at the cabinet before the video covers it
     return world.focus(id).then(() => new Promise((r) => setTimeout(r, reduced ? 0 : 220)))
       .then(() => { if (world.closeup?.current === id) openPlayer(p); });
@@ -331,15 +330,19 @@ function openPlayer(p) {
   world.preview(null);
   markSeen("play-" + p.slug);
   pv.src = video(p.slug);
-  pv.poster = poster(p.slug);
+  pv.poster = clipPoster(p);
   dlg.classList.toggle("is-wide", !!p.wide);
+  dlg.classList.toggle("has-game", !!p.game);
+  $("#player-play").hidden = !p.game;
   $("#player-title").textContent = p.title;
   $("#player-desc").textContent = p.desc;
   dlg.showModal();
   sfx("open");
   pv.play().catch(() => {});
 }
-function closePlayer() { sfx("close"); pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); leaveCloseUp(); }
+function stopPlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); }
+function closePlayer() { sfx("close"); stopPlayer(); leaveCloseUp(); }
+$("#player-play").addEventListener("click", () => { stopPlayer(); openGame(); });   // still up at its cabinet: straight in
 dlg.querySelector(".close").addEventListener("click", closePlayer);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
 pv.addEventListener("contextmenu", (e) => e.preventDefault());   // no "Save video as…"
@@ -358,8 +361,10 @@ async function openGame() {
   sfx(arcade ? "open" : "door");
   closePanel();
   going = (async () => {
-    await world.settle();
-    await (arcade ? world.focus(CABINET) : world.leaveFor("arcade"));
+    if (world.closeup?.current !== CABINET) {
+      await world.settle();
+      await (arcade ? world.focus(CABINET) : world.leaveFor("arcade"));
+    }
     fade.textContent = "";
     fade.className = "on door";
     await new Promise((r) => setTimeout(r, reduced ? 0 : 420));
@@ -415,7 +420,7 @@ function hintText() {
   const next = HINTS.find(([id]) => !has("seen", id));
   if (next) return next[1];
   const play = PLAYABLES.find((p) => !has("seen", "play-" + p.slug));
-  if (play) return `Still ${play.game ? "unplayed" : "unwatched"} in the Arcade: ${play.title}.`;
+  if (play) return `Still unwatched in the Arcade: ${play.title}.`;
   return "You've seen everything. Go through the window to play Tết Bên Sông, or grab the CV from the printer.";
 }
 
@@ -465,7 +470,7 @@ function row(attrs, title, sub, seenId) {
   const done = seenId && has("seen", seenId);
   return `<button class="dir-row" ${attrs}><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>${done ? "✓" : "›"}</i></button>`;
 }
-const ADS = PLAYABLES.filter((p) => !p.game);   // the ones with a video
+const ADS = PLAYABLES.filter((p) => !p.game);
 function menuHTML() {
   return `<div class="dir-quick">
       <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${ADS.length} videos, 1 game</small></button>

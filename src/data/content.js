@@ -86,7 +86,8 @@ export const EDUCATION = {
 };
 
 // `wide: true` = landscape video (wide video dialog). The first entry is the big centre cabinet in the Arcade.
-// `game: true` = played in the browser (game.js openGame) instead of watched: it has posters but no video.
+// `game: true` = also played in the browser (game.js openGame): a Play button stands beside its video, whose own first
+// picture is <slug>-clip.jpg (<slug>.jpg is the game's card on the plain profile).
 // `screen: true` = the Arcade cabinet's screen has another shape than the video: it plays assets/videos/<slug>-screen.mp4
 // (the video fitted in, a blurred copy of it filling the rest) with poster <slug>-screen.jpg.
 export const PLAYABLES = [
@@ -102,6 +103,8 @@ export const PLAYABLES = [
 
 export const video = (slug) => `assets/videos/${slug}.mp4`;
 export const poster = (slug) => `assets/posters/${slug}.jpg`;
+/** What the video player shows until the video starts: a picture of the video's own shape. */
+export const clipPoster = (p) => poster(p.game ? p.slug + "-clip" : p.slug);
 /** What an Arcade cabinet's screen shows (see `screen` above). */
 const screenSlug = (slug) => (PLAYABLES.find((p) => p.slug === slug)?.screen ? slug + "-screen" : slug);
 export const screenVideo = (slug) => video(screenSlug(slug));
