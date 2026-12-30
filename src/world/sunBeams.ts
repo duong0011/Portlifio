@@ -78,13 +78,14 @@ void main() {
 /**
  *  @param crossbar height of the bar across the side window
  *  @param blur metres a shadow's edge blurs per metre it falls (the soft shadows' own)
- *  @param mapWidth metres the shadow map covers */
-export function sunBeams(scene: Scene, shadows: ShadowGenerator, sunDir: Vector3, color: Color3, windows: { back: Window; side: Window }, crossbar: number, dust: BaseTexture, blur: number, mapWidth: number) {
+ *  @param mapWidth metres the shadow map covers
+ *  @returns the beams' meshes */
+export function sunBeams(scene: Scene, shadows: ShadowGenerator, sunDir: Vector3, color: Color3, windows: { back: Window; side: Window }, crossbar: number, dust: BaseTexture, blur: number, mapWidth: number): Mesh[] {
   const beams = [
     { ...BEAMS.side, window: windows.side, a: BEAMS.sideFrom, b: BEAMS.sideTo, bar: crossbar },
     { ...BEAMS.back, window: windows.back, a: windows.back.from.x, b: windows.back.to.x, bar: -9 },
   ];
-  for (const { window: w, light, grow, sheets, a, b, bar } of beams) {
+  return beams.map(({ window: w, light, grow, sheets, a, b, bar }) => {
     const position: number[] = [], beam: number[] = [], edge: number[] = [], index: number[] = [], gap = (b - a) / sheets;
     for (let k = 0; k < sheets; k++) {
       const s = a + (k + 0.5) * gap, first = position.length / 3;
@@ -119,5 +120,6 @@ export function sunBeams(scene: Scene, shadows: ShadowGenerator, sunDir: Vector3
       e.setVector3("uEye", scene.activeCamera!.globalPosition); e.setFloat2("uStep", time, 1 / mapWidth);
     });
     mesh.material = mat;
-  }
+    return mesh;
+  });
 }

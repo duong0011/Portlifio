@@ -160,7 +160,7 @@ export async function studioLights(scene: Scene, mobile: boolean, sky: Sky) {
   }
   shadows.addShadowCaster(house(scene), false);
   showSky(scene, sky, pane, s.sunDir, s.background);
-  sunBeams(scene, shadows, s.sunDir, s.sunColor, windows, w.bar, studioGrain(scene), s.soft, s.frustum);
+  const beams = sunBeams(scene, shadows, s.sunDir, s.sunColor, windows, w.bar, studioGrain(scene), s.soft, s.frustum);
 
   // depth first, then colour: a soft shadow is too dear to work out for a leaf that another leaf then hides (on a retina
   // screen this takes a third off the frame)
@@ -182,5 +182,7 @@ export async function studioLights(scene: Scene, mobile: boolean, sky: Sky) {
     isStroke: true, blurHorizontalSize: s.stroke, blurVerticalSize: s.stroke, mainTextureRatio: mobile ? 0.5 : 1,
   });
   outline.innerGlow = false;
+  // the outline is kept off its thing by a stencil; a beam crossing in front would wipe that, and the thing be painted over
+  for (const b of beams) outline.addExcludedMesh(b);
   return outline;
 }
