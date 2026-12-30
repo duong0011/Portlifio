@@ -209,6 +209,7 @@ function greet(name) {
 }
 
 const hint = $(".drag-hint");
+if (hint && !TET) hint.textContent += matchMedia("(pointer: coarse)").matches ? " · pinch to zoom" : " · scroll to zoom";   // the studio
 canvas.addEventListener("pointerdown", () => hint?.classList.add("gone"), { once: true });
 setTimeout(() => hint?.classList.add("gone"), 9000);
 

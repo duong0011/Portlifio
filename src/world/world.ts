@@ -56,6 +56,7 @@ import { createPlayer, type Player } from "./player";
 import { loadKits, type Kit } from "./kit";
 import { CloseUp, type Kind, type Mode, type FreeRect } from "./closeup";
 import { rigDuong, type DuongRig } from "./duong";
+import { roomZoom } from "./roomZoom";
 import { loadRigs, type Rigs } from "./rig";
 import { createBlobShadows } from "./blobShadow";
 export type { Kind, Mode, FreeRect };
@@ -316,7 +317,8 @@ export class World {
       cam.angularSensibilityX = cam.angularSensibilityY = 2600;
       cam.inertia = 0.85;
       cam.attachControl(this.canvas, true);
-      cam.inputs.removeByType("ArcRotateCameraMouseWheelInput");
+      cam.inputs.removeByType("ArcRotateCameraMouseWheelInput");   // the studio has its own zoom (roomZoom.ts)
+      if (room === "studio") roomZoom(scene, cam, this.canvas, () => this.closeup?.mode === "room" && this.scene === scene, matchMedia("(prefers-reduced-motion: reduce)").matches);
       this.camera = cam;
     }
     scene.activeCamera = this.camera;
@@ -455,7 +457,8 @@ export class World {
         if (id !== this.hovered) { this.hovered = id; this.closeup?.setHovered(id); this.refreshHighlight(); this.onHover(id); }
         this.canvas.style.cursor = mode === "inspect" ? "grab" : mode !== "room" ? "default" : id ? "pointer" : "grab";
       } else if (pi.type === PointerEventTypes.POINTERDOWN) {
-        down = { x: scene.pointerX, y: scene.pointerY, t: performance.now() };
+        // a second finger makes it a pinch, not a tap
+        down = (pi.event as PointerEvent).isPrimary === false ? null : { x: scene.pointerX, y: scene.pointerY, t: performance.now() };
       } else if (pi.type === PointerEventTypes.POINTERUP && down) {
         const moved = Math.hypot(scene.pointerX - down.x, scene.pointerY - down.y);
         if (moved < 8 && performance.now() - down.t < 600 && mode !== "room") {
