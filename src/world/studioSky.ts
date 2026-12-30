@@ -1,5 +1,4 @@
-// The morning outside the studio, from one photographed sky (HDRI): what shows through the window, what stands behind the
-// cut-away room, and the daylight the windows let in for the room's reflections and soft fill (studioLight.ts).
+// The HDR sky lights the room and supplies its backdrop.
 // morning_sky.webp is "spruit_sunrise" by Greg Zaal (Poly Haven, CC0), a latitude-longitude picture packed into eight bits
 // by blender-remodel/studio_v3/bake_sky.py: linear light = (value / 255) ^ 2.2 * RANGE. Its sun is cut off at RANGE; the
 // sunlight itself is a light of its own.
@@ -12,6 +11,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import canopyUrl from "./canopy.webp";
 import skyUrl from "./morning_sky.webp";
 
 const RANGE = 6;
@@ -23,9 +23,7 @@ export const SKY_LOOK = {
   // shows from a steep look down to one just over eye level. The trees reach 18.5 on this side; lower than that they
   // would hang under the floor, drawn out into streaks. haze thins it: dark lettering stands on it
   low: 20.5, high: 28, haze: 0.72, back: 1,
-  // in the window: degrees of view across and up, where the middle looks (elevation), how far it shifts as the camera
-  // moves, brightness
-  across: 50, up: 37, level: 8, parallax: 0.35, pane: 0.72,
+  parallax: 0.12,
 };
 
 export interface Sky { width: number; height: number; pixels: Uint8Array; /** Linear light from direction d. */ look(d: Vector3, out: Color3): Color3 }
@@ -102,7 +100,7 @@ export function showSky(scene: Scene, sky: Sky, pane: AbstractMesh, sunDir: Vect
   const far = skyMaterial("studio_sky", scene, `uniform vec4 uBack; uniform vec3 uHaze;
 void main() {
   vec3 d = normalize(vW - uEye);
-  gl_FragColor = vec4(mix(soft(sky(atan(d.x, -d.z), mix(uBack.x, uBack.y, smoothstep(-0.96, 0.14, asin(clamp(d.y, -1.0, 1.0))))) * uBack.w), uHaze, uBack.z), 1.0);
+  gl_FragColor = vec4(mix(soft(sky(atan(d.x, -d.z), mix(uBack.x, uBack.y, smoothstep(-0.96, 0.14, asin(clamp(d.y, -1.0, 1.0))))) * uBack.w), uHaze * (1.0 - 0.28 * smoothstep(0.35, 0.94, -d.y)), uBack.z), 1.0);
 }`, ["uBack", "uHaze"], map, turn);
   far.setVector4("uBack", new Vector4(l.low * rad, l.high * rad, l.haze, l.back)); far.setColor3("uHaze", haze);
   far.disableDepthWrite = true;
@@ -110,15 +108,26 @@ void main() {
 
   // the pane is a picture hung in the frame rather than a hole: from up here a hole would show nothing but lawn
   const b = pane.getBoundingInfo().boundingBox, size = b.maximum.subtract(b.minimum);
-  const view = skyMaterial("studio_window", scene, `uniform vec4 uView; uniform vec4 uPane; uniform vec3 uAt;
+  const trees = new Texture(canopyUrl, scene, false, true);
+  trees.wrapU = trees.wrapV = Texture.CLAMP_ADDRESSMODE;
+  const view = new ShaderMaterial("studio_window", scene, { vertexSource: VERTEX, fragmentSource: `precision highp float;
+varying vec3 vP;
+uniform sampler2D trees;
+uniform vec3 uPane;
+uniform float shift;
 void main() {
-  vec3 d = normalize(uAt - uEye);
-  float az = vP.x / uPane.x * uView.x + clamp(atan(d.x, -d.z), -0.8, 0.8) * uPane.z, el = uView.z + vP.y / uPane.y * uView.y;
-  gl_FragColor = vec4(soft(sky(az, el) * uView.w), 1.0);
-}`, ["uView", "uPane", "uAt"], map, turn);
-  view.setVector4("uView", new Vector4(l.across * rad, l.up * rad, l.level * rad, l.pane));
-  view.setVector4("uPane", new Vector4(size.x, size.y, l.parallax, 0));
-  view.setVector3("uAt", pane.getAbsolutePosition());
+  vec2 uv = vec2(0.5, 0.48) + vP.xy / uPane.xy * vec2(0.80, 0.90);
+  uv.x += shift;
+  vec3 paint = pow(texture2D(trees, uv).rgb, vec3(2.2));
+  gl_FragColor = vec4(mix(paint, vec3(dot(paint, vec3(0.21, 0.72, 0.07))), 0.14) * 1.14 + vec3(0.042, 0.065, 0.085), 1.0);
+}` }, { attributes: ["position"], uniforms: ["world", "viewProjection", "uPane", "shift"], samplers: ["trees"] });
+  view.backFaceCulling = false;
+  view.setTexture("trees", trees);
+  view.setVector3("uPane", size);
+  view.onBindObservable.add(() => {
+    const d = pane.getAbsolutePosition().subtract(scene.activeCamera!.globalPosition);
+    view.getEffect()?.setFloat("shift", Math.sin(Math.atan2(d.x, -d.z)) * l.parallax * 0.8);
+  });
   pane.material = view;
   return back;
 }

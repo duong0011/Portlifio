@@ -1,5 +1,5 @@
 // The studio graded like a print from film, over the finished (tone mapped) frame: a soft S curve whose blacks do not
-// reach black nor whites white, shade leaning teal and light leaning cream, colour held back a little, the corners
+// reach black nor whites white, shade leaning teal and light leaning cream, clear colour, the corners
 // falling off, and a fine moving grain. No glow: bright things stay as they are. One full-screen pass.
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Effect } from "@babylonjs/core/Materials/effect";
@@ -7,11 +7,11 @@ import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 
 export const FILM = {
-  curve: 0.32,        // how much of a full S curve
-  black: 0.03, white: 0.98,
-  shade: [-0.02, 0.006, 0.026], light: [1.02, 1.0, 0.97],   // added in the shade; multiplied in the light
-  colour: 0.94,
-  corners: 0.07, grain: 0.015, rate: 12,   // grain: new pattern so many times a second
+  curve: 0.42,        // how much of a full S curve
+  black: 0.044, white: 0.967,
+  shade: [0.002, 0.023, 0.059], light: [1.02, 1.0, 0.97],   // added in the shade; multiplied in the light
+  colour: 1.06,
+  corners: 0.07, grain: 0.005, rate: 12,   // grain: new pattern so many times a second
 };
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;

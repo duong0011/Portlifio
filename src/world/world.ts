@@ -14,6 +14,7 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { STUDIO, studioLights } from "./studioLight";
 import { loadSky, plainSky } from "./studioSky";
+import { footShade } from "./footShade";
 import { modelUrl } from "./modelUrl";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -167,6 +168,7 @@ export class World {
   private seenColor = new Map<string, Color3>();
   private painted = new Map<string, DynamicTexture>();
   private video: { slug: string; tex: VideoTexture; prev: BaseTexture | null; mat: PBRMaterial | StandardMaterial } | null = null;
+  private loadingStudio: Scene | null = null;
   private headNode: TransformNode | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly painters: Painters) {
@@ -176,7 +178,7 @@ export class World {
     let failed = false;
     this.engine.runRenderLoop(() => {
       const scene = this.scene;
-      if (this.paused || !scene?.activeCamera) return;   // covered by a game, or a room is still loading
+      if (this.paused || scene === this.loadingStudio || !scene?.activeCamera) return;   // covered by a game, or a room is still loading
       try { scene.render(); }
       catch (e) { if (!failed) { failed = true; console.error(e); } }   // never let one bad frame stop the loop
     });
@@ -201,6 +203,8 @@ export class World {
     scene.useRightHandedSystem = true;               // glTF space: no handedness flip
     scene.skipPointerMovePicking = false;
     scene.clearColor = new Color4(0.043, 0.051, 0.075, 1);
+    // Finish installing grain uniforms before the first material compiles.
+    this.loadingStudio = room === "studio" ? scene : null;
     this.scene = scene;
     this.room = room;
 
@@ -231,6 +235,9 @@ export class World {
     this.duong = duong && face && duongRig && scene.getMeshByName("Geo_hs_duong_Hoodie")
       ? rigDuong(scene, duong.node, duong.meshes, new Vector3(face[0], 0, face[2]), duongRig) : null;
     if (morning) this.highlight = await studioLights(scene, mobile, await morning);
+    // after the lights: these sheets cast no shadow and take none
+    if (this.duong) for (const m of footShade(scene, this.duong.bones)) this.highlight?.addExcludedMesh(m);
+    if (this.loadingStudio === scene) this.loadingStudio = null;
     this.closeup = new CloseUp(scene, this.camera as ArcRotateCamera, this.canvas, this.hotspots, (id) => this.kindOf(id), {
       freeRect: () => this.freeRect(),
       onMode: (m) => { this.refreshHighlight(); this.onMode(m); },
@@ -429,7 +436,8 @@ export class World {
       for (const m of meshes) m.metadata = { ...(m.metadata ?? {}), hs: id };
       this.hotspots.set(id, { node: n as TransformNode, meshes });
     }
-    this.headNode = scene.getTransformNodeByName("duong_head");
+    this.headNode = this.room === "studio" && matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? null : scene.getTransformNodeByName("duong_head");
   }
 
   private hsAt(x: number, y: number): string | null {

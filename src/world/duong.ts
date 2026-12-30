@@ -80,6 +80,16 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
   let turn = yaw(faceDir.x, faceDir.z) - yaw(f[0], -f[1]);
   turn = Math.atan2(Math.sin(turn), Math.cos(turn));
 
+  // Hold one frame of each pose. Advancing a looping clip by ten seconds still moves it.
+  if (reduced) {
+    const hello = (on: boolean) => {
+      actor.apply([{ clip: on ? "HandsOnHips" : "Type", t: 0, w: 1 }]);
+      Quaternion.RotationAxisToRef(Vector3.Up(), on ? turn : 0, swivel.rotationQuaternion!);
+    };
+    hello(false);
+    return { bones: actor.bones, hello };
+  }
+
   const forearms = ["forearm.L", "forearm.R"].map((n) => {
     const b = actor.bones.get(n);
     if (!b) throw new Error(`rigDuong: no ${n} bone in duong_studio.glb`);
@@ -96,7 +106,7 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
   const blinkBy = (dt: number) => {
     blink += dt;
     if (blink >= BLINK_END) blink = Math.random() < BLINK.twice ? -0.1 : -(BLINK.wait[0] + Math.random() * (BLINK.wait[1] - BLINK.wait[0]));
-    const down = blink <= 0 || reduced ? 0 : smooth(Math.min(1, blink / BLINK.shut, (BLINK_END - blink) / BLINK.open)) * 3;
+    const down = blink <= 0 ? 0 : smooth(Math.min(1, blink / BLINK.shut, (BLINK_END - blink) / BLINK.open)) * 3;
     for (const l of lids) for (let i = 0; i < 3; i++) l.getTarget(i).influence = Math.max(0, 1 - Math.abs(down - i - 1));
   };
   const mixer = new Mixer();
@@ -112,16 +122,15 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
     e += dt;
     const due = (at: number) => was <= at && e > at || (at === 0 && was === 0);
     if (mode === "hello") {
-      for (const [at, clip, fade] of HELLO) if (due(at)) { mixer.play(clip, reduced ? 0 : fade); if (clip === "StandUp") standing = true; }
+      for (const [at, clip, fade] of HELLO) if (due(at)) { mixer.play(clip, fade); if (clip === "StandUp") standing = true; }
       spin = Math.min(1, spin + dt / 0.8);
     } else if (mode === "back") {
-      for (const [at, clip, fade] of back) if (due(at)) { mixer.play(clip, reduced ? 0 : fade); if (clip === "SitDown") standing = false; }
+      for (const [at, clip, fade] of back) if (due(at)) { mixer.play(clip, fade); if (clip === "SitDown") standing = false; }
       const turnFrom = back[back.length - 1][0] - 0.6;
       if (e > turnFrom) spin = Math.max(0, spin - dt / 0.8);
       if (spin === 0 && e > back[back.length - 1][0]) mode = "desk";
     }
-    if (reduced) spin = mode === "hello" ? 1 : mode === "back" ? 0 : spin;
-    mixer.update(reduced ? 10 : dt);
+    mixer.update(dt);
     const layers = mixer.layers();
     actor.apply(layers);
     blinkBy(dt);
@@ -136,10 +145,11 @@ export function rigDuong(scene: Scene, body: TransformNode, meshes: AbstractMesh
   });
 
   return {
+    bones: actor.bones,
     /** Turn round, stand up and say hello (true), or sit back down at the desk (false). */
     hello(on: boolean) {
       // a clip that is moving him between the chair and his feet plays out first: a crossfade out of it would fling him
-      const left = (clip: string, length: number) => !reduced && mixer.current === clip ? Math.max(0, length - mixer.time) : 0;
+      const left = (clip: string, length: number) => mixer.current === clip ? Math.max(0, length - mixer.time) : 0;
       if (on && mode !== "hello") { mode = "hello"; e = standing ? 0.7 + STAND - left("StandUp", STAND) : -left("SitDown", SIT); }
       if (!on && mode === "hello") {
         mode = "back"; e = 0;

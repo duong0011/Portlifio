@@ -3,6 +3,7 @@
 // morning sky (studioSky.ts) and the pale walls fill the rest. The sun shows in the air too (sunBeams.ts), and the finished
 // picture is graded like film (filmLook.ts). No glow layer, no bloom: bright things stay their own colour.
 
+import { polishFloor } from "./studioFloor";
 import type { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -33,19 +34,19 @@ import { filmLook } from "./filmLook";
 
 export const STUDIO = {
   // where the sunlight travels: in by the window, behind the monitor, down to the plant and the floor on the left
-  sunDir: new Vector3(-0.73, -0.5, 0.37).normalize(), sun: 7.6, sunColor: new Color3(1, 0.87, 0.7),
+  sunDir: new Vector3(-0.78, -0.43, 0.30).normalize(), sun: 9.2, sunColor: new Color3(1, 0.84, 0.59),
   shadow: 2048, phoneShadow: 1024, frustum: 11, bias: 0.0012, normalBias: 0.008,
-  soft: 0.03,   // metres a shadow's edge blurs per metre it falls: a hazy morning's sun
+  soft: 0.048,   // metres a shadow's edge blurs per metre it falls: a hazy morning's sun
   // the room around: linear radiance, multiplied by environment; daylight: how much of the sky's own the windows let in
-  cube: 64, phoneCube: 32, environment: 1.72, daylight: 0.7,
-  walls: new Color3(0.6, 0.53, 0.44), floor: new Color3(0.34, 0.24, 0.16),
-  ceiling: new Color3(0.62, 0.68, 0.78),
+  cube: 64, phoneCube: 32, environment: 1.03, daylight: 0.86,
+  walls: new Color3(0.43, 0.49, 0.59), floor: new Color3(0.28, 0.23, 0.19),
+  ceiling: new Color3(0.52, 0.72, 0.98),
   // sun bouncing off the desk and the floor back into the room
-  bounce: 1.6, bounceAt: new Vector3(-1.4, 1.5, 1.0), bounceColor: new Color3(1, 0.74, 0.5), bounceRange: 5,
-  sideWindow: { z0: -1.3, z1: 0.4, y0: 1.25, y1: 3.25, bar: 2.49 },
-  background: new Color3(0.66, 0.75, 0.82),
-  emission: 0.35, exposure: 1.05, contrast: 1.08, stroke: 0.35,
-  aoRadius: 0.4, aoStrength: 1.15, aoSamples: 12,
+  bounce: 2.85, bounceAt: new Vector3(-1.55, 2.55, -0.38), bounceColor: new Color3(1, 0.74, 0.5), bounceRange: 5,
+  sideWindow: { z0: -1.96, z1: 0.66, y0: 1.25, y1: 3.65, bar: 2.49 },
+  background: new Color3(0.76, 0.9, 1.04),
+  emission: 0.35, exposure: 1.05, contrast: 1.03, stroke: 0.35,
+  aoRadius: 0.4, aoStrength: 1.38, aoSamples: 12,
 };
 
 /** Seen by the shadow maps only: no camera has this layer. */
@@ -160,6 +161,7 @@ export async function studioLights(scene: Scene, mobile: boolean, sky: Sky) {
   }
   shadows.addShadowCaster(house(scene), false);
   showSky(scene, sky, pane, s.sunDir, s.background);
+  polishFloor(scene, mobile);
   const beams = sunBeams(scene, shadows, s.sunDir, s.sunColor, windows, w.bar, studioGrain(scene), s.soft, s.frustum);
 
   // depth first, then colour: a soft shadow is too dear to work out for a leaf that another leaf then hides (on a retina
@@ -167,7 +169,8 @@ export async function studioLights(scene: Scene, mobile: boolean, sky: Sky) {
   for (const m of scene.meshes) if (m.material && !m.material.needAlphaBlendingForMesh(m) && !m.material.disableDepthWrite) m.material.needDepthPrePass = true;
 
   if (!mobile && SSAO2RenderingPipeline.IsSupported) {
-    const ao = new SSAO2RenderingPipeline("contacts", scene, { ssaoRatio: 0.5, blurRatio: 1 }, cameras, true);
+    const scale = scene.getEngine().getRenderWidth() > 2200 ? 0.5 : 1;
+    const ao = new SSAO2RenderingPipeline("contacts", scene, { ssaoRatio: 0.5 * scale, blurRatio: scale }, cameras, true);
     ao.base = 0; ao.radius = s.aoRadius; ao.totalStrength = s.aoStrength; ao.samples = s.aoSamples;
     scene.geometryBufferRenderer!.renderTransparentMeshes = false;   // the beams are light, not things in the corner of others
   }

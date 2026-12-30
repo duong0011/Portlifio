@@ -15,8 +15,8 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 export const BEAMS = {
   // light: linear light a metre of beam adds, looking through it; grow: metres over which it gathers, so that it does not
   // lie as a veil on what stands by its window; sheets: how many hang in it
-  side: { light: 0.4, grow: 2.2, sheets: 9 },    // the unseen side window: the broad one, down to the patch on the rug
-  back: { light: 0.45, grow: 0.8, sheets: 9 },    // the window in view: the curtains leave it only a few thin blades
+  side: { light: 0.17, grow: 2.2, sheets: 9 },    // the unseen side window: the broad one, down to the patch on the rug
+  back: { light: 0.23, grow: 0.8, sheets: 9 },    // the window in view: the curtains leave it only a few thin blades
   // only this stretch of the side window's depth lights the air: through all of it the shafts would be seen so slantwise
   // that they ran together into one haze
   sideFrom: -0.41, sideTo: 0.3,
