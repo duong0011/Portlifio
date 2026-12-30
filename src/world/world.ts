@@ -12,7 +12,8 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
-import { studioLights } from "./studioLight";
+import { STUDIO, studioLights } from "./studioLight";
+import { loadSky, plainSky } from "./studioSky";
 import { modelUrl } from "./modelUrl";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -207,6 +208,7 @@ export class World {
     const fieldKit = room === "field" ? loadKits(KIT_FILES.map((f) => modelUrl(`${KIT_DIR}/${f}.glb`)), scene) : null;
     const rigFiles = RIG_FILES[room];
     const roomRigs: Promise<Rigs> = rigFiles ? loadRigs(rigFiles.map((f) => modelUrl(`${f}.glb`)), scene) : Promise.resolve(new Map());
+    const morning = room === "studio" ? loadSky(STUDIO.sunDir).catch((e) => { console.error("no morning sky:", e); return plainSky(STUDIO.background); }) : null;
     let cam: Camera | null = null;
     try {
       const c = await LoadAssetContainerAsync(modelUrl(`${room}.glb`), scene);
@@ -228,7 +230,7 @@ export class World {
     if (duong && !duongRig) console.error("no rig/duong_studio.glb: Duong stays still");
     this.duong = duong && face && duongRig && scene.getMeshByName("Geo_hs_duong_Hoodie")
       ? rigDuong(scene, duong.node, duong.meshes, new Vector3(face[0], 0, face[2]), duongRig) : null;
-    if (room === "studio") this.highlight = studioLights(scene, mobile);
+    if (morning) this.highlight = await studioLights(scene, mobile, await morning);
     this.closeup = new CloseUp(scene, this.camera as ArcRotateCamera, this.canvas, this.hotspots, (id) => this.kindOf(id), {
       freeRect: () => this.freeRect(),
       onMode: (m) => { this.refreshHighlight(); this.onMode(m); },
@@ -602,7 +604,7 @@ export class World {
 
 // ---------------------------------------------------------------- texture helpers
 /** Planes that are light sources themselves (screens, marquees, neon signs): drawn unlit and kept out of glow/bloom. */
-const LUMINOUS = /^(screen_|marquee_|arcade_sign$|monitor_screen$|window_glass$)/;
+const LUMINOUS = /^(screen_|marquee_|arcade_sign$|monitor_screen$)/;
 
 /** Printed things in the studio: lit by the room like any paper, no light of their own. */
 const PRINTED = /^(face_|diploma_face$)/;

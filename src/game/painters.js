@@ -16,7 +16,6 @@ function fitText(ctx, text, maxW, size, weight = 700, family) {
 const SIZES = {
   monitor_screen: [1024, 576],
   diploma_face: [800, 600],
-  window_glass: [1024, 768],
   door_sign: [1024, 256],
   arcade_sign: [2048, 342],
 };
@@ -35,7 +34,6 @@ export const painters = {
     if (name === "monitor_screen") return monitor(ctx, w, h, state);
     if (name.startsWith("face_")) return badge(ctx, w, h, EXPERIENCE.find((x) => x.id === name.slice(5)));
     if (name === "diploma_face") return diploma(ctx, w, h);
-    if (name === "window_glass") return windowView(ctx, w, h);
     if (name === "door_sign") return sign(ctx, w, h, "ARCADE", `${PLAYABLES.length} games ▶`, "#ff6ad5");
     if (name === "arcade_sign") return sign(ctx, w, h, "DUONG'S ARCADE", "playable ads built in Unity", "#5ad1ff");
     if (name.startsWith("marquee_")) {
@@ -93,43 +91,6 @@ function diploma(ctx, w, h) {
   ctx.font = FONT(700, 40); ctx.fillStyle = "#b8963e"; ctx.fillText("GPA " + EDUCATION.gpa, w / 2, 430);
   ctx.fillStyle = "#c8433a"; ctx.beginPath(); ctx.arc(w - 130, h - 120, 46, 0, Math.PI * 2); ctx.fill();
   ctx.textAlign = "left";
-  return true;
-}
-
-// a clear morning over a garden, out of focus as a lens would see it from inside: painted small and scaled up
-function windowView(ctx, w, h) {
-  const W = 128, H = 96, c = document.createElement("canvas");
-  c.width = W; c.height = H;
-  const g = c.getContext("2d");
-  let s = 11;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const blob = (x, y, rad, color, a) => {
-    const q = g.createRadialGradient(x, y, 0, x, y, rad);
-    q.addColorStop(0, color); q.addColorStop(0.55, color); q.addColorStop(1, color + "00");
-    g.globalAlpha = a; g.fillStyle = q; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); g.globalAlpha = 1;
-  };
-  const pick = (list) => list[Math.floor(r() * list.length)];
-  const sky = g.createLinearGradient(0, 0, 0, H * 0.66);
-  sky.addColorStop(0, "#8fbfe6"); sky.addColorStop(0.5, "#c3def0"); sky.addColorStop(1, "#fbeed6");
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  blob(W * 0.86, H * 0.1, 40, "#fff3d6", 0.75);   // the sun is up there, outside the frame
-  for (const [x, y, n] of [[24, 18, 9], [66, 28, 8], [100, 34, 6]])
-    for (let i = 0; i < n; i++) blob(x + (r() - 0.5) * 30, y + (r() - 0.5) * 5, 4 + r() * 6, "#ffffff", 0.4);
-  for (let i = 0; i < 46; i++) blob(r() * W, H * 0.6 + (r() - 0.5) * 5, 5 + r() * 5, pick(["#a9bfb4", "#9db7a6", "#b7c8b6"]), 0.7);   // hills in the haze
-  for (let i = 0; i < 90; i++) blob(r() * W, H * 0.68 + (r() - 0.5) * 9, 3 + r() * 6, pick(["#6f9460", "#86a868", "#5d8455", "#a3ba74"]), 0.75);
-  const lawn = g.createLinearGradient(0, H * 0.74, 0, H);
-  lawn.addColorStop(0, "#b9cb7c"); lawn.addColorStop(1, "#7fa254");
-  g.fillStyle = lawn; g.fillRect(0, H * 0.76, W, H * 0.24);
-  for (let i = 0; i < 70; i++) blob(r() * W, H * 0.77 + r() * H * 0.23, 2 + r() * 6, pick(["#cddb8e", "#8fb05e", "#e4e3a0", "#6f9650"]), 0.5);
-  for (let i = 0; i < 80; i++) { const x = (r() * r()) * 34, y = r() * H * 0.62; blob(x, y, 2.5 + r() * 5, pick(["#5f8a4c", "#7da45a", "#a9c56f", "#4f7a45"]), 0.8); }   // a tree at the left
-  for (let i = 0; i < 26; i++) blob(r() * 40, r() * H * 0.6, 1.5 + r() * 2, "#f4f2c0", 0.6);   // sun between its leaves
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  const mid = document.createElement("canvas");   // two steps: smoother than one
-  mid.width = W * 3; mid.height = H * 3;
-  const m = mid.getContext("2d");
-  m.imageSmoothingEnabled = true; m.imageSmoothingQuality = "high";
-  m.drawImage(c, 0, 0, mid.width, mid.height);
-  ctx.drawImage(mid, 0, 0, w, h);
   return true;
 }
 
