@@ -246,49 +246,6 @@ dialog .close {
   border: 2px solid #ff6ad5; background: #171230; color: #fff; font-size: 16px; cursor: pointer;
 }
 
-/* his own game: the way into it stands beside its video, under it on a narrow screen */
-#player-play {
-  display: grid; justify-items: center; gap: 4px; padding: 18px 12px; border-radius: 18px; border: 3px solid var(--accent);
-  background: linear-gradient(#2a1f4a, #171230); color: var(--text); font: inherit; cursor: pointer; transition: transform .15s, box-shadow .15s;
-}
-#player-play[hidden] { display: none; }
-#player-play:hover, #player-play:focus-visible { transform: translateY(-2px); box-shadow: 0 0 32px color-mix(in srgb, var(--accent) 45%, transparent); }
-#player-play i {
-  display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 6px; padding-left: 5px; box-sizing: border-box;
-  border-radius: 50%; background: var(--accent); color: #1a1205; font-style: normal; font-size: 26px;
-}
-#player-play b { font-size: 16px; }
-#player-play small { color: var(--muted); font-size: 12.5px; }
-@media (min-width: 721px) {
-  dialog#player.has-game[open] { display: grid; grid-template-columns: auto 168px; column-gap: 20px; align-items: center; }
-  dialog#player.has-game .player-info { grid-column: 1; }
-  dialog#player.has-game .close { right: 174px; }   /* on the video's corner, not the button's */
-}
-@media (max-width: 720px) {
-  #player-play { grid-template-columns: auto 1fr; justify-items: start; column-gap: 12px; row-gap: 0; width: 100%; margin-top: 12px; padding: 10px 14px; text-align: left; }
-  #player-play i { grid-row: 1 / 3; width: 44px; height: 44px; margin: 0; padding-left: 3px; font-size: 18px; }
-  #player-play b { align-self: end; } #player-play small { align-self: start; }
-}
-
-/* ---------- ABYSS HARVEST (a phone in the middle of the screen; on a real phone, the whole screen. The bar sits above the
-   game, never over its own buttons) ---------- */
-dialog#game { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #14101f; overflow: hidden; }
-dialog#game[open] { display: flex; flex-direction: column; }
-.game-bar { flex: none; display: flex; align-items: center; gap: 12px; padding: max(6px, env(safe-area-inset-top)) 12px 6px; background: #0d0a16; font-size: 13px; }
-#game-stage { flex: 1; min-height: 0; }
-#game-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
-@media (min-width: 721px) and (min-height: 521px) {
-  dialog#game { background: radial-gradient(80% 70% at 50% 50%, #2c2350, #14101f 60%, #0b0813); }
-  .game-bar { background: none; }
-  #game-stage { display: grid; place-items: center; padding: 4px 16px 18px; }
-  /* 390 x 844 (an iPhone's points) inside a 10 px bezel, smaller when the window is lower */
-  #game-stage iframe {
-    box-sizing: content-box; height: min(844px, 100dvh - 90px); width: auto; aspect-ratio: 390 / 844;
-    border: 10px solid #08070c; border-radius: 46px; background: #14101f;
-    box-shadow: 0 0 0 2px #3d3560, 0 24px 70px rgba(0, 0, 0, .6);
-  }
-}
-
 /* ---------- ENDING ---------- */
 .ending-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
 

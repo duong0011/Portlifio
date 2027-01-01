@@ -10,7 +10,7 @@ export const HOTSPOTS = {
   "badge-maru": "Maru Studio badge — Experience",
   bookshelf: "Bookshelf — Skills",
   education: "Diploma — Education",
-  door: "Come try my game demo — Arcade",
+  door: "Come see my games — Arcade",
   window: "Window — Play Tết Bên Sông",
   printer: "Printer — CV (PDF)",
   phone: "Phone — Contact",
@@ -22,7 +22,7 @@ PLAYABLES.forEach((p) => (HOTSPOTS["play-" + p.slug] = p.title));
 /** Always-visible short names on the labels. */
 export const SHORT = {
   duong: "About me", "badge-supercent": "Supercent", "badge-iit": "IIT", "badge-maru": "Maru Studio",
-  bookshelf: "Skills", education: "Education", door: "Come try my game demo", window: "Tết Bên Sông", printer: "CV (PDF)",
+  bookshelf: "Skills", education: "Education", door: "Come see my games", window: "Tết Bên Sông", printer: "CV (PDF)",
   phone: "Contact", exit: "Studio",
 };
 PLAYABLES.forEach((p) => (SHORT["play-" + p.slug] = p.short.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())));

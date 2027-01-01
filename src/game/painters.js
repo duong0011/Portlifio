@@ -38,7 +38,7 @@ export const painters = {
     if (name === "arcade_sign") return sign(ctx, w, h, "DUONG'S ARCADE", "playable ads built in Unity", "#5ad1ff");
     if (name.startsWith("marquee_")) {
       const i = PLAYABLES.findIndex((p) => p.slug === name.slice(8));
-      return i >= 0 && marquee(ctx, w, h, PLAYABLES[i].short, MARQUEE[i % MARQUEE.length], PLAYABLES[i].game ? "▶ WATCH & PLAY" : "▶ WATCH");
+      return i >= 0 && marquee(ctx, w, h, PLAYABLES[i].short, MARQUEE[i % MARQUEE.length], "▶ WATCH");
     }
     return false;
   },

@@ -179,14 +179,11 @@ export class World {
     let failed = false;
     this.engine.runRenderLoop(() => {
       const scene = this.scene;
-      if (this.paused || scene === this.loadingStudio || !scene?.activeCamera) return;   // covered by a game, or a room is still loading
+      if (scene === this.loadingStudio || !scene?.activeCamera) return;   // a room is still loading
       try { scene.render(); }
       catch (e) { if (!failed) { failed = true; console.error(e); } }   // never let one bad frame stop the loop
     });
   }
-
-  /** Stop drawing while something covers the whole screen (Abyss Harvest, game.js). */
-  paused = false;
 
   // ---------------------------------------------------------------- rooms
   async enter(room: RoomName, state: WorldState) {

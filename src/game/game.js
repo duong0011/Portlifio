@@ -109,8 +109,8 @@ let fair = null;
 const QUERY = new URLSearchParams(location.search);
 const BLOCKOUT = QUERY.has("blockout");
 const FESTIVAL = !QUERY.has("nofestival");
-// The studio's window and the menu lead to the field, Tết Bên Sông (Owen, 2026-12-26: back in the window; Abyss Harvest
-// plays in the Arcade's cabinet and from the menu). ?tet starts in it.
+// The studio's window and the menu lead to the field, Tết Bên Sông (Owen, 2026-12-26: back in the window). ?tet starts
+// in it. Abyss Harvest is a clip only, like the ads (Owen, 2027-01-01: no longer played here).
 const TET = QUERY.has("tet") || BLOCKOUT;
 let blockout = null, stage = null, festival = null;
 // with the festival the fishing spot gives way to the lantern pier (GDD v2: "chỗ câu cá chuyển thành bến hoa đăng"), and
@@ -204,7 +204,7 @@ function greet(name) {
   if (name === "field" && mobileView()) return;
   state.greeted.push(name); save();
   setTimeout(() => speak(name === "arcade"
-    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Click one to watch it; his game has a Play button beside its video."
+    ? "Seven playable ads Duong built in Unity, and his own game Abyss Harvest in the middle. Click one to watch it."
     : "Tonight is Tết Bên Sông. Walk with W A S D, make a paper lantern at the fair and set it on the river at midnight!"), 450);
 }
 
@@ -333,65 +333,17 @@ function openPlayer(p) {
   pv.src = video(p.slug);
   pv.poster = clipPoster(p);
   dlg.classList.toggle("is-wide", !!p.wide);
-  dlg.classList.toggle("has-game", !!p.game);
-  $("#player-play").hidden = !p.game;
   $("#player-title").textContent = p.title;
   $("#player-desc").textContent = p.desc;
   dlg.showModal();
   sfx("open");
   pv.play().catch(() => {});
 }
-function stopPlayer() { pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); }
-function closePlayer() { sfx("close"); stopPlayer(); leaveCloseUp(); }
-$("#player-play").addEventListener("click", () => { stopPlayer(); openGame(); });   // still up at its cabinet: straight in
+function closePlayer() { sfx("close"); pv.pause(); pv.removeAttribute("src"); pv.load(); dlg.close(); leaveCloseUp(); }
 dlg.querySelector(".close").addEventListener("click", closePlayer);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) closePlayer(); });
 pv.addEventListener("contextmenu", (e) => e.preventDefault());   // no "Save video as…"
 dlg.addEventListener("cancel", (e) => { e.preventDefault(); closePlayer(); });
-
-/* ------------------------------------------------------------------ ABYSS HARVEST (its Arcade cabinet, the menu) */
-
-// The game's own web build, encrypted (public/games/abyss-harvest; its loader plays only inside this open dialog), in a
-// dialog over the whole screen, sized like a phone on it (game.css). The frame exists only while it is open, so closing it stops the game's sound and drawing; the 3D
-// room behind it pauses meanwhile. The way there and back is the walk up to its cabinet in the Arcade; from the studio's
-// menu, the flight to the Arcade's door.
-const gameDlg = $("#game"), CABINET = "play-abyss-harvest";
-async function openGame() {
-  if (going || gameDlg.open) return;
-  const arcade = sceneName === "arcade";
-  sfx(arcade ? "open" : "door");
-  closePanel();
-  going = (async () => {
-    if (world.closeup?.current !== CABINET) {
-      await world.settle();
-      await (arcade ? world.focus(CABINET) : world.leaveFor("arcade"));
-    }
-    fade.textContent = "";
-    fade.className = "on door";
-    await new Promise((r) => setTimeout(r, reduced ? 0 : 420));
-  })();
-  try { await going; } finally { going = null; }
-  markSeen(CABINET);
-  const frame = document.createElement("iframe");
-  frame.title = "Abyss Harvest";
-  frame.allow = "autoplay; fullscreen; gamepad; screen-wake-lock";
-  frame.src = "games/abyss-harvest/index.html";
-  frame.addEventListener("load", () => frame.contentWindow?.focus());   // the keys go to the game
-  $("#game-stage").replaceChildren(frame);
-  clearTimeout(bubbleTimer); bubble.hidden = true;
-  gameDlg.showModal();
-  world.paused = true;
-}
-function closeGame() {
-  sfx("close");
-  $("#game-stage").replaceChildren();
-  gameDlg.close();
-  world.paused = false;
-  fade.classList.remove("on");
-  if (sceneName === "arcade") leaveCloseUp(); else world.arriveFrom("arcade");
-}
-$("#game-back").addEventListener("click", closeGame);
-gameDlg.addEventListener("cancel", (e) => { e.preventDefault(); closeGame(); });
 
 /* ------------------------------------------------------------------ FIELD */
 
@@ -471,10 +423,10 @@ function row(attrs, title, sub, seenId) {
   const done = seenId && has("seen", seenId);
   return `<button class="dir-row" ${attrs}><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>${done ? "✓" : "›"}</i></button>`;
 }
-const ADS = PLAYABLES.filter((p) => !p.game);
+const ADS = PLAYABLES.filter((p) => !p.own);
 function menuHTML() {
   return `<div class="dir-quick">
-      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${ADS.length} videos, 1 game</small></button>
+      <button class="dir-q" data-go="arcade"><b>▶ Arcade</b><small>${PLAYABLES.length} videos</small></button>
       <button class="dir-q" data-go="field"><b>🏮 Tết Bên Sông</b><small>3D game</small></button>
       <button class="dir-q" data-href="${PROFILE.cv}"><b>CV</b><small>PDF</small></button>
       <button class="dir-q" data-open="contact"><b>Contact</b><small>Email</small></button>
@@ -494,9 +446,9 @@ function menuHTML() {
       ${row('data-open="skills"', "Skills", "Unity, C#, shaders, optimization, tools", "bookshelf")}
       ${row('data-open="education"', "Education", `${EDUCATION.school} · GPA ${EDUCATION.gpa}`, "education")}
     </section>
-    <section class="comp"><h3>Game</h3>
+    <section class="comp"><h3>Games</h3>
       ${row('data-go="field"', "Tết Bên Sông", "A riverside Tết village at dusk, played in your browser")}
-      ${row("data-game", "Abyss Harvest", "My survivor-like game, played in your browser", CABINET)}
+      ${row('data-play="abyss-harvest"', "Abyss Harvest", "My survivor-like game: watch the video", "play-abyss-harvest")}
     </section>
     <button class="reset" id="reset">Reset explored marks</button>`;
 }
@@ -542,7 +494,6 @@ panelBody.addEventListener("click", (e) => {
   const t = e.target;
   const r = t.closest(".dir-row, .dir-q");
   if (r?.dataset.open) { leaveCloseUp(); return openPanel(r.dataset.open); }
-  if (r?.hasAttribute("data-game")) return openGame();
   if (r?.dataset.go) { closePanel(); return go(r.dataset.go); }
   if (r?.dataset.href) { window.open(r.dataset.href, "_blank", "noopener"); return; }
   if (r?.dataset.play) { closePanel(); return openPlayer(PLAYABLES.find((p) => p.slug === r.dataset.play)); }
@@ -587,7 +538,7 @@ let idleTimer = 0;
 function poke() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (currentPanel || dlg.open || gameDlg.open || intro.open || !bubble.hidden || going) return;
+    if (currentPanel || dlg.open || intro.open || !bubble.hidden || going) return;
     speak(hintText(), { quiet: true });   // nobody asked: no quack
   }, 15000);
 }
@@ -641,7 +592,7 @@ const look = createLookLock({
 if (import.meta.env.DEV) window.__look = look;
 
 addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || dlg.open || gameDlg.open) return;   // the dialogs close themselves
+  if (e.key !== "Escape" || dlg.open) return;   // the dialog closes itself
   dismiss();
 });
 
@@ -649,8 +600,7 @@ addEventListener("keydown", (e) => {
 
 paintSound();
 renderProgress();
-const PLAY = QUERY.has("play");   // the plain profile's Abyss Harvest card: straight into the game
-go(TET ? "field" : "studio").then(() => { if (PLAY) openGame(); });
+go(TET ? "field" : "studio");
 poke();
 const intro = $("#intro");
 function closeIntro(then) {
@@ -668,7 +618,6 @@ $("#intro-menu").addEventListener("click", () => closeIntro(() => openPanel("men
 intro.addEventListener("cancel", (e) => { e.preventDefault(); $("#intro-start").click(); });
 
 setTimeout(() => {
-  if (PLAY) return;
   if (!state.intro) intro.showModal();
   else speak("Welcome back! " + hintText());
 }, 400);

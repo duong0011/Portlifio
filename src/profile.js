@@ -1,5 +1,5 @@
 // Plain reading version of the portfolio, built from the same data as the game.
-import { PROFILE, EXPERIENCE, SKILLS, EDUCATION, PLAYABLES, video, poster } from "./data/content.js";
+import { PROFILE, EXPERIENCE, SKILLS, EDUCATION, PLAYABLES, video, poster, clipPoster } from "./data/content.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -33,15 +33,14 @@ function card(p) {
   el.type = "button";
   el.innerHTML = `
     <div class="thumb">
-      ${p.game ? `<img src="${poster(p.slug)}" alt="">` : `<video muted loop playsinline preload="none" poster="${poster(p.slug)}" src="${video(p.slug)}"></video>`}
+      <video muted loop playsinline preload="none" poster="${poster(p.slug)}" src="${video(p.slug)}"></video>
       <span class="play" aria-hidden="true">▶</span>
     </div>
     <div class="meta">
       <h3>${esc(p.title)}</h3>
       <p>${esc(p.desc)}</p>
-      <div class="tags"><span>${p.game ? "Play in the browser" : "Playable Ad"}</span><span>Unity</span></div>
+      <div class="tags"><span>${p.own ? "My own game" : "Playable Ad"}</span><span>Unity</span></div>
     </div>`;
-  if (p.game) { el.addEventListener("click", () => { location.href = "./?play"; }); return el; }
   const vid = el.querySelector("video");
   el.addEventListener("mouseenter", () => { if (matchMedia("(hover:hover)").matches) vid.play().catch(() => {}); });
   el.addEventListener("mouseleave", () => vid.pause());
@@ -53,7 +52,7 @@ PLAYABLES.forEach((p) => (p.wide ? $("#featured") : $("#grid")).appendChild(card
 const dlg = $("#player"), pv = $("#player-video");
 function openPlayer(p) {
   pv.src = video(p.slug);
-  pv.poster = poster(p.slug);
+  pv.poster = clipPoster(p);
   dlg.classList.toggle("is-wide", !!p.wide);
   $("#player-title").textContent = p.title;
   $("#player-desc").textContent = p.desc;
